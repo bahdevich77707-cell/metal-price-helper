@@ -87,3 +87,52 @@ describe('первый экран', () => {
     for (const w of [' ты ', 'тебе', 'твою']) assert.ok(!text.includes(w), `найдено «${w}»`);
   });
 });
+
+describe('проблема и решение', () => {
+  const columns = (s) => {
+    const grid = s.match(/<div class="grid-2">([\s\S]*)<\/div>\s*<\/div>\s*<\/section>/);
+    assert.ok(grid, 'нет .grid-2');
+    const parts = grid[1].split(/<div class="col[\s"]/).slice(1);
+    assert.equal(parts.length, 2, 'в .grid-2 должно быть две колонки-div');
+    return parts;
+  };
+
+  test('problem: h2 и две колонки в .grid-2', () => {
+    const s = section('problem');
+    assert.match(s, /<h2[\s>]/);
+    columns(s);
+  });
+
+  test('problem: диапазоны «сейчас» и «несколько минут»', () => {
+    const s = section('problem');
+    assert.ok(s.includes('27 мин – 1 час'));
+    assert.ok(s.includes('3 часа – 2 дня'));
+    assert.ok(s.includes('несколько минут'));
+    assert.ok(!s.includes('40 мин'));
+  });
+
+  test('problem: снабжение упомянуто в обеих колонках', () => {
+    for (const col of columns(section('problem'))) assert.ok(col.includes('снабжени'));
+  });
+
+  test('how: h2 и ol.steps ровно с тремя li', () => {
+    const s = section('how');
+    assert.match(s, /<h2[\s>]/);
+    const ol = s.match(/<ol class="steps">([\s\S]*?)<\/ol>/);
+    assert.ok(ol, 'нет ol.steps');
+    const items = ol[1].match(/<li[\s>][\s\S]*?<\/li>/g) || [];
+    assert.equal(items.length, 3);
+    ['металл', 'поставщик', 'НДС'].forEach((w, i) => assert.ok(items[i].includes(w), `шаг ${i + 1}: нет «${w}»`));
+  });
+
+  test('how: бетон отсеивается', () => {
+    assert.match(section('how'), /бетон/i);
+  });
+
+  test('тон на «вы» в problem и how', () => {
+    for (const id of ['problem', 'how']) {
+      const text = section(id).replace(/<[^>]*>/g, ' ');
+      for (const w of [' ты ', 'тебе', 'твою']) assert.ok(!text.includes(w), `#${id}: найдено «${w}»`);
+    }
+  });
+});

@@ -96,9 +96,56 @@ section { padding: 3rem 0; }
   font-weight: 700;
   line-height: 1.1;
 }
+.col {
+  padding: 1.25rem;
+  border-top: 4px solid var(--band);
+  border-radius: 8px;
+  background: var(--bg);
+}
+.col-ai { border-top-color: var(--accent); }
+.col h3 { color: var(--brand); }
+.col .big-num {
+  font-size: clamp(1.75rem, 8vw, 2.5rem);
+  overflow-wrap: anywhere;
+}
+.col .muted { margin: 0.25rem 0 1rem; }
+.chain {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.5rem;
+  margin: 0 0 1.25rem;
+  padding: 0;
+  list-style: none;
+}
+.chain li + li::before {
+  content: "→";
+  margin-right: 0.5rem;
+  color: var(--accent);
+  font-weight: 700;
+}
+.steps {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.steps li {
+  padding: 1.25rem;
+  border-radius: 8px;
+  background: var(--band);
+}
+.step-num {
+  display: block;
+  margin-bottom: 0.5rem;
+  color: var(--accent);
+  font-size: 2rem;
+  font-weight: 700;
+  line-height: 1;
+}
 
 @media (max-width: 719px) {
   .grid-2, .steps { grid-template-columns: 1fr; }
+  .chain { flex-direction: column; flex-wrap: nowrap; }
+  .chain li + li::before { content: "↓"; }
   section { padding: 2rem 0; }
 }
 </style>
@@ -122,12 +169,44 @@ section { padding: 3rem 0; }
   </section>
   <section id="problem" class="band">
     <div class="container">
-      <!-- Заполняется в задаче 3 -->
+      <h2>Сейчас ответ клиенту ждёт снабжения</h2>
+      <div class="grid-2">
+        <div class="col col-now">
+          <h3>Сейчас</h3>
+          <ol class="chain">
+            <li>менеджер</li>
+            <li>снабжение</li>
+            <li>поставщик</li>
+            <li>снабжение (пересчёт в BYN, доставка, НДС)</li>
+            <li>менеджер</li>
+          </ol>
+          <p class="big-num">27 мин – 1 час</p>
+          <p class="muted">стандартные позиции, российские поставщики</p>
+          <p class="big-num">3 часа – 2 дня</p>
+          <p class="muted">Китай, Турция, Европа</p>
+        </div>
+        <div class="col col-ai">
+          <h3>С помощником</h3>
+          <ol class="chain">
+            <li>менеджер</li>
+            <li>помощник</li>
+            <li>ориентир клиенту</li>
+            <li>снабжение подтверждает цену в КП</li>
+          </ol>
+          <p class="big-num">несколько минут</p>
+          <p class="muted">до ориентира цены</p>
+        </div>
+      </div>
     </div>
   </section>
   <section id="how">
     <div class="container">
-      <!-- Заполняется в задаче 4 -->
+      <h2>Что делает помощник с заявкой</h2>
+      <ol class="steps">
+        <li><span class="step-num">1</span>Отделяет металл (прокат, сетки, закладные) от остального. Бетон и прочее в работу не берёт.</li>
+        <li><span class="step-num">2</span>Находит, где взять каждую позицию: пул поставщиков в России, Китае, Турции и Европе.</li>
+        <li><span class="step-num">3</span>Считает вход в РБ: цена поставщика + пересчёт валюты + доставка + НДС.</li>
+      </ol>
     </div>
   </section>
   <section id="cta" class="band">
