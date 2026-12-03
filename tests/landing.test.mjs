@@ -136,3 +136,59 @@ describe('проблема и решение', () => {
     }
   });
 });
+
+describe('призыв', () => {
+  const cta = () => section('cta');
+  const tgHref = 'https://t.me/USERNAME';
+
+  test('h2 со словом «заявк», форматы и срок ответа', () => {
+    const s = cta();
+    const h2 = s.match(/<h2[^>]*>([\s\S]*?)<\/h2>/);
+    assert.ok(h2, 'нет h2');
+    assert.ok(h2[1].includes('заявк'));
+    for (const w of ['Excel', 'PDF', 'фото', 'текст']) assert.ok(s.includes(w), `нет «${w}»`);
+    assert.ok(s.includes('в тот же рабочий день'));
+    assert.ok(!s.includes('сразу'));
+    assert.ok(!s.includes('мгновенно'));
+  });
+
+  test('кнопка Telegram с тем же href, что в hero', () => {
+    const a = cta().match(/<a[^>]*class="[^"]*\bbtn\b[^"]*\bcontact-tg\b[^"]*"[^>]*>/);
+    assert.ok(a, 'нет a.btn.contact-tg');
+    assert.ok(a[0].includes(`href="${tgHref}"`));
+    const hero = section('hero').match(/<a[^>]*\bcontact-tg\b[^>]*href="([^"]*)"/);
+    assert.ok(hero, 'нет contact-tg в hero');
+    assert.equal(a[0].match(/href="([^"]*)"/)[1], hero[1]);
+  });
+
+  test('ссылка на почту с темой письма', () => {
+    const a = cta().match(/<a[^>]*class="[^"]*\bcontact-mail\b[^"]*"[^>]*>/);
+    assert.ok(a, 'нет a.contact-mail');
+    const href = a[0].match(/href="([^"]*)"/)[1];
+    const prefix = 'mailto:name@example.com?subject=';
+    assert.ok(href.startsWith(prefix), href);
+    assert.equal(decodeURIComponent(href.slice(prefix.length)), 'Хочу проверить помощника на заявке');
+  });
+
+  test('у обеих ссылок рядом пометка ЗАМЕНИТЬ', () => {
+    const s = cta();
+    for (const cls of ['contact-tg', 'contact-mail']) {
+      const re = new RegExp(`<!--[^>]*ЗАМЕНИТЬ[^>]*-->\\s*(?:<p[^>]*>\\s*)?<a[^>]*\\b${cls}\\b`);
+      assert.match(s, re, `нет ЗАМЕНИТЬ рядом с ${cls}`);
+    }
+  });
+
+  test('оговорка про цену в .muted', () => {
+    const m = cta().match(/<p class="muted">([\s\S]*?)<\/p>/);
+    assert.ok(m, 'нет p.muted');
+    assert.ok(m[1].includes('ориентировочн'));
+    assert.ok(m[1].includes('снабжени'));
+  });
+
+  test('footer после main, одной строкой .muted', () => {
+    const f = html.match(/<\/main>\s*<footer[^>]*>([\s\S]*?)<\/footer>/);
+    assert.ok(f, 'нет footer после main');
+    assert.ok(f[1].includes('БелСтальИмпорт · внутренний пилот'));
+    assert.match(f[1], /class="muted"/);
+  });
+});
