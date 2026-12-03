@@ -16,6 +16,11 @@ describe('каркас', () => {
     assert.ok(html.includes('<meta charset="utf-8">'));
   });
 
+  test('в шапке ссылка на калькулятор', () => {
+    const header = html.match(/<header[\s\S]*?<\/header>/)[0];
+    assert.match(header, /<a[^>]*href="calc\.html"[^>]*>Калькулятор веса/);
+  });
+
   test('поисковикам запрещено индексировать', () => {
     assert.ok(html.includes('<meta name="robots" content="noindex, nofollow">'));
   });

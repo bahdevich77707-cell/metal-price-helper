@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Калькулятор веса металлопроката — БелСтальИмпорт</title>
+<style>
+:root {
+  --ink: #172F47; --brand: #0271A1; --accent: #0BA7BF; --accent-text: #087A8C;
+  --bg: #FFFFFF; --band: #F2F5F8; --line: rgba(23,47,71,.15); --muted: #4A5D70;
+  color-scheme: light;
+}
+*, *::before, *::after { box-sizing: border-box; }
+body {
+  margin: 0; background: var(--band); color: var(--ink);
+  font: 1.0625rem/1.5 system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  -webkit-text-size-adjust: 100%;
+}
+.container { max-width: 960px; margin: 0 auto; padding: 0 20px; }
+.site-header { background: var(--bg); border-bottom: 1px solid var(--line); }
+.site-header .container { display: flex; align-items: center; gap: 12px; padding-top: 12px; padding-bottom: 12px; flex-wrap: wrap; }
+.logo { flex: none; }
+.brand { font-weight: 600; }
+.back { margin-left: auto; color: var(--brand); }
+h1 { font-size: clamp(1.5rem, 6vw, 2.25rem); line-height: 1.2; margin: 28px 0 6px; overflow-wrap: anywhere; }
+h2 { font-size: 1.25rem; margin: 0 0 12px; }
+.muted { color: var(--muted); font-size: .9375rem; }
+.layout { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin: 20px 0; }
+.card { background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: 20px; }
+label { display: block; font-weight: 600; font-size: .9375rem; margin: 14px 0 4px; }
+label:first-child { margin-top: 0; }
+select, input {
+  width: 100%; min-height: 44px; padding: 8px 12px; font: inherit; color: var(--ink);
+  background: var(--bg); border: 1px solid rgba(23,47,71,.35); border-radius: 8px;
+}
+select:focus, input:focus { outline: 3px solid var(--accent); outline-offset: 1px; border-color: var(--brand); }
+.row { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 0 12px; }
+.modes { display: flex; gap: 8px; margin: 16px 0 0; border: 0; padding: 0; }
+.modes legend { font-weight: 600; font-size: .9375rem; margin-bottom: 4px; padding: 0; }
+.modes label { flex: 1; margin: 0; font-weight: 500; display: flex; align-items: center; justify-content: center;
+  gap: 6px; min-height: 44px; border: 1px solid rgba(23,47,71,.35); border-radius: 8px; cursor: pointer; }
+.modes input { width: auto; min-height: 0; }
+.modes label:has(input:checked) { border-color: var(--brand); background: #E6F1F7; }
+.gost { color: var(--accent-text); font-size: .875rem; margin-top: 6px; }
+.result dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 8px 16px; align-items: baseline; }
+.result dt { color: var(--muted); }
+.result dd { margin: 0; font-weight: 600; text-align: right; }
+.result .total { font-size: clamp(1.75rem, 7vw, 2.25rem); color: var(--brand); line-height: 1.1; }
+.error { color: #B42318; font-weight: 600; min-height: 1.5em; margin: 12px 0 0; }
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 10px 20px;
+  font: inherit; font-weight: 600; border-radius: 8px; border: 2px solid var(--brand);
+  background: var(--brand); color: #fff; cursor: pointer; text-decoration: none;
+}
+.btn-secondary { background: var(--bg); color: var(--brand); }
+.btn:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.btn:disabled { opacity: .5; cursor: default; }
+.actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 16px; }
+.table-wrap { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: .9375rem; }
+th, td { padding: 8px 6px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+td.num, th.num { text-align: right; white-space: nowrap; }
+tfoot td { font-weight: 700; border-bottom: 0; }
+.del { border: 0; background: none; color: #B42318; font: inherit; cursor: pointer; min-width: 44px; min-height: 44px; }
+.empty { color: var(--muted); }
+.n { display: none; }
+footer { padding: 24px 0 40px; }
+@media (max-width: 719px) {
+  .layout { grid-template-columns: 1fr; }
+  .site-header .container { gap: 8px 12px; }
+  .back { margin-left: 0; }
+  thead { display: none; }
+  table, tbody, tfoot, tr, td { display: block; width: 100%; }
+  tr { position: relative; padding: 10px 44px 10px 0; border-bottom: 1px solid var(--line); }
+  td { border: 0; padding: 2px 0; text-align: left; }
+  td.num { text-align: left; white-space: normal; }
+  td[data-label]::before { content: attr(data-label) ": "; color: var(--muted); font-weight: 400; }
+  td.pos { font-weight: 600; }
+  .n { display: inline; }
+  td.idx, tfoot td:empty { display: none; }
+  td.act { position: absolute; top: 4px; right: 0; width: auto; }
+}
+</style>
+</head>
+<body>
+<header class="site-header">
+  <div class="container">
+    <img class="logo" src="logo.png" alt="" width="40" height="40">
+    <span class="brand">БелСтальИмпорт · калькулятор металлопроката</span>
+    <a class="back" href="index.html">← О помощнике</a>
+  </div>
+</header>
+
+<main class="container">
+  <h1>Калькулятор веса металлопроката</h1>
+  <p class="muted">Теоретическая масса, сталь 7850 кг/м³. Фактическая масса партии может отличаться в пределах допусков ГОСТ.</p>
+
+  <div class="layout">
+    <form class="card" id="form" novalidate>
+      <label for="type">Сортамент</label>
+      <select id="type"></select>
+      <p class="gost" id="gost"></p>
+
+      <div id="size-box"></div>
+
+      <fieldset class="modes" id="modes">
+        <legend>Считать</legend>
+        <label><input type="radio" name="mode" value="length" checked> по длине</label>
+        <label><input type="radio" name="mode" value="mass"> по весу</label>
+      </fieldset>
+
+      <div class="row" id="qty-box"></div>
+
+      <label for="price">Цена за тонну, BYN <span class="muted">(необязательно)</span></label>
+      <input id="price" type="text" inputmode="decimal" autocomplete="off">
+    </form>
+
+    <section class="card result" aria-live="polite">
+      <h2>Результат</h2>
+      <dl id="result"></dl>
+      <p class="error" id="error" role="alert"></p>
+      <div class="actions">
+        <button class="btn" type="button" id="add" disabled>Добавить в список</button>
+      </div>
+    </section>
+  </div>
+
+  <section class="card">
+    <h2>Список для КП</h2>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>#</th><th>Позиция</th><th class="num">Количество</th><th class="num">Масса, т</th><th class="num">Сумма, BYN</th><th><span class="muted">—</span></th></tr></thead>
+        <tbody id="list"><tr><td colspan="6" class="empty">Пока пусто — посчитайте позицию и нажмите «Добавить в список».</td></tr></tbody>
+        <tfoot id="list-total"></tfoot>
+      </table>
+    </div>
+    <div class="actions">
+      <button class="btn btn-secondary" type="button" id="copy" disabled>Скопировать список</button>
+      <button class="btn btn-secondary" type="button" id="clear" disabled>Очистить</button>
+    </div>
+    <p class="muted" id="copy-status" role="status"></p>
+  </section>
+</main>
+
+<footer class="container muted">БелСтальИмпорт · внутренний инструмент. Значения ГОСТ сверяйте со справочником перед отгрузкой.</footer>
+
+<script src="calc-core.js"></script>
+<script>
+(function () {
+  'use strict';
+  var C = window.CalcCore;
+  var $ = function (id) { return document.getElementById(id); };
+  var typeSel = $('type'), sizeBox = $('size-box'), qtyBox = $('qty-box');
+  var items = [], current = null;
+
+  var fmt = function (x, d) { return x.toLocaleString('ru-RU', { maximumFractionDigits: d }); };
+  var num = function (el) {
+    if (!el) return NaN;
+    var v = el.value.trim().replace(/\s/g, '').replace(',', '.');
+    return v === '' ? NaN : Number(v);
+  };
+  var field = function (id, label, value) {
+    return '<div><label for="' + id + '">' + label + '</label>' +
+      '<input id="' + id + '" type="text" inputmode="decimal" autocomplete="off" value="' + (value || '') + '"></div>';
+  };
+
+  C.TYPES.forEach(function (t) {
+    var o = document.createElement('option');
+    o.value = t.id; o.textContent = t.name; typeSel.appendChild(o);
+  });
+
+  function type() { return C.TYPES.filter(function (t) { return t.id === typeSel.value; })[0]; }
+  function mode() { return document.querySelector('input[name=mode]:checked').value; }
+  function defaultLength(t) { return t.id === 'rebar' ? '11,7' : '12'; }
+
+  function renderSize() {
+    var t = type();
+    $('gost').textContent = t.gost;
+    if (t.kind === 'table') {
+      sizeBox.innerHTML = '<label for="size">Размер</label><select id="size">' +
+        t.sizes.map(function (s) {
+          return '<option value="' + s[0] + '">' + s[0] + ' — ' + fmt(s[1], 3) + ' кг/м</option>';
+        }).join('') + '</select>';
+    } else {
+      sizeBox.innerHTML = '<div class="row">' + t.fields.map(function (f) {
+        return field('f-' + f[0], f[1]);
+      }).join('') + '</div>';
+    }
+    $('modes').hidden = t.kind === 'sheet';
+    if (t.kind === 'sheet') document.querySelector('input[value=length]').checked = true;
+    renderQty();
+  }
+
+  function renderQty() {
+    var t = type();
+    if (t.kind === 'sheet') qtyBox.innerHTML = field('qty', 'Листов, шт', '1');
+    else if (mode() === 'length') qtyBox.innerHTML = field('len', 'Длина хлыста, м', defaultLength(t)) + field('qty', 'Количество, шт', '1');
+    else qtyBox.innerHTML = field('tons', 'Нужно, т', '1') + field('len', 'Длина хлыста, м', defaultLength(t));
+    calc();
+  }
+
+  function sizeLabel(t) {
+    if (t.kind === 'table') return $('size').value;
+    return t.fields.map(function (f) { return fmt(num($('f-' + f[0])), 2); }).join('×');
+  }
+
+  function calc() {
+    var t = type(), out = [], err = '';
+    current = null;
+    try {
+      var price = num($('price'));
+      var tons, label, qtyText;
+      if (t.kind === 'sheet') {
+        var th = num($('f-t')), w = num($('f-w')), l = num($('f-l')), n = num($('qty'));
+        if (!(n > 0)) throw new Error('Укажите количество листов');
+        var one = C.sheetKg(th, w, l);
+        tons = one * n / 1000;
+        out.push(['Масса 1 м²', fmt(C.DENSITY / 1000 * th, 2) + ' кг']);
+        out.push(['Масса листа', fmt(one, 1) + ' кг']);
+        label = 'Лист ' + fmt(th, 2) + ' мм ' + fmt(w, 3) + '×' + fmt(l, 3) + ' м';
+        qtyText = fmt(n, 0) + ' шт';
+      } else {
+        var params = {};
+        if (t.kind === 'table') params.size = $('size').value;
+        else t.fields.forEach(function (f) { params[f[0]] = num($('f-' + f[0])); });
+        var kgm = C.kgPerMeter(t.id, params);
+        out.push(['Масса 1 м', fmt(kgm, 3) + ' кг']);
+        out.push(['Метров в 1 т', fmt(1000 / kgm, 1) + ' м']);
+        label = t.name + ' ' + sizeLabel(t);
+        var len = num($('len'));
+        if (mode() === 'length') {
+          var q = num($('qty'));
+          if (!(len > 0)) throw new Error('Укажите длину хлыста');
+          if (!(q > 0)) throw new Error('Укажите количество');
+          tons = C.massByLength(kgm, len, q) / 1000;
+          out.push(['Всего метров', fmt(len * q, 2) + ' м']);
+          qtyText = fmt(q, 0) + ' шт × ' + fmt(len, 2) + ' м';
+        } else {
+          var need = num($('tons'));
+          if (!(need > 0)) throw new Error('Укажите, сколько тонн нужно');
+          var r = C.lengthByMass(kgm, need, len > 0 ? len : 0);
+          tons = need;
+          out.push(['Всего метров', fmt(r.meters, 1) + ' м']);
+          if (r.pieces !== null) out.push(['Хлыстов по ' + fmt(len, 2) + ' м', '≈ ' + fmt(r.pieces, 1) + ' шт']);
+          qtyText = fmt(r.meters, 1) + ' м';
+        }
+      }
+      out.push(['Итого', '<span class="total">' + fmt(tons, 3) + ' т</span>']);
+      out.push(['', fmt(tons * 1000, 1) + ' кг']);
+      var sum = price > 0 ? tons * price : null;
+      if (sum !== null) out.push(['Сумма', fmt(sum, 2) + ' BYN']);
+      current = { label: label, qty: qtyText, tons: tons, sum: sum };
+    } catch (e) {
+      err = /Укажите|толстая|Нет такого/.test(e.message) ? e.message : 'Проверьте введённые размеры';
+      if (/Укажите размер/.test(e.message)) err = 'Укажите все размеры';
+    }
+    $('result').innerHTML = out.map(function (p) { return '<dt>' + p[0] + '</dt><dd>' + p[1] + '</dd>'; }).join('');
+    $('error').textContent = err;
+    $('add').disabled = !current;
+  }
+
+  function esc(s) { return s.replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+
+  function renderList() {
+    var body = $('list'), foot = $('list-total');
+    if (!items.length) {
+      body.innerHTML = '<tr><td colspan="6" class="empty">Пока пусто — посчитайте позицию и нажмите «Добавить в список».</td></tr>';
+      foot.innerHTML = '';
+    } else {
+      body.innerHTML = items.map(function (it, i) {
+        return '<tr><td class="idx">' + (i + 1) + '</td><td class="pos"><span class="n">' + (i + 1) + '. </span>' + esc(it.label) + '</td><td class="num" data-label="Количество">' + esc(it.qty) +
+          '</td><td class="num" data-label="Масса, т">' + fmt(it.tons, 3) + '</td><td class="num" data-label="Сумма, BYN">' + (it.sum !== null ? fmt(it.sum, 2) : '—') +
+          '</td><td class="act"><button class="del" type="button" data-i="' + i + '" aria-label="Удалить позицию ' + (i + 1) + '">✕</button></td></tr>';
+      }).join('');
+      var tt = items.reduce(function (a, it) { return a + it.tons; }, 0);
+      var hasSum = items.some(function (it) { return it.sum !== null; });
+      var ts = items.reduce(function (a, it) { return a + (it.sum || 0); }, 0);
+      foot.innerHTML = '<tr><td></td><td class="pos">Итого</td><td></td><td class="num" data-label="Масса, т">' + fmt(tt, 3) + '</td><td class="num" data-label="Сумма, BYN">' +
+        (hasSum ? fmt(ts, 2) : '—') + '</td><td></td></tr>';
+    }
+    $('copy').disabled = $('clear').disabled = !items.length;
+  }
+
+  function listText() {
+    var lines = items.map(function (it, i) {
+      return (i + 1) + '. ' + it.label + ' — ' + it.qty + ' — ' + fmt(it.tons, 3) + ' т' +
+        (it.sum !== null ? ' — ' + fmt(it.sum, 2) + ' BYN' : '');
+    });
+    var tt = items.reduce(function (a, it) { return a + it.tons; }, 0);
+    lines.push('Итого: ' + fmt(tt, 3) + ' т (теоретическая масса)');
+    return lines.join('\n');
+  }
+
+  function copy() {
+    var text = listText(), status = $('copy-status');
+    var done = function () { status.textContent = 'Список скопирован — вставьте его в КП или мессенджер.'; };
+    var fallback = function () {
+      var ta = document.createElement('textarea');
+      ta.value = text; ta.setAttribute('readonly', ''); ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select();
+      try { document.execCommand('copy'); done(); } catch (e) { status.textContent = 'Не удалось скопировать. Выделите таблицу вручную.'; }
+      document.body.removeChild(ta);
+    };
+    if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(text).then(done, fallback);
+    else fallback();
+  }
+
+  typeSel.addEventListener('change', renderSize);
+  $('modes').addEventListener('change', renderQty);
+  $('form').addEventListener('input', function (e) { if (e.target !== typeSel) calc(); });
+  $('form').addEventListener('change', function (e) { if (e.target.id === 'size') calc(); });
+  $('form').addEventListener('submit', function (e) { e.preventDefault(); });
+  $('add').addEventListener('click', function () { if (current) { items.push(current); renderList(); } });
+  $('list').addEventListener('click', function (e) {
+    var i = e.target.getAttribute('data-i');
+    if (i !== null) { items.splice(Number(i), 1); renderList(); }
+  });
+  $('copy').addEventListener('click', copy);
+  $('clear').addEventListener('click', function () { items = []; renderList(); $('copy-status').textContent = ''; });
+
+  renderSize();
+})();
+</script>
+</body>
+</html>
