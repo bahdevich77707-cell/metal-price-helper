@@ -60,3 +60,30 @@ describe('каркас', () => {
     assert.match(html, /@media[^{]*(max-width:\s*719px|min-width:\s*720px)/);
   });
 });
+
+describe('первый экран', () => {
+  test('ровно один h1 с обещанием', () => {
+    const s = section('hero');
+    assert.equal((s.match(/<h1[\s>]/g) || []).length, 1);
+    const h1 = s.match(/<h1[^>]*>([\s\S]*?)<\/h1>/)[1];
+    assert.ok(h1.includes('Цена входа'));
+    assert.ok(h1.includes('снабжени'));
+  });
+
+  test('есть подзаголовок <p>', () => {
+    assert.match(section('hero'), /<p[\s>]/);
+  });
+
+  test('кнопка Telegram с заглушкой и пометкой ЗАМЕНИТЬ', () => {
+    const s = section('hero');
+    const a = s.match(/<a\s[^>]*class="[^"]*\bbtn\b[^"]*\bcontact-tg\b[^"]*"[^>]*>/);
+    assert.ok(a, 'нет a.btn.contact-tg');
+    assert.ok(a[0].includes('href="https://t.me/USERNAME"'));
+    assert.ok(s.includes('ЗАМЕНИТЬ'));
+  });
+
+  test('тон на «вы»', () => {
+    const text = section('hero').replace(/<[^>]*>/g, ' ');
+    for (const w of [' ты ', 'тебе', 'твою']) assert.ok(!text.includes(w), `найдено «${w}»`);
+  });
+});
