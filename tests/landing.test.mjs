@@ -16,6 +16,10 @@ describe('каркас', () => {
     assert.ok(html.includes('<meta charset="utf-8">'));
   });
 
+  test('поисковикам запрещено индексировать', () => {
+    assert.ok(html.includes('<meta name="robots" content="noindex, nofollow">'));
+  });
+
   test('один <style>, ноль <script', () => {
     assert.equal((html.match(/<style[\s>]/g) || []).length, 1);
     assert.equal((html.match(/<script/g) || []).length, 0);
@@ -74,12 +78,11 @@ describe('первый экран', () => {
     assert.match(section('hero'), /<p[\s>]/);
   });
 
-  test('кнопка Telegram с заглушкой и пометкой ЗАМЕНИТЬ', () => {
+  test('кнопка Telegram ведёт на @andbogde', () => {
     const s = section('hero');
     const a = s.match(/<a\s[^>]*class="[^"]*\bbtn\b[^"]*\bcontact-tg\b[^"]*"[^>]*>/);
     assert.ok(a, 'нет a.btn.contact-tg');
-    assert.ok(a[0].includes('href="https://t.me/USERNAME"'));
-    assert.ok(s.includes('ЗАМЕНИТЬ'));
+    assert.ok(a[0].includes('href="https://t.me/andbogde"'));
   });
 
   test('срок ответа в hero: рабочий день, без «сразу»', () => {
@@ -171,7 +174,7 @@ describe('проблема и решение', () => {
 
 describe('призыв', () => {
   const cta = () => section('cta');
-  const tgHref = 'https://t.me/USERNAME';
+  const tgHref = 'https://t.me/andbogde';
 
   test('h2 со словом «заявк», форматы и срок ответа', () => {
     const s = cta();
@@ -197,16 +200,14 @@ describe('призыв', () => {
     const a = cta().match(/<a[^>]*class="[^"]*\bcontact-mail\b[^"]*"[^>]*>/);
     assert.ok(a, 'нет a.contact-mail');
     const href = a[0].match(/href="([^"]*)"/)[1];
-    const prefix = 'mailto:name@example.com?subject=';
+    const prefix = 'mailto:Boss@mirstali.by?subject=';
     assert.ok(href.startsWith(prefix), href);
     assert.equal(decodeURIComponent(href.slice(prefix.length)), 'Хочу проверить помощника на заявке');
   });
 
-  test('у обеих ссылок рядом пометка ЗАМЕНИТЬ', () => {
-    const s = cta();
-    for (const cls of ['contact-tg', 'contact-mail']) {
-      const re = new RegExp(`<!--[^>]*ЗАМЕНИТЬ[^>]*-->\\s*(?:<p[^>]*>\\s*)?<a[^>]*\\b${cls}\\b`);
-      assert.match(s, re, `нет ЗАМЕНИТЬ рядом с ${cls}`);
+  test('заглушек контактов не осталось', () => {
+    for (const stub of ['USERNAME', 'example.com', 'ЗАМЕНИТЬ']) {
+      assert.ok(!html.includes(stub), `осталась заглушка «${stub}»`);
     }
   });
 
