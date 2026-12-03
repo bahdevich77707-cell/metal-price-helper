@@ -26,6 +26,15 @@
     [90,56,6,9],[100,63,6,10],[100,63,8,10],[125,80,8,11],[125,80,10,11],[140,90,8,12],
     [140,90,10,12],[160,100,10,13],[160,100,12,13],[180,110,12,14],[200,125,12,14]];
 
+  // --- Трубы ВГП, ГОСТ 3262-75: Ду, дюймы, наружный Ø, стенка для серий лёгкая/обычная/усиленная
+  var VGP_SERIES = [['light','лёгкая'],['normal','обычная'],['heavy','усиленная']];
+  var VGP = [['6','1/8',10.2,[1.8,2.0,2.5]],['8','1/4',13.5,[2.0,2.2,2.8]],['10','3/8',17.0,[2.0,2.2,2.8]],
+    ['15','1/2',21.3,[2.35,2.8,3.2]],['20','3/4',26.8,[2.35,2.8,3.2]],['25','1',33.5,[2.8,3.2,4.0]],
+    ['32','1 1/4',42.3,[2.8,3.2,4.0]],['40','1 1/2',48.0,[3.0,3.5,4.0]],['50','2',60.0,[3.0,3.5,4.5]],
+    ['65','2 1/2',75.5,[3.2,4.0,4.5]],['80','3',88.5,[3.5,4.0,4.5]],['90','3 1/2',101.3,[3.5,4.0,4.5]],
+    ['100','4',114.0,[4.0,4.5,5.0]],['125','5',140.0,[4.0,4.5,5.5]],['150','6',165.0,[4.0,4.5,5.5]]];
+  var ZINC = 1.03; // оцинкованные трубы по ГОСТ 3262 тяжелее на 3%
+
   function round3(x) { return Math.round(x * 1000) / 1000; }
 
   var TYPES = [
@@ -59,8 +68,11 @@
       }) },
     { id: 'pipe-prof', name: 'Труба профильная', gost: 'ГОСТ 30245-2003', kind: 'formula',
       fields: [['a','Ширина A, мм'],['b','Высота B, мм'],['s','Стенка s, мм']] },
-    { id: 'pipe', name: 'Труба круглая', gost: 'ГОСТ 10704-91', kind: 'formula',
+    { id: 'pipe', name: 'Труба электросварная (по наружному Ø)', gost: 'ГОСТ 10704-91', kind: 'formula',
       fields: [['d','Наружный диаметр D, мм'],['s','Стенка s, мм']] },
+    { id: 'vgp', name: 'Труба ВГП (по Ду)', gost: 'ГОСТ 3262-75', kind: 'vgp',
+      series: VGP_SERIES,
+      sizes: VGP.map(function (v) { return { du: v[0], inch: v[1], d: v[2], walls: v[3] }; }) },
     { id: 'round', name: 'Круг', gost: 'ГОСТ 2590-2006', kind: 'formula',
       fields: [['d','Диаметр, мм']] },
     { id: 'square', name: 'Квадрат', gost: 'ГОСТ 2591-2006', kind: 'formula',
@@ -92,12 +104,27 @@
     return 2 * s * (a + b - 2 * s) - (4 - Math.PI) * (R * R - r * r);
   }
 
+  /** Наружный Ø и стенка трубы ВГП по Ду и серии. */
+  function vgpWall(t, du, series) {
+    var idx = -1;
+    for (var j = 0; j < t.series.length; j++) if (t.series[j][0] === series) idx = j;
+    if (idx < 0) throw new Error('Неизвестная серия трубы: ' + series);
+    for (var i = 0; i < t.sizes.length; i++) {
+      if (t.sizes[i].du === du) return { d: t.sizes[i].d, s: t.sizes[i].walls[idx] };
+    }
+    throw new Error('Нет такого размера: Ду ' + du);
+  }
+
   /** Масса 1 м, кг. params: {size:'10У'} для таблиц или размеры в мм для формул. */
   function kgPerMeter(typeId, params) {
     var t = findType(typeId), p = params || {};
     if (t.kind === 'table') {
       for (var i = 0; i < t.sizes.length; i++) if (t.sizes[i][0] === p.size) return t.sizes[i][1];
       throw new Error('Нет такого размера: ' + p.size);
+    }
+    if (t.kind === 'vgp') {
+      var v = vgpWall(t, p.du, p.series);
+      return Math.PI * v.s * (v.d - v.s) * K * (p.zinc ? ZINC : 1);
     }
     switch (typeId) {
       case 'pipe-prof': positive(p, ['a','b','s']); return profPipeArea(p.a, p.b, p.s) * K;
@@ -128,7 +155,7 @@
     return { meters: meters, pieces: pieceLengthM > 0 ? meters / pieceLengthM : null };
   }
 
-  var api = { DENSITY: DENSITY, TYPES: TYPES, kgPerMeter: kgPerMeter, sheetKg: sheetKg,
+  var api = { DENSITY: DENSITY, TYPES: TYPES, kgPerMeter: kgPerMeter, sheetKg: sheetKg, vgpWall: function (du, series) { return vgpWall(findType('vgp'), du, series); },
     massByLength: massByLength, lengthByMass: lengthByMass };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.CalcCore = api;

@@ -40,6 +40,24 @@ describe('сортаменты по формуле', () => {
     near(C.kgPerMeter('pipe', { d: 108, s: 4 }), 10.26);
   });
 
+  test('труба ВГП по Ду и серии, ГОСТ 3262', () => {
+    near(C.kgPerMeter('vgp', { du: '15', series: 'normal' }), 1.28);
+    near(C.kgPerMeter('vgp', { du: '20', series: 'normal' }), 1.66);
+    near(C.kgPerMeter('vgp', { du: '50', series: 'light' }), 4.22);
+    near(C.kgPerMeter('vgp', { du: '100', series: 'normal' }), 12.15);
+    near(C.kgPerMeter('vgp', { du: '150', series: 'heavy' }), 21.63);
+  });
+
+  test('оцинкованная ВГП на 3% тяжелее', () => {
+    const black = C.kgPerMeter('vgp', { du: '25', series: 'normal' });
+    near(C.kgPerMeter('vgp', { du: '25', series: 'normal', zinc: true }), black * 1.03, 0.0001);
+  });
+
+  test('ВГП: неизвестный Ду или серия — понятная ошибка', () => {
+    assert.throws(() => C.kgPerMeter('vgp', { du: '17', series: 'normal' }), /Нет такого размера/);
+    assert.throws(() => C.kgPerMeter('vgp', { du: '15', series: 'x' }), /серия/);
+  });
+
   test('труба профильная по ГОСТ 30245', () => {
     near(C.kgPerMeter('pipe-prof', { a: 40, b: 40, s: 2 }), 2.31);
     near(C.kgPerMeter('pipe-prof', { a: 60, b: 40, s: 3 }), 4.25);

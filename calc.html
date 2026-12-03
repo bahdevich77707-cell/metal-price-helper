@@ -41,6 +41,10 @@ select:focus, input:focus { outline: 3px solid var(--accent); outline-offset: 1p
 .modes label { flex: 1; margin: 0; font-weight: 500; display: flex; align-items: center; justify-content: center;
   gap: 6px; min-height: 44px; border: 1px solid rgba(23,47,71,.35); border-radius: 8px; cursor: pointer; }
 .modes input { width: auto; min-height: 0; }
+.vgp-row { display: grid; grid-template-columns: 2fr 1fr; gap: 0 12px; }
+@media (max-width: 480px) { .vgp-row { grid-template-columns: 1fr; } }
+.check { display: flex; align-items: center; gap: 8px; font-weight: 500; min-height: 44px; margin-top: 8px; cursor: pointer; }
+.check input { width: 20px; min-height: 20px; height: 20px; }
 .modes label:has(input:checked) { border-color: var(--brand); background: #E6F1F7; }
 .gost { color: var(--accent-text); font-size: .875rem; margin-top: 6px; }
 .result dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 8px 16px; align-items: baseline; }
@@ -172,7 +176,11 @@ footer { padding: 24px 0 40px; }
 
   function type() { return C.TYPES.filter(function (t) { return t.id === typeSel.value; })[0]; }
   function mode() { return document.querySelector('input[name=mode]:checked').value; }
-  function defaultLength(t) { return t.id === 'rebar' ? '11,7' : '12'; }
+  function defaultLength(t) { return t.id === 'rebar' ? '11,7' : t.id === 'vgp' ? '6' : '12'; }
+
+  function vgpParams() {
+    return { du: $('du').value, series: $('series').value, zinc: $('zinc').checked };
+  }
 
   function renderSize() {
     var t = type();
@@ -182,6 +190,17 @@ footer { padding: 24px 0 40px; }
         t.sizes.map(function (s) {
           return '<option value="' + s[0] + '">' + s[0] + ' — ' + fmt(s[1], 3) + ' кг/м</option>';
         }).join('') + '</select>';
+    } else if (t.kind === 'vgp') {
+      sizeBox.innerHTML = '<div class="vgp-row"><div><label for="du">Условный проход</label><select id="du">' +
+        t.sizes.map(function (s) {
+          return '<option value="' + s.du + '"' + (s.du === '20' ? ' selected' : '') + '>Ду ' + s.du +
+            ' (' + s.inch + '″), Ø' + fmt(s.d, 1) + '</option>';
+        }).join('') + '</select></div><div><label for="series">Серия</label><select id="series">' +
+        t.series.map(function (s) {
+          return '<option value="' + s[0] + '"' + (s[0] === 'normal' ? ' selected' : '') + '>' + s[1] + '</option>';
+        }).join('') + '</select></div></div>' +
+        '<label class="check"><input type="checkbox" id="zinc"> оцинкованная (+3% к массе)</label>' +
+        '<p class="muted" id="vgp-wall"></p>';
     } else {
       sizeBox.innerHTML = '<div class="row">' + t.fields.map(function (f) {
         return field('f-' + f[0], f[1]);
@@ -202,6 +221,11 @@ footer { padding: 24px 0 40px; }
 
   function sizeLabel(t) {
     if (t.kind === 'table') return $('size').value;
+    if (t.kind === 'vgp') {
+      var p = vgpParams(), w = C.vgpWall(p.du, p.series);
+      return 'Ду' + p.du + ' (' + fmt(w.d, 1) + '×' + fmt(w.s, 2) + '), ' +
+        $('series').selectedOptions[0].text + (p.zinc ? ', оцинк.' : '');
+    }
     return t.fields.map(function (f) { return fmt(num($('f-' + f[0])), 2); }).join('×');
   }
 
@@ -223,11 +247,16 @@ footer { padding: 24px 0 40px; }
       } else {
         var params = {};
         if (t.kind === 'table') params.size = $('size').value;
+        else if (t.kind === 'vgp') {
+          params = vgpParams();
+          var vw = C.vgpWall(params.du, params.series);
+          $('vgp-wall').textContent = 'Наружный Ø ' + fmt(vw.d, 1) + ' мм, стенка ' + fmt(vw.s, 2) + ' мм';
+        }
         else t.fields.forEach(function (f) { params[f[0]] = num($('f-' + f[0])); });
         var kgm = C.kgPerMeter(t.id, params);
         out.push(['Масса 1 м', fmt(kgm, 3) + ' кг']);
         out.push(['Метров в 1 т', fmt(1000 / kgm, 1) + ' м']);
-        label = t.name + ' ' + sizeLabel(t);
+        label = t.name.replace(/ \(.*\)$/, '') + ' ' + sizeLabel(t);
         var len = num($('len'));
         if (mode() === 'length') {
           var q = num($('qty'));
@@ -309,7 +338,7 @@ footer { padding: 24px 0 40px; }
   typeSel.addEventListener('change', renderSize);
   $('modes').addEventListener('change', renderQty);
   $('form').addEventListener('input', function (e) { if (e.target !== typeSel) calc(); });
-  $('form').addEventListener('change', function (e) { if (e.target.id === 'size') calc(); });
+  $('form').addEventListener('change', function (e) { if (['size', 'du', 'series', 'zinc'].indexOf(e.target.id) >= 0) calc(); });
   $('form').addEventListener('submit', function (e) { e.preventDefault(); });
   $('add').addEventListener('click', function () { if (current) { items.push(current); renderList(); } });
   $('list').addEventListener('click', function (e) {
