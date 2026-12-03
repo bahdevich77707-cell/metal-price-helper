@@ -82,6 +82,12 @@ describe('первый экран', () => {
     assert.ok(s.includes('ЗАМЕНИТЬ'));
   });
 
+  test('срок ответа в hero: рабочий день, без «сразу»', () => {
+    const s = section('hero');
+    assert.ok(s.includes('рабочий день'));
+    assert.ok(!s.includes('сразу'));
+  });
+
   test('тон на «вы»', () => {
     const text = section('hero').replace(/<[^>]*>/g, ' ');
     for (const w of [' ты ', 'тебе', 'твою']) assert.ok(!text.includes(w), `найдено «${w}»`);
@@ -129,11 +135,37 @@ describe('проблема и решение', () => {
     assert.match(section('how'), /бетон/i);
   });
 
-  test('тон на «вы» в problem и how', () => {
-    for (const id of ['problem', 'how']) {
-      const text = section(id).replace(/<[^>]*>/g, ' ');
-      for (const w of [' ты ', 'тебе', 'твою']) assert.ok(!text.includes(w), `#${id}: найдено «${w}»`);
+  test('тон на «вы» во всех секциях', () => {
+    const re = /(?<![а-яё])(ты|тебя|тебе|твой|твою|твоя)(?![а-яё])/iu;
+    const sections = html.match(/<section[\s\S]*?<\/section>/g) || [];
+    assert.ok(sections.length >= 4, 'секции не найдены');
+    for (const s of sections) {
+      const text = s.replace(/<[^>]*>/g, ' ');
+      const m = text.match(re);
+      assert.ok(!m, `найдено «${m && m[0]}»`);
     }
+  });
+
+  test('--accent-text определён и используется для .step-num', () => {
+    assert.match(html, /:root\s*\{[^}]*--accent-text:\s*#[0-9A-Fa-f]{6}/);
+    const rule = html.match(/\.step-num\s*\{[^}]*\}/);
+    assert.ok(rule, 'нет .step-num');
+    assert.ok(rule[0].includes('var(--accent-text)'));
+  });
+
+  test('.step-num скрыт от скринридеров', () => {
+    const spans = html.match(/<span class="step-num"[^>]*>/g) || [];
+    assert.equal(spans.length, 3);
+    for (const s of spans) assert.ok(s.includes('aria-hidden="true"'), s);
+  });
+
+  test('стрелки цепочек: запасной content и пустой alt', () => {
+    assert.match(html, /content:\s*"→";\s*content:\s*"→"\s*\/\s*"";/);
+    assert.match(html, /content:\s*"↓";\s*content:\s*"↓"\s*\/\s*"";/);
+  });
+
+  test('правило .steps одно', () => {
+    assert.equal((html.match(/^\.steps\s*\{/gm) || []).length, 1);
   });
 });
 
@@ -183,6 +215,8 @@ describe('призыв', () => {
     assert.ok(m, 'нет p.muted');
     assert.ok(m[1].includes('ориентировочн'));
     assert.ok(m[1].includes('снабжени'));
+    assert.ok(m[1].includes('Цена ориентировочная — окончательную подтверждает снабжение.'));
+    assert.ok(section('hero').includes('Цена ориентировочная — окончательную подтверждает снабжение.'));
   });
 
   test('footer после main, одной строкой .muted', () => {

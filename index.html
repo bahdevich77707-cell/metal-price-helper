@@ -9,6 +9,7 @@
   --ink: #172F47;
   --brand: #0271A1;
   --accent: #0BA7BF;
+  --accent-text: #087A8C;
   --bg: #FFFFFF;
   --band: #F2F5F8;
   color-scheme: light;
@@ -93,11 +94,6 @@ footer .muted { margin: 0; }
   grid-template-columns: 1fr 1fr;
   gap: 20px;
 }
-.steps {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 20px;
-}
 .big-num {
   color: var(--brand);
   font-size: 2.5rem;
@@ -127,11 +123,15 @@ footer .muted { margin: 0; }
 }
 .chain li + li::before {
   content: "→";
+  content: "→" / "";
   margin-right: 0.5rem;
-  color: var(--accent);
+  color: var(--accent-text);
   font-weight: 700;
 }
 .steps {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 20px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -144,7 +144,7 @@ footer .muted { margin: 0; }
 .step-num {
   display: block;
   margin-bottom: 0.5rem;
-  color: var(--accent);
+  color: var(--accent-text);
   font-size: 2rem;
   font-weight: 700;
   line-height: 1;
@@ -153,7 +153,10 @@ footer .muted { margin: 0; }
 @media (max-width: 719px) {
   .grid-2, .steps { grid-template-columns: 1fr; }
   .chain { flex-direction: column; flex-wrap: nowrap; }
-  .chain li + li::before { content: "↓"; }
+  .chain li + li::before {
+    content: "↓";
+    content: "↓" / "";
+  }
   section { padding: 2rem 0; }
 }
 </style>
@@ -172,7 +175,7 @@ footer .muted { margin: 0; }
       <p class="lead">Помощник берёт заявку клиента, выделяет в ней металл, находит поставщика и считает цену входа с доставкой и НДС.</p>
       <!-- ЗАМЕНИТЬ: USERNAME на ваш Telegram -->
       <p class="hero-cta"><a class="btn contact-tg" href="https://t.me/USERNAME">Проверить на своей заявке</a></p>
-      <p class="muted">Цена ориентировочная — окончательную подтверждает снабжение</p>
+      <p class="muted">Пилот: заявку проверяем вручную, ответ — в тот же рабочий день. Цена ориентировочная — окончательную подтверждает снабжение.</p>
     </div>
   </section>
   <section id="problem" class="band">
@@ -211,9 +214,9 @@ footer .muted { margin: 0; }
     <div class="container">
       <h2>Что делает помощник с заявкой</h2>
       <ol class="steps">
-        <li><span class="step-num">1</span>Отделяет металл (прокат, сетки, закладные) от остального. Бетон и прочее в работу не берёт.</li>
-        <li><span class="step-num">2</span>Находит, где взять каждую позицию: пул поставщиков в России, Китае, Турции и Европе.</li>
-        <li><span class="step-num">3</span>Считает вход в РБ: цена поставщика + пересчёт валюты + доставка + НДС.</li>
+        <li><span class="step-num" aria-hidden="true">1</span>Отделяет металл (прокат, сетки, закладные) от остального. Бетон и прочее в работу не берёт.</li>
+        <li><span class="step-num" aria-hidden="true">2</span>Находит, где взять каждую позицию: пул поставщиков в России, Китае, Турции и Европе.</li>
+        <li><span class="step-num" aria-hidden="true">3</span>Считает вход в РБ: цена поставщика + пересчёт валюты + доставка + НДС.</li>
       </ol>
     </div>
   </section>
@@ -227,7 +230,7 @@ footer .muted { margin: 0; }
         <!-- ЗАМЕНИТЬ: name@example.com на вашу почту -->
         <a class="btn btn-secondary contact-mail" href="mailto:name@example.com?subject=%D0%A5%D0%BE%D1%87%D1%83%20%D0%BF%D1%80%D0%BE%D0%B2%D0%B5%D1%80%D0%B8%D1%82%D1%8C%20%D0%BF%D0%BE%D0%BC%D0%BE%D1%89%D0%BD%D0%B8%D0%BA%D0%B0%20%D0%BD%D0%B0%20%D0%B7%D0%B0%D1%8F%D0%B2%D0%BA%D0%B5">или на почту</a>
       </div>
-      <p class="muted">Цена в расчёте ориентировочная: окончательную подтверждает снабжение.</p>
+      <p class="muted">Цена ориентировочная — окончательную подтверждает снабжение.</p>
     </div>
   </section>
 </main>
