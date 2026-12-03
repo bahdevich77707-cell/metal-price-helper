@@ -192,3 +192,12 @@ describe('призыв', () => {
     assert.match(f[1], /class="muted"/);
   });
 });
+
+describe('финал', () => {
+  test('логотип встроен как data:image/png;base64, а не файлом', () => {
+    const img = html.match(/<img[^>]*class="logo"[^>]*>/);
+    assert.ok(img, 'нет img.logo');
+    assert.ok(img[0].includes('src="data:image/png;base64,'), 'логотип не встроен');
+    assert.ok(!html.includes('src="logo.png"'), 'остался src="logo.png"');
+  });
+});
