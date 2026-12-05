@@ -52,6 +52,9 @@ fieldset.region legend { font-weight: 600; font-size: .9375rem; padding: 0; marg
   background: var(--brand); color: #fff; cursor: pointer; text-decoration: none;
 }
 .btn:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.btn.secondary { background: var(--bg); color: var(--brand); }
+.btn[hidden] { display: none; }
+.copy-status { align-self: center; }
 .actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 16px; }
 .table-wrap { overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; font-size: .9375rem; }
@@ -133,13 +136,16 @@ footer { padding: 24px 0 40px; }
   <p class="muted">Вставьте заявку и впишите цены mc.ru — помощник посчитает вход в РБ без НДС, BYN. Курс НБРБ подставляется сам, его можно поменять.
     Понимает все сортаменты калькулятора веса в метрах, штуках, листах и тоннах — вставляйте письмо целиком или таблицу из письма или Word.
     Доставка в Беларусь входит во вход и считается по общему тоннажу заявки.
-    Любую ячейку можно поправить — строка и итог пересчитаются; вес можно вписать вручную, лишнюю строку — удалить.</p>
+    Любую ячейку можно поправить — строка и итог пересчитаются; вес можно вписать вручную, лишнюю строку — удалить.
+    «Скопировать» кладёт в буфер таблицу для Excel или письма и сводку под ней.
+    Заявка сохраняется на этом устройстве и переживёт обновление страницы; «Новая заявка» очищает её, память цен остаётся.</p>
 
   <section class="card">
     <label for="text">Заявка клиента</label>
     <textarea id="text" placeholder="Двутавр 30Б2 (12м) С245 — 24 м&#10;Профиль 20×20×2 (6 м.п.) — 5 шт&#10;Лист 16 мм 1,5×3 — 4 листа"></textarea>
     <div class="actions">
       <button class="btn" type="button" id="parse">Разобрать</button>
+      <button class="btn secondary" type="button" id="new-order">Новая заявка</button>
     </div>
   </section>
 
@@ -170,6 +176,10 @@ footer { padding: 24px 0 40px; }
     <h2>Итого</h2>
     <dl id="total"></dl>
     <p class="note">Цена ориентировочная — окончательную подтверждает снабжение.</p>
+    <div class="actions">
+      <button class="btn" type="button" id="copy" hidden>Скопировать</button>
+      <span class="copy-status muted" id="copy-status" role="status"></span>
+    </div>
     <button class="link-btn" type="button" id="steps-toggle" aria-expanded="false" aria-controls="steps" hidden>Показать расчёт по шагам</button>
     <div class="steps" id="steps" hidden></div>
   </section>
@@ -206,9 +216,42 @@ footer { padding: 24px 0 40px; }
     });
     try { localStorage.setItem(MEMORY_KEY, JSON.stringify(memory)); } catch (e) { /* приватный режим — без памяти */ }
   }
-  // Цена позиции в state.prices: строка — то, что вписал менеджер, объект — подтверждённая цена из памяти
-  // Правки менеджера в state.edits: по id строки — поля, которые он поменял (см. evaluate в ядре)
-  var state = { text: '', prices: {}, edits: {}, rate: '', region: 'moscow', nbrb: 'loading', memory: loadMemory() };
+  // Текущая заявка на этом устройстве — одна, без истории: draft — что в поле заявки (может быть
+  // ещё не разобрано), text — разобранный текст; цены — с датой, когда вписаны (orderPrices ядра)
+  var ORDER_KEY = 'metal-price-helper.order.v1';
+  var isPlain = function (x) { return !!x && typeof x === 'object' && !Array.isArray(x); };
+  var str = function (x) { return typeof x === 'string' ? x : ''; };
+  // Из памяти устройства может прийти что угодно: берём только то, что похоже на заявку.
+  // Цены и так проверяет ядро; у правки строки — только строки и флаг удаления
+  function loadOrder() {
+    var o;
+    try { o = JSON.parse(localStorage.getItem(ORDER_KEY)); } catch (e) { o = null; }
+    if (!isPlain(o)) o = {};
+    var edits = {};
+    if (isPlain(o.edits)) {
+      Object.keys(o.edits).forEach(function (id) {
+        var e = o.edits[id], clean = {};
+        if (!/^\d+$/.test(id) || !isPlain(e)) return;
+        Object.keys(e).forEach(function (f) {
+          if (typeof e[f] === 'string' || (f === 'deleted' && typeof e[f] === 'boolean')) clean[f] = e[f];
+        });
+        edits[id] = clean;
+      });
+    }
+    return { draft: str(o.draft), text: str(o.text), prices: isPlain(o.prices) ? o.prices : {}, edits: edits,
+      rate: str(o.rate), region: o.region === 'other' ? 'other' : 'moscow' };
+  }
+  function saveOrder(r) {
+    r = r || H.evaluate(state);
+    var order = { draft: $('text').value, text: state.text, prices: r.orderPrices, edits: state.edits,
+      rate: state.rate, region: state.region };
+    try { localStorage.setItem(ORDER_KEY, JSON.stringify(order)); } catch (e) { /* приватный режим — без сохранения */ }
+  }
+  var saved = loadOrder();
+  // Цена позиции в state.prices: строка — то, что вписал менеджер, объект — цена с датой (из памяти
+  // или сохранённой заявки). Правки менеджера в state.edits: по id строки — поля, которые он поменял (см. evaluate в ядре)
+  var state = { text: saved.text, prices: saved.prices, edits: saved.edits, rate: saved.rate, region: saved.region,
+    nbrb: 'loading', memory: loadMemory() };
 
   var fmt = function (x, d) { return x.toLocaleString('ru-RU', { maximumFractionDigits: d }); };
   var esc = function (s) {
@@ -236,17 +279,21 @@ footer { padding: 24px 0 40px; }
     return bad(row.priceNote);
   }
 
-  // Название позиции в буфер. Буфер браузера — только на https; иначе старым способом
+  // Текст в буфер → обещание: true — скопировано. Буфер браузера — только на https; иначе старым
+  // способом (на iPhone выделение — через setSelectionRange)
   function copyText(text) {
     var legacy = function () {
-      var t = document.createElement('textarea');
+      var t = document.createElement('textarea'), ok = false;
       t.value = text; t.setAttribute('readonly', ''); t.style.position = 'fixed'; t.style.opacity = '0';
-      document.body.appendChild(t); t.select();
-      try { document.execCommand('copy'); } catch (e) { /* не вышло — название видно в строке */ }
+      document.body.appendChild(t); t.select(); t.setSelectionRange(0, text.length);
+      try { ok = document.execCommand('copy'); } catch (e) { /* не вышло */ }
       document.body.removeChild(t);
+      return ok;
     };
-    if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(text).catch(legacy);
-    else legacy();
+    if (navigator.clipboard && window.isSecureContext) {
+      return navigator.clipboard.writeText(text).then(function () { return true; }, legacy);
+    }
+    return Promise.resolve(legacy());
   }
 
   // Одна и та же позиция в нескольких строках — одна цена во всех полях
@@ -341,7 +388,8 @@ footer { padding: 24px 0 40px; }
     var focusedField = id !== null && focused.getAttribute('data-field');
     var sel = id !== null && focused.tagName === 'INPUT' ? [focused.selectionStart, focused.selectionEnd] : null;
     body.innerHTML = r.rows.length ? r.rows.map(rowHtml).join('')
-      : '<tr><td colspan="7" class="empty">Ни одной строки — вставьте заявку и нажмите «Разобрать».</td></tr>';
+      : '<tr><td colspan="7" class="empty">' + (state.text ? 'Ни одной строки' : 'Пока пусто') +
+        ' — вставьте заявку и нажмите «Разобрать».</td></tr>';
     var refocus = id !== null && body.querySelector(cellSelector(id, focusedField));
     if (refocus) {
       refocus.focus();
@@ -377,6 +425,10 @@ footer { padding: 24px 0 40px; }
       if (row.weightSource !== 'manual' && tons !== document.activeElement) tons.value = row.tons === null ? '' : fmt(row.tons, 3);
     });
     saveMemory(r);
+    saveOrder(r);
+    // «Скопировано» относится к прежним цифрам — после любой правки его нет
+    $('copy').hidden = !r.copy;
+    $('copy-status').textContent = '';
     var t = r.totals, total = t.priced ? fmt(t.sum, 0) : '—';
     $('foot').innerHTML = t.recognized
       ? '<tr><td></td><td class="pos">Итого</td><td></td><td data-label="Тонны">' + fmt(t.tons, 3) +
@@ -422,6 +474,32 @@ footer { padding: 24px 0 40px; }
 
   // Новый разбор — правки прежнего текста к нему не относятся
   $('parse').addEventListener('click', function () { state.text = $('text').value; state.edits = {}; renderRows(); });
+  // Неразобранный текст заявки тоже переживает обновление страницы
+  $('text').addEventListener('input', function () { saveOrder(); });
+
+  // Таблица и сводка в буфер — свежие, по тому, что сейчас на экране
+  $('copy').addEventListener('click', function () {
+    var text = H.evaluate(state).copy;
+    if (!text) return;
+    copyText(text).then(function (ok) {
+      $('copy-status').textContent = ok ? 'Скопировано — вставьте в Excel или письмо'
+        : 'Браузер не дал скопировать — попробуйте ещё раз или в другом браузере';
+    });
+  });
+
+  // «Новая заявка»: форма пустая, курс — НБРБ, регион — Москва. Память цен остаётся: подсказки
+  // берём с устройства заново — в них и цены только что закрытой заявки
+  $('new-order').addEventListener('click', function () {
+    if (($('text').value.trim() || state.text) && !window.confirm('Очистить заявку? Цены останутся в памяти и подскажутся в новой.')) return;
+    $('text').value = '';
+    $('rate').value = '';
+    $('region').querySelector('input[value="moscow"]').checked = true;
+    state.text = ''; state.prices = {}; state.edits = {}; state.region = 'moscow'; state.memory = loadMemory();
+    showSteps(false);
+    renderRows();
+    useNbrbRate();
+    $('text').focus();
+  });
   // Поле курса показывает курс НБРБ, пока менеджер не вписал свой; свой курс — всё, что он ввёл
   function useNbrbRate() {
     state.rate = '';
@@ -479,7 +557,11 @@ footer { padding: 24px 0 40px; }
     if (input) input.focus();
   });
 
-  renderNumbers();
+  // Сохранённая заявка — на место: поле заявки, свой курс, регион, таблица с правками и ценами
+  $('text').value = saved.draft;
+  $('rate').value = state.rate;
+  $('region').querySelector('input[value="' + state.region + '"]').checked = true;
+  if (state.text) renderRows(); else renderNumbers();
 
   function nbrbDone(answer) {
     state.nbrb = answer;

@@ -38,6 +38,11 @@ describe('страница помощника', () => {
     assert.match(html, /<div[^>]*id="steps"[^>]*hidden/);
   });
 
+  test('кнопки «Скопировать» у итога и «Новая заявка» у заявки', () => {
+    assert.match(html, /<button[^>]*id="copy"[^>]*>Скопировать<\/button>/);
+    assert.match(html, /<button[^>]*id="new-order"[^>]*>Новая заявка<\/button>/);
+  });
+
   test('переключатель «Откуда везём: Москва и МО / другой регион», по умолчанию Москва', () => {
     assert.ok(html.includes('Откуда везём'));
     assert.match(html, /<input type="radio" name="region" value="moscow" checked>\s*Москва и МО/);

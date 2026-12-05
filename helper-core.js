@@ -332,6 +332,46 @@
       groupThousands(sum) + ' BYN' + note;
   }
 
+  // Текст для копирования: колонки таблицы и оговорка под сводкой
+  var COPY_HEAD = ['Позиция', 'Количество', 'Тонны', 'Цена mc.ru, ₽/т с НДС', 'Вход, BYN/т', 'Сумма, BYN'];
+  var COPY_NOTE = 'Цена ориентировочная, окончательную подтверждает снабжение.';
+
+  /** Ячейка для Excel: число без разрядов и с запятой — «15,000», «80000»; нет числа — пустая. */
+  function cell(x, digits) { return x === null || x === undefined ? '' : commaDecimal(digits ? x.toFixed(digits) : x); }
+
+  /** Позиция в таблице для снабжения: название, хлыст, марка, ГОСТ — «Двутавр 30Б2 (12 м) С245 ГОСТ 27772-2021». */
+  function copyName(row) {
+    return [row.name, row.lengthText && '(' + row.lengthText + ')', row.grade, row.gost].filter(Boolean).join(' ');
+  }
+
+  /** Строка сводки «курс»: какой курс в расчёте и чей; нет курса — так и сказано, почему — в предупреждениях. */
+  function rateSummary(rated, cfg) {
+    var info = rated.info;
+    if (rated.rate === null) return 'Курс: нет';
+    var rate = 'Курс: ' + commaDecimal(rated.rate) + ' BYN за ' + cfg.rateScale + ' RUB';
+    return info.source === 'nbrb' ? rate + ' — НБРБ на ' + info.nbrb.date : rate + ' — свой, вписан вручную';
+  }
+
+  /** Строка сводки «доставка»: ставка или «уточнить у снабжения» и почему. */
+  function deliverySummary(d) {
+    var why = d.region === 'moscow' ? 'тоннаж ' + d.reason : d.reason;
+    return d.rate === null ? 'Доставка: уточнить у снабжения — ' + why + ', вход посчитан без доставки'
+      : 'Доставка: ' + commaDecimal(d.rate) + ' BYN/т — ' + why + ', Москва и МО, во входе';
+  }
+
+  /** «Скопировать»: таблица через табуляцию (ложится по колонкам в Excel и письмо), под ней сводка:
+      курс, доставка, предупреждения, оговорка. Металла в заявке нет — копировать нечего, null. */
+  function copyText(metal, totals, ctx) {
+    if (!metal.length) return null;
+    var table = [COPY_HEAD].concat(metal.map(function (row) {
+      return [copyName(row), row.qty === null ? '' : commaDecimal(row.qty) + ' ' + (row.unit || ''), cell(row.tons, 3),
+        cell(row.price), cell(row.entryPerTon), cell(row.sum)];
+    }), [['Итого', '', cell(totals.tons, 3), '', '', totals.priced ? cell(totals.sum) : '']]);
+    var summary = [rateSummary(ctx.rated, ctx.cfg), deliverySummary(ctx.delivery)];
+    if (ctx.warnings.length) summary = summary.concat('Предупреждения:', ctx.warnings.map(function (w) { return '- ' + w; }));
+    return table.map(function (r) { return r.join('\t'); }).concat('', summary, '', COPY_NOTE).join('\n');
+  }
+
   /** Состояние заявки → строки, тонны, доставка, вход в РБ без НДС, BYN, предупреждения.
       state.edits — правки менеджера по id строки (номер непустой строки письма): { name, qty, unit,
       length } — позиция, количество, единица, длина хлыста; { tons } — вес вручную; { deleted }. */
@@ -423,11 +463,16 @@
       warnings: (rated.info.source === 'manual' && rate !== null ? ['Курс вписан вручную, а не взят у НБРБ'] : []).concat(warnings,
         sumNote ? [sumNote.charAt(0).toUpperCase() + sumNote.slice(1)] : [])
     };
+    var totals = { tons: round3(tons), sum: Math.round(sum), recognized: recognized, priced: priced, noWeight: noWeight,
+      sumNote: sumNote };
     return {
       rows: rows, units: UNITS, rate: rate, rateInfo: rated.info, warnings: warnings, delivery: delivery, steps: steps,
-      memory: rememberPrices(memory, prices, today),
-      totals: { tons: round3(tons), sum: Math.round(sum), recognized: recognized, priced: priced, noWeight: noWeight,
-        sumNote: sumNote }
+      memory: rememberPrices(memory, prices, today), totals: totals,
+      // Цены заявки для автосохранения — с датой, когда вписаны: после обновления страницы
+      // вчерашняя цена остаётся вчерашней. Стёртые и испорченные не сохраняются
+      orderPrices: rememberPrices({}, prices, today),
+      // В копию — те же предупреждения, что в расчёте по шагам: всё, что делает цифру ненадёжной
+      copy: copyText(metal, totals, { cfg: cfg, rated: rated, delivery: delivery, warnings: steps.warnings })
     };
   }
 
