@@ -25,8 +25,36 @@ describe('табличные сортаменты', () => {
     near(C.kgPerMeter('angle', { size: '200×12' }), 36.97);
   });
 
+  // Масса 1 м — из таблицы 1 ГОСТ 8509-93
+  test('уголок равнополочный: весь ряд ГОСТ 8509, включая крупные и редкие размеры', () => {
+    near(C.kgPerMeter('angle', { size: '30×3' }), 1.36);
+    near(C.kgPerMeter('angle', { size: '70×4.5' }), 4.87);
+    near(C.kgPerMeter('angle', { size: '125×9' }), 17.30);
+    near(C.kgPerMeter('angle', { size: '140×9' }), 19.41);
+    near(C.kgPerMeter('angle', { size: '160×11' }), 27.02);
+    near(C.kgPerMeter('angle', { size: '160×14' }), 34.20);
+    near(C.kgPerMeter('angle', { size: '200×13' }), 39.92);
+    near(C.kgPerMeter('angle', { size: '220×14' }), 47.40);
+    near(C.kgPerMeter('angle', { size: '250×16' }), 61.55);
+    near(C.kgPerMeter('angle', { size: '250×35' }), 128.51);
+  });
+
   test('уголок неравнополочный совпадает с ГОСТ 8510', () => {
     near(C.kgPerMeter('angle-uneq', { size: '100×63×6' }), 7.53);
+  });
+
+  // Масса 1 м — из таблицы 1 ГОСТ 8510-86
+  test('уголок неравнополочный: весь ряд ГОСТ 8510, от 25×16 до 200×125', () => {
+    near(C.kgPerMeter('angle-uneq', { size: '25×16×3' }), 0.91);
+    near(C.kgPerMeter('angle-uneq', { size: '45×28×3' }), 1.68);
+    near(C.kgPerMeter('angle-uneq', { size: '75×50×5' }), 4.79);
+    near(C.kgPerMeter('angle-uneq', { size: '90×56×5.5' }), 6.17);
+    near(C.kgPerMeter('angle-uneq', { size: '110×70×6.5' }), 8.98);
+    near(C.kgPerMeter('angle-uneq', { size: '125×80×7' }), 11.04);
+    near(C.kgPerMeter('angle-uneq', { size: '160×100×9' }), 17.96);
+    near(C.kgPerMeter('angle-uneq', { size: '160×100×14' }), 27.26);
+    near(C.kgPerMeter('angle-uneq', { size: '180×110×10' }), 22.20);
+    near(C.kgPerMeter('angle-uneq', { size: '200×125×16' }), 39.07);
   });
 
   test('неизвестный размер — понятная ошибка', () => {
