@@ -194,10 +194,10 @@ footer { padding: 24px 0 40px; }
       // Размеры по сериям: у каждого номера видны серия и ГОСТ — 30Б2 есть в двух ГОСТах с разной массой
       sizeBox.innerHTML = '<label for="size">Размер</label><select id="size">' +
         t.series.map(function (x) {
-          return '<optgroup label="' + x.id + ' — ' + x.name + ' · ' + x.gost + '">' +
+          return '<optgroup label="' + seriesText(x.id, x.name) + ' · ' + x.gost + '">' +
             t.sizes.map(function (s, i) {
               return s.series === x.id && s.gost === x.gost
-                ? '<option value="' + i + '">' + s.size + ' — ' + fmt(s.kg, 3) + ' кг/м · ' + s.series + ', ' + s.gost + '</option>' : '';
+                ? '<option value="' + i + '">' + s.size + ' — ' + fmt(s.kg, 3) + ' кг/м · ' + s.gost + '</option>' : '';
             }).join('') + '</optgroup>';
         }).join('') + '</select>';
     } else if (t.kind === 'vgp') {
@@ -230,6 +230,8 @@ footer { padding: 24px 0 40px; }
   }
 
   function beamSize(t) { return t.sizes[+$('size').value]; }
+  // «Б — нормальные»; у балок с уклоном полок (ГОСТ 8239-89) буквы серии нет: «с уклоном полок»
+  function seriesText(id, name) { return id ? id + ' — ' + name : name; }
 
   function sizeLabel(t) {
     if (t.kind === 'table') return $('size').value;
@@ -263,7 +265,7 @@ footer { padding: 24px 0 40px; }
         else if (t.kind === 'beam') {
           var b = beamSize(t);
           params = { size: b.size, gost: b.gost };
-          $('gost').textContent = 'Серия ' + b.series + ' — ' + b.seriesName + ' · ' + b.gost;
+          $('gost').textContent = 'Серия ' + seriesText(b.series, b.seriesName) + ' · ' + b.gost;
         }
         else if (t.kind === 'vgp') {
           params = vgpParams();
