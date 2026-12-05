@@ -20,13 +20,13 @@ describe('разбор заявки', () => {
   });
 
   test('непонятная строка — «не распознано», неизвестный размер — «вес не определён», без выдуманных тонн', () => {
-    const r = H.evaluate({ text: `Бетон М300 — 5 м3\n${LINE}\nДвутавр 99Б9 — 10 м`, rate: '3,65' });
+    const r = H.evaluate({ text: `Срок поставки — до 20 декабря\n${LINE}\nДвутавр 99Б9 — 10 м`, rate: '3,65' });
     assert.deepEqual(r.rows.map((x) => x.status), ['unrecognized', 'ok', 'noWeight']);
     for (const x of [r.rows[0], r.rows[2]]) {
       assert.equal(x.tons, null);
       assert.equal(x.entryPerTon, null);
     }
-    assert.equal(r.rows[0].source, 'Бетон М300 — 5 м3');
+    assert.equal(r.rows[0].source, 'Срок поставки — до 20 декабря');
     assert.equal(r.totals.tons, 0.881);
   });
 

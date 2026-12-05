@@ -84,22 +84,27 @@ describe('письмо 2: список, количество в тоннах, ш
       ['Уголок 100×63×8', null, 0.118, 'т', 0.118, 'С245', A],
       ['Уголок 25×80×10', null, 0.091, 'т', 0.091, 'С245', A],
     ]);
-    assert.ok(positions(r).every((row) => row.status === 'ok'));
+    assert.ok(positions(r).slice(0, 19).every((row) => row.status === 'ok'));
     assert.equal(r.totals.tons, 74.021);
   });
 
   test('уголка 25×80×10 в ГОСТе нет: тонны клиента в расчёте, но размер не угадан и помечен', () => {
     const rows = positions(r);
+    assert.equal(rows[19].status, 'unsure');
     assert.equal(rows[19].note, 'размера нет в калькуляторе веса');
     assert.ok(rows.slice(0, 19).every((row) => row.note === null));
   });
 });
 
 describe('письмо 4: запрос КП на проволоку', () => {
-  test('сортамента нет в калькуляторе — все строки «не распознано», ни одной выдуманной позиции и тонны', () => {
+  test('проволоки нет в калькуляторе — «вес не определён», название как в письме, количество без единицы не угадано', () => {
     const r = H.evaluate({ text: letter('4-zapros-provoloka') });
     assert.equal(r.rows.length, 8);
-    assert.deepEqual(positions(r), []);
+    assert.deepEqual(positions(r).map((row) => [row.status, row.name, row.qty, row.tons, row.note]), [
+      ['noWeight', 'Проволока сварочная полированная св-08Г2С-П, д. 1,2 мм (барабан, упаковка Ариадна-500 по 250 кг)', null, null, 'не указано количество'],
+      ['noWeight', 'Проволока сварочная омедненная св08Г2С–О, д. 0,8 мм, кассеты по 5 кг', null, null, 'не указано количество'],
+      ['noWeight', 'Проволока сварочная омедненная св08Г2С–О, д. 1,2 мм (еврокассеты по 15-18 кг)', null, null, 'не указано количество'],
+    ]);
     assert.equal(r.totals.tons, 0);
   });
 });
@@ -132,9 +137,9 @@ describe('арматура', () => {
     assert.deepEqual(view(row), ['Арматура 12', '11,7 м', 300, 'м', 0.266, 'А500С', 'ГОСТ 34028-2016']);
   });
 
-  test('«ф16 А-III — 10 шт» без длины хлыста — вес не определён, просим длину', () => {
+  test('«ф16 А-III — 10 шт» без длины хлыста — веса нет, просим длину', () => {
     const row = one('Арматура ф16 А-III — 10 шт');
-    assert.equal(row.status, 'noWeight');
+    assert.equal(row.status, 'needLength');
     assert.equal(row.name, 'Арматура 16');
     assert.equal(row.grade, 'А-III');
     assert.equal(row.note, 'уточните длину хлыста');
@@ -218,9 +223,9 @@ describe('единицы и длина хлыста — записи из спе
     assert.equal(row.tons, 0.377);
   });
 
-  test('штуки при длине «6–12 м» — какая длина, не угадываем: вес не определён', () => {
+  test('штуки при длине «6–12 м» — какая длина, не угадываем: веса нет, просим длину', () => {
     const row = one('Труба профильная 60*4 (6-12м) — 10 шт');
-    assert.equal(row.status, 'noWeight');
+    assert.equal(row.status, 'needLength');
     assert.equal(row.note, 'уточните длину хлыста');
   });
 

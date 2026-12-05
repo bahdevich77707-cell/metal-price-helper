@@ -24,22 +24,58 @@
   /** Десятичное число так, как его пишет менеджер: 3.6621 → «3,6621». */
   function commaDecimal(x) { return String(x).replace('.', ','); }
 
+  // Статус строки → подпись для менеджера; у строки, где всё понятно, подписи нет
+  // ok — вес посчитан или взят из письма; unsure — тонны из письма, а размер не узнан точно;
+  // needLength — штуки без длины хлыста; noWeight — металл, вес которого не определён
+  var STATUS_TEXT = { ok: null, unsure: 'неуверенное сопоставление', needLength: 'уточните длину',
+    noWeight: 'вес не определён', nonMetal: 'не металл', unrecognized: 'не распознано' };
+
   /** Строка, которую помощник не понял: показываем как есть, в расчёт не идёт. */
   function unrecognizedRow(line) {
-    return { status: 'unrecognized', key: null, name: null, source: line, length: null, lengthText: null,
+    return { status: 'unrecognized', statusText: null, key: null, name: null, source: line, length: null, lengthText: null,
       qty: null, unit: null, grade: null, gost: null, beamGost: null, note: null, tons: null,
       price: null, priceInfo: null, hint: null, priceNote: null, entryPerTon: null, sum: null, mcLink: null };
   }
 
-  /** Строка письма → строка таблицы и точные тонны. Тонн нет (null), если строку
-      не узнали или вес не определён (почему — в note): это металл без веса. */
-  function parseLine(line) {
-    var row = unrecognizedRow(line);
+  var UNITS = ['м', 'шт', 'лист', 'т'];
+  var LINE_EDITS = ['name', 'qty', 'unit', 'length'];
+
+  /** Правка позиции, количества, единицы или длины хлыста → строка, как если бы её так написал
+      клиент: «Двутавр 35Б2 С245 ГОСТ 27772-2021 (12 м) — 24 м». Чего менеджер не правил — из
+      письма; марка и ГОСТ — из письма, если их нет в новой позиции. Правок нет → null. */
+  function editedLine(line, edit) {
+    if (!LINE_EDITS.some(function (f) { return edit[f] !== undefined; })) return null;
     var pos = Parse.parseLine(line);
-    if (!pos) return { row: row, exactTons: null };
-    ['key', 'name', 'length', 'lengthText', 'qty', 'unit', 'grade', 'gost', 'beamGost', 'note'].forEach(function (f) { row[f] = pos[f]; });
-    if (pos.tons === null) { row.status = 'noWeight'; return { row: row, exactTons: null }; }
-    row.status = 'ok';
+    var was = pos && !pos.nonMetal ? pos : {};
+    var name = edit.name !== undefined ? String(edit.name).trim() : was.name || '';
+    var qty = edit.qty !== undefined ? parseInput(edit.qty) : was.qty;
+    var unit = edit.unit !== undefined ? edit.unit : was.unit;
+    var length = edit.length !== undefined
+      ? (parseInput(edit.length) === null ? null : commaDecimal(parseInput(edit.length)))
+      : was.lengthText ? was.lengthText.replace(/ м$/, '') : null;
+    var lower = name.toLowerCase();
+    var parts = [name];
+    [was.grade, was.gost].forEach(function (list) {
+      (list ? list.split(', ') : []).forEach(function (x) { if (lower.indexOf(x.toLowerCase()) < 0) parts.push(x); });
+    });
+    if (length) parts.push('(' + length + ' м)');
+    if (qty && UNITS.indexOf(unit) >= 0) parts.push('— ' + commaDecimal(qty) + ' ' + unit);
+    return parts.join(' ');
+  }
+
+  /** Строка письма и правки менеджера → строка таблицы и точные тонны. Тонн нет (null), если
+      строку не узнали или вес не определён (почему — в note): это металл без веса. */
+  function parseLine(line, edit) {
+    var row = unrecognizedRow(line);
+    var pos = Parse.parseLine(editedLine(line, edit) || line);
+    if (pos && pos.nonMetal) row.status = 'nonMetal';
+    if (!pos || pos.nonMetal) return { row: row, exactTons: null };
+    ['kind', 'key', 'name', 'length', 'lengthText', 'qty', 'unit', 'grade', 'gost', 'beamGost', 'note'].forEach(function (f) { row[f] = pos[f]; });
+    if (pos.tons === null) {
+      row.status = pos.note === Parse.NEED_LENGTH ? 'needLength' : 'noWeight';
+      return { row: row, exactTons: null };
+    }
+    row.status = pos.note ? 'unsure' : 'ok';
     row.tons = round3(pos.tons);
     return { row: row, exactTons: pos.tons };
   }
@@ -181,20 +217,41 @@
     return now.getFullYear() + '-' + pad(now.getMonth() + 1) + '-' + pad(now.getDate());
   }
 
-  /** Состояние заявки → строки, тонны, доставка, вход в РБ без НДС, BYN, предупреждения. */
+  /** Непустые строки письма без пробелов по краям: номер в этом списке — id строки заявки. */
+  function nonEmptyLines(text) {
+    return String(text || '').split(/\r?\n/).map(function (s) { return s.trim(); }).filter(Boolean);
+  }
+
+  /** Строка — металл: позиция с весом или без, а не «не металл» и не «не распознано». */
+  function isMetal(row) { return row.status !== 'nonMetal' && row.status !== 'unrecognized'; }
+
+  /** Состояние заявки → строки, тонны, доставка, вход в РБ без НДС, BYN, предупреждения.
+      state.edits — правки менеджера по id строки (номер непустой строки письма): { name, qty, unit,
+      length } — позиция, количество, единица, длина хлыста; { tons } — вес вручную; { deleted }. */
   function evaluate(state) {
     var cfg = Object.assign({}, DEFAULTS, state.settings);
     var prices = state.prices || {}, memory = state.memory || {};
     var today = state.today || localToday();
     var rated = rateFor(state, cfg), rate = rated.rate;
-    var rows = [], weighed = [], tons = 0, sum = 0, priced = 0;
+    var rows = [], metal = [], weighed = [], tons = 0, sum = 0, priced = 0;
+    var edits = state.edits || {};
 
-    String(state.text || '').split(/\r?\n/).forEach(function (raw) {
-      var line = raw.trim();
-      if (!line) return;
-      var parsed = parseLine(line);
-      if (parsed.row.name) parsed.row.mcLink = mcLinkFor(parsed.row.name, cfg);
-      rows.push(parsed.row);
+    nonEmptyLines(state.text).forEach(function (line, id) {
+      var edit = edits[id] || {};
+      var parsed = parseLine(line, edit);
+      var row = parsed.row;
+      row.id = id;
+      row.deleted = !!edit.deleted;
+      row.statusText = STATUS_TEXT[row.status] || null;
+      if (row.name) row.mcLink = mcLinkFor(row.name, cfg);
+      // Вес, вписанный менеджером, заменяет посчитанный — только у металла
+      var manual = isMetal(row) ? parseInput(edit.tons) : null;
+      row.manualTons = manual !== null;
+      if (row.manualTons) { parsed.exactTons = manual; row.tons = round3(manual); }
+      rows.push(row);
+      // Удалённая строка видна (её можно вернуть), но в расчёт не идёт
+      if (!isMetal(row) || row.deleted) return;
+      metal.push(parsed);
       if (parsed.exactTons === null) return;
       weighed.push(parsed);
       tons += parsed.exactTons;
@@ -202,7 +259,9 @@
 
     // Ставка доставки зависит от общего тоннажа, поэтому вход считается, когда он известен
     var delivery = deliveryFor(round3(tons), state.region || 'moscow', cfg);
-    weighed.forEach(function (parsed) {
+    // Цена — у всего металла в заявке: её можно вписать и до веса. Вход за тонну без веса
+    // посчитать можно, сумму — нет
+    metal.forEach(function (parsed) {
       var row = parsed.row;
       var price = orderPrice(prices[row.key], today);
       row.priceInfo = price && priceInfo(price, today, cfg);
@@ -214,8 +273,9 @@
       if (row.price === null || rate === null) return;
       var noVat = SOURCES[price.source].vat ? row.price / cfg.vatDivisor : row.price;
       var perTon = noVat * (rate / cfg.rateScale) + (delivery.rate || 0);
-      var rowSum = perTon * parsed.exactTons;
       row.entryPerTon = Math.round(perTon);
+      if (parsed.exactTons === null) return;
+      var rowSum = perTon * parsed.exactTons;
       row.sum = Math.round(rowSum);
       sum += rowSum;
       priced++;
@@ -225,7 +285,7 @@
     var warnings = [];
     if (rated.missing) warnings.push(rated.missing);
     var unpriced = weighed.filter(function (parsed) { return parsed.row.price === null; }).length;
-    var noWeight = rows.filter(function (row) { return row.status === 'noWeight'; }).length;
+    var noWeight = rows.filter(function (row) { return isMetal(row) && !row.deleted && row.tons === null; }).length;
     if (noWeight) warnings.push('Тоннаж неполный (нет веса у ' + noWeight + ' поз.), ставка доставки может измениться');
     var stale = weighed.filter(function (parsed) { return parsed.row.priceInfo && parsed.row.priceInfo.stale; }).length;
     if (stale) warnings.push('Цена устарела у ' + stale + ' поз. — проверьте на mc.ru');

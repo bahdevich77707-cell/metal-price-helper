@@ -54,6 +54,19 @@
   ];
   function kindById(id) { return KINDS.filter(function (k) { return k.id === id; })[0]; }
 
+  // Не металл — по первому слову строки: стройматериалы, которые приходят в одной заявке с прокатом.
+  // Арматура и сетка из стеклопластика или композита — тоже не металл, где бы это ни было сказано
+  var NON_METAL = new RegExp('^(?:бетон|раствор|цемент|песок|песка|щеб[её]н|щебня|гравий|кирпич|газоблок|газосиликат|пеноблок|' +
+    'блок(?:и|ов)?|плитк|утеплител|минват|пенопласт|пеноплэкс|пиломатериал|доск[аи]|брус(?![' + CYR + '])|брусок|фанер|' +
+    'гипсокартон|гкл|рубероид|гидроизол|краск|эмал[ьи]|грунтовк|герметик|пена(?![' + CYR + ']))', 'i');
+  var NOT_STEEL = /стеклопласт|композит/i;
+  // Металл, которого нет в калькуляторе веса: позиция есть, а вес — только из тонн в письме или
+  // вписанный менеджером. Размер не разбираем, название — как в письме
+  var OFF_CALC = new RegExp('^(?:сетк[аи]|проволок|катанк|профнастил|профлист|металлочерепиц|закладн|электрод|' +
+    'болт|гайк|шайб|анкер|шпильк|саморез|отвод|фланц|фланец|тройник|заглушк|рельс|шпунт|штрипс|канат|' +
+    'трос(?![' + CYR + '])|тросы|реш[её]тк)[' + CYR + ']*', 'i');
+  var OFF_CALC_NOTE = 'позиции нет в калькуляторе веса';
+
   // ГОСТы двутавров в калькуляторе — так, как их пишет разбор: «ГОСТ Р 57837-2017»
   var BEAM_GOSTS = kindTable('beam').series
     .map(function (s) { return s.gost; }).filter(function (g, i, a) { return a.indexOf(g) === i; });
@@ -110,6 +123,7 @@
 
   var NO_SIZE = 'размера нет в калькуляторе веса';
   var EXTRA_NUMBERS = 'в строке лишние числа — проверьте размер и количество';
+  var NEED_LENGTH = 'уточните длину хлыста';
 
   /** Количество в конце строки и где оно стоит. unsure — неясно, где кончается размер и
       начинается количество: «Арматура 12 100 м» — 100 м Ø12 или 12 100 м? */
@@ -282,7 +296,7 @@
     }
     if (q.unit === 'м') return { tons: kg * q.qty / 1000, note: null };
     if (q.unit === 'лист') return { tons: null, note: 'в листах считается только лист' };
-    if (length === null) return { tons: null, note: 'уточните длину хлыста' };
+    if (length === null) return { tons: null, note: NEED_LENGTH };
     return { tons: kg * length * q.qty / 1000, note: null };
   }
 
@@ -320,16 +334,35 @@
     return { length: length, work: work };
   }
 
-  /** Строка письма → позиция или null, если сортамент не узнан. tons — точные тонны или null. */
+  /** Металл не из калькулятора: название — строка письма от сортамента до количества (из таблицы —
+      первая колонка), количество как в письме. Вес — только тонны из письма. */
+  function offCalcPosition(line, start, work, gosts, grades) {
+    var q = findQty(work);
+    var name = line.slice(start, q ? q.start : line.length).split('\t')
+      .map(function (c) { return c.trim(); }).filter(Boolean)[0] || '';
+    name = name.replace(/\s+/g, ' ').replace(/[\s—–\-:,;]+$/, '');
+    name = name.charAt(0).toUpperCase() + name.slice(1);
+    var tons = q && q.unit === 'т' ? q.qty : null;
+    return { kind: 'other', key: 'other:' + name.toLowerCase(), name: name,
+      qty: q ? q.qty : null, unit: q ? q.unit : null, length: null, lengthText: null,
+      grade: grades.length ? grades.join(', ') : null, gost: gosts.length ? gosts.join(', ') : null,
+      beamGost: null, tons: tons, note: tons !== null ? null : q ? OFF_CALC_NOTE : 'не указано количество' };
+  }
+
+  /** Строка письма → позиция, { nonMetal: true } для не металла или null, если сортамент
+      не узнан. tons — точные тонны или null. */
   function parseLine(line) {
     var work = line.replace(DATE, function (d) { return spaces(d.length); });
     var lead = ROW_NUMBER.exec(work);
     if (lead) work = blank(work, 0, lead[0].length);
     var start = work.search(/\S/), kind = null;
+    if (start >= 0 && (NON_METAL.test(work.slice(start)) || NOT_STEEL.test(line))) return { nonMetal: true };
     for (var i = 0; i < KINDS.length && !kind && start >= 0; i++) {
       var km = KINDS[i].re.exec(work.slice(start));
       if (km) kind = { id: KINDS[i].id, name: KINDS[i].name, zinc: KINDS[i].zinc, match: km, end: start + km[0].length };
     }
+    var off = !kind && start >= 0 && OFF_CALC.exec(work.slice(start));
+    if (off) kind = { id: 'other', offCalc: true, end: start + off[0].length };
     if (!kind) return null;
     work = blank(work, 0, kind.end);
 
@@ -345,6 +378,8 @@
         if (grades.indexOf(g) < 0) grades.push(g);
       }, 1);
     });
+
+    if (kind.offCalc) return offCalcPosition(line, start, work, gosts, grades);
 
     var byPiece = null, pure = [];
     work = cut(work, BY_PIECE, function (m) { if (byPiece === null) byPiece = { from: num(m[1]) }; });
@@ -381,7 +416,8 @@
     return pos;
   }
 
-  var api = { parseLine: parseLine };
+  // NEED_LENGTH — пометка штук без длины хлыста: у такой строки свой статус
+  var api = { parseLine: parseLine, NEED_LENGTH: NEED_LENGTH };
   if (isNode) module.exports = api;
   else root.ParseCore = api;
 })(this);
