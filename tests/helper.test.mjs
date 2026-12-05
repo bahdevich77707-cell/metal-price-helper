@@ -50,9 +50,9 @@ describe('вход в РБ', () => {
     const row = r.rows[0];
     assert.equal(row.price, 80000);
     assert.equal(row.entryPerTon, 2393);
-    assert.equal(row.sum, 2108); // 2 393,44 BYN/т × 0,8808 т
+    assert.equal(row.sum, 2109); // 2 393,44 BYN/т × 0,881 т (вес, как его видит менеджер) = 2 108,62
     assert.equal(r.totals.tons, 0.881);
-    assert.equal(r.totals.sum, 2108);
+    assert.equal(r.totals.sum, 2109);
     assert.equal(r.rate, 3.65);
   });
 
@@ -207,7 +207,7 @@ describe('курс НБРБ', () => {
     const r = withPrice('80 000', '', { nbrb: NBRB });
     assert.equal(r.rate, 3.6621);
     assert.equal(r.rows[0].entryPerTon, 2401); // 80 000 / 1,22 × 0,036621 = 2 401,38
-    assert.equal(r.totals.sum, 2115);         // × 0,8808 т
+    assert.equal(r.totals.sum, 2116);         // 2 401,38 × 0,881 т = 2 115,62
     assert.deepEqual(r.rateInfo, { source: 'nbrb', nbrbStatus: 'ok',
       nbrb: { rate: 3.6621, text: '3,6621', date: '05.12.2026' },
       label: 'Курс НБРБ на 05.12.2026', alert: false, canRestoreNbrb: false });
@@ -218,7 +218,7 @@ describe('курс НБРБ', () => {
     const r = withPrice('80 000', '3,65', { nbrb: NBRB });
     assert.equal(r.rate, 3.65);
     assert.equal(r.rows[0].entryPerTon, 2393); // как в примере из спеки, а не 2 401 по НБРБ
-    assert.equal(r.totals.sum, 2108);
+    assert.equal(r.totals.sum, 2109);
     assert.equal(r.rateInfo.source, 'manual');
     assert.equal(r.rateInfo.nbrb.text, '3,6621'); // курс НБРБ остаётся под рукой — вернуть его
     assert.equal(r.rateInfo.canRestoreNbrb, true);
@@ -379,7 +379,7 @@ describe('позиция без цены', () => {
     assert.equal(r.rows[0].priceNote, null);
     assert.equal(r.rows[1].priceNote, 'нет цены');
     assert.equal(r.rows[1].sum, null);
-    assert.equal(r.totals.sum, 2108); // только 30Б2
+    assert.equal(r.totals.sum, 2109); // только 30Б2
     assert.equal(r.totals.sumNote, 'без 1 позиции, цену уточнить у снабжения');
   });
 

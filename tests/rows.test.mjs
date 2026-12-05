@@ -85,7 +85,7 @@ describe('ручной вес', () => {
     assert.equal(mesh.entryPerTon, 1905); // 61 000 / 1,22 × 0,0365 + 80 = 1 905
     assert.equal(mesh.sum, 1143);         // 1 905 × 0,6
     assert.equal(r.totals.tons, 15.6);
-    assert.equal(r.totals.sum, 38245);    // 2 473,44 × 15 + 1 905 × 0,6 = 38 245,16
+    assert.equal(r.totals.sum, 38245);    // 2 473,44 × 15 + 1 905 × 0,6 = 38 244,60
     assert.equal(r.totals.noWeight, 0);
     assert.ok(!r.warnings.some((w) => w.startsWith('Тоннаж неполный')));
   });
@@ -115,9 +115,9 @@ describe('правка строки', () => {
     const row = r.rows[0];
     assert.equal(row.qty, 48);
     assert.equal(row.tons, 1.762); // 36,7 × 48
-    assert.equal(row.sum, 4216);   // 2 393,44 × 1,7616 = 4 216,3
+    assert.equal(row.sum, 4217);   // 2 393,44 × 1,762 = 4 217,24
     assert.equal(r.totals.tons, 1.762);
-    assert.equal(r.totals.sum, 4216);
+    assert.equal(r.totals.sum, 4217);
     assert.equal(row.source, LINE); // исходная строка письма видна по-прежнему
   });
 

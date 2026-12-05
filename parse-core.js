@@ -286,7 +286,8 @@
   }
 
   /** Тонны позиции и пометка, почему вес не определён или в чём сомнение. Размер не узнан
-      точно — вес не угадываем; но тонны из письма — как есть, вес известен и так. */
+      точно — вес не угадываем; но тонны из письма — как есть, вес известен и так.
+      kg — масса 1 м или листа, по которой посчитаны тонны (тонны из письма — без неё). */
   function weigh(kind, s, q, length) {
     if (!q) return { tons: null, note: NO_QTY };
     if (q.unsure) return { tons: null, note: EXTRA_NUMBERS };
@@ -296,12 +297,12 @@
     if (noSheetSize) return { tons: null, note: 'не указаны ширина и длина листа' };
     if (s.note || kg === null) return { tons: null, note: s.note || NO_SIZE };
     if (kind.id === 'sheet') {
-      return q.unit === 'м' ? { tons: null, note: 'лист считается в штуках или тоннах' } : { tons: kg * q.qty / 1000, note: null };
+      return q.unit === 'м' ? { tons: null, note: 'лист считается в штуках или тоннах' } : { tons: kg * q.qty / 1000, note: null, kg: kg };
     }
-    if (q.unit === 'м') return { tons: kg * q.qty / 1000, note: null };
+    if (q.unit === 'м') return { tons: kg * q.qty / 1000, note: null, kg: kg };
     if (q.unit === 'лист') return { tons: null, note: 'в листах считается только лист' };
     if (length === null) return { tons: null, note: NEED_LENGTH };
-    return { tons: kg * length * q.qty / 1000, note: null };
+    return { tons: kg * length * q.qty / 1000, note: null, kg: kg };
   }
 
   /** По какому ГОСТу масса двутавра и взят ли он по умолчанию (ADR 0001). */
@@ -350,7 +351,7 @@
     return { kind: 'other', key: 'other:' + name.toLowerCase(), name: name,
       qty: q ? q.qty : null, unit: q ? q.unit : null, length: null, lengthText: null,
       grade: grades.length ? grades.join(', ') : null, gost: gosts.length ? gosts.join(', ') : null,
-      beamGost: null, tons: tons, note: tons !== null ? null : q ? OFF_CALC_NOTE : NO_QTY };
+      beamGost: null, kg: null, tons: tons, note: tons !== null ? null : q ? OFF_CALC_NOTE : NO_QTY };
   }
 
   /** Строка письма → позиция, { nonMetal: true } для не металла или null, если сортамент
@@ -414,10 +415,11 @@
       length: length && !length.to ? length.from : null,
       lengthText: length ? commaText(length.from) + (length.to ? '–' + commaText(length.to) : '') + ' м' : null,
       grade: grades.length ? grades.join(', ') : null, gost: gosts.length ? gosts.join(', ') : null,
-      beamGost: kind.id === 'beam' ? beamGostText(s) : null, tons: null, note: null };
+      beamGost: kind.id === 'beam' ? beamGostText(s) : null, tons: null, note: null, kg: null };
     var w = /\d/.test(rest) ? { tons: null, note: EXTRA_NUMBERS } : weigh(kind, s, q, pos.length);
     pos.tons = w.tons;
     pos.note = w.note;
+    pos.kg = w.kg || null;
     return pos;
   }
 

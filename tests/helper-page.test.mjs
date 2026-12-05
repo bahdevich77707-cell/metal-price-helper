@@ -33,6 +33,11 @@ describe('страница помощника', () => {
     assert.ok(html.includes('Найти на mc.ru'));
   });
 
+  test('кнопка «Показать расчёт по шагам» раскрывает блок шагов', () => {
+    assert.match(html, /<button[^>]*id="steps-toggle"[^>]*aria-expanded="false"[^>]*aria-controls="steps"[^>]*>Показать расчёт по шагам<\/button>/);
+    assert.match(html, /<div[^>]*id="steps"[^>]*hidden/);
+  });
+
   test('переключатель «Откуда везём: Москва и МО / другой регион», по умолчанию Москва', () => {
     assert.ok(html.includes('Откуда везём'));
     assert.match(html, /<input type="radio" name="region" value="moscow" checked>\s*Москва и МО/);
