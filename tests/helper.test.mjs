@@ -197,3 +197,79 @@ describe('доставка: настройки и счётчики', () => {
     assert.equal(r.totals.noWeight, 1);
   });
 });
+
+// Ответ api.nbrb.by/exrates/rates/RUB?parammode=2 — как его отдаёт НБРБ
+const NBRB = { Cur_ID: 456, Cur_Code: '643', Date: '2026-12-05T00:00:00', Cur_Abbreviation: 'RUB',
+  Cur_Scale: 100, Cur_Name: 'Российских рублей', Cur_OfficialRate: 3.6621 };
+
+describe('курс НБРБ', () => {
+  test('курс НБРБ подставляется сам: 3,6621 за 100 RUB на 05.12.2026, вход 2 401 BYN/т', () => {
+    const r = withPrice('80 000', '', { nbrb: NBRB });
+    assert.equal(r.rate, 3.6621);
+    assert.equal(r.rows[0].entryPerTon, 2401); // 80 000 / 1,22 × 0,036621 = 2 401,38
+    assert.equal(r.totals.sum, 2109);         // × 0,8784 т
+    assert.deepEqual(r.rateInfo, { source: 'nbrb', nbrbRate: 3.6621, nbrbText: '3,6621',
+      nbrbDate: '05.12.2026', label: 'Курс НБРБ на 05.12.2026' });
+    assert.ok(!r.warnings.some((w) => /курс/i.test(w)));
+  });
+
+  test('свой курс заменяет курс НБРБ и идёт в расчёт: 3,65 → вход 2 393 BYN/т', () => {
+    const r = withPrice('80 000', '3,65', { nbrb: NBRB });
+    assert.equal(r.rate, 3.65);
+    assert.equal(r.rows[0].entryPerTon, 2393); // как в примере из спеки, а не 2 401 по НБРБ
+    assert.equal(r.totals.sum, 2102);
+    assert.equal(r.rateInfo.source, 'manual');
+    assert.equal(r.rateInfo.nbrbText, '3,6621'); // курс НБРБ остаётся под рукой — вернуть его
+    assert.equal(r.rateInfo.label, 'Свой курс · НБРБ на 05.12.2026: 3,6621');
+  });
+
+  test('свой курс-мусор не подменяется курсом НБРБ: суммы нет, просим исправить', () => {
+    const r = withPrice('80 000', '3,6,5', { nbrb: NBRB });
+    assert.equal(r.rate, null);
+    assert.equal(r.rows[0].entryPerTon, null);
+    assert.ok(r.warnings.includes('Курс не похож на число — пример: 3,65'));
+  });
+
+  const NO_NBRB = 'НБРБ не ответил — впишите курс вручную';
+
+  test('НБРБ не ответил: прямо говорим и просим курс, сумм нет', () => {
+    const r = withPrice('80 000', '', { nbrb: 'failed' });
+    assert.equal(r.rate, null);
+    assert.equal(r.rows[0].entryPerTon, null);
+    assert.equal(r.totals.sum, 0);
+    assert.equal(r.totals.priced, 0);
+    assert.equal(r.rateInfo.source, null);
+    assert.equal(r.rateInfo.label, NO_NBRB);
+    assert.deepEqual(r.warnings, [NO_NBRB, NO_DELIVERY]);
+  });
+
+  test('испорченный ответ НБРБ — как отказ, никакого выдуманного курса', () => {
+    const broken = [{}, '<html>502</html>', { ...NBRB, Cur_Abbreviation: 'USD' },
+      { ...NBRB, Cur_OfficialRate: 0 }, { ...NBRB, Cur_Scale: null }, { ...NBRB, Date: '' }];
+    for (const nbrb of broken) {
+      const r = withPrice('80 000', '', { nbrb });
+      assert.equal(r.rate, null, JSON.stringify(nbrb));
+      assert.equal(r.rateInfo.label, NO_NBRB);
+    }
+  });
+
+  test('курс за 1 рубль (Cur_Scale 1) пересчитывается в BYN за 100 RUB', () => {
+    const r = withPrice('80 000', '', { nbrb: { ...NBRB, Cur_Scale: 1, Cur_OfficialRate: 0.036621 } });
+    assert.equal(r.rate, 3.6621);
+    assert.equal(r.rows[0].entryPerTon, 2401);
+  });
+
+  test('НБРБ не ответил, а свой курс вписан — считаем по нему', () => {
+    const r = withPrice('80 000', '3,65', { nbrb: 'failed' });
+    assert.equal(r.rows[0].entryPerTon, 2393);
+    assert.equal(r.rateInfo.label, 'Свой курс · НБРБ не ответил');
+    assert.ok(!r.warnings.includes(NO_NBRB));
+  });
+
+  test('курс НБРБ ещё грузится — так и пишем, сумм пока нет', () => {
+    const r = withPrice('80 000', '', { nbrb: 'loading' });
+    assert.equal(r.rows[0].entryPerTon, null);
+    assert.equal(r.rateInfo.label, 'Загружаем курс НБРБ…');
+    assert.deepEqual(r.warnings, ['Загружаем курс НБРБ…', NO_DELIVERY]);
+  });
+});

@@ -72,11 +72,47 @@
     return delivery;
   }
 
+  /** Ответ api.nbrb.by (RUB, parammode=2) → курс BYN за rateScale RUB и дата «ДД.ММ.ГГГГ».
+      Ответ не похож на курс рубля → null. */
+  function nbrbRate(resp, cfg) {
+    if (!resp || typeof resp !== 'object' || resp.Cur_Abbreviation !== 'RUB') return null;
+    var official = resp.Cur_OfficialRate, scale = resp.Cur_Scale;
+    var date = /^(\d{4})-(\d{2})-(\d{2})/.exec(resp.Date);
+    if (!(official > 0) || !(scale > 0) || !date) return null;
+    var rate = Math.round(official / scale * cfg.rateScale * 1e6) / 1e6;
+    return { rate: rate, text: String(rate).replace('.', ','), date: date[3] + '.' + date[2] + '.' + date[1] };
+  }
+
+  /** Подпись под полем курса: чей курс в расчёте и на какую дату курс НБРБ. */
+  function rateLabel(manual, nbrb, noNbrb) {
+    if (!manual) return nbrb ? 'Курс НБРБ на ' + nbrb.date : noNbrb || '';
+    if (nbrb) return 'Свой курс · НБРБ на ' + nbrb.date + ': ' + nbrb.text;
+    return 'Свой курс' + (noNbrb === NBRB_FAILED ? ' · НБРБ не ответил' : '');
+  }
+
+  var NBRB_LOADING = 'Загружаем курс НБРБ…';
+  var NBRB_FAILED = 'НБРБ не ответил — впишите курс вручную';
+
+  /** Почему курса НБРБ нет — для менеджера. null: запроса к НБРБ не было (тесты, старые состояния).
+      Всё, что не похоже на курс рубля, — как отказ НБРБ. */
+  function noNbrbText(raw) {
+    if (raw === null || raw === undefined) return null;
+    return raw === 'loading' ? NBRB_LOADING : NBRB_FAILED;
+  }
+
   /** Состояние заявки → строки, тонны, доставка, вход в РБ без НДС, BYN, предупреждения. */
   function evaluate(state) {
     var cfg = Object.assign({}, DEFAULTS, state.settings);
     var prices = state.prices || {};
-    var rate = parseInput(state.rate);
+    var nbrb = nbrbRate(state.nbrb, cfg);
+    var manual = !isBlank(state.rate);
+    var noNbrb = nbrb ? null : noNbrbText(state.nbrb);
+    var rate = manual ? parseInput(state.rate) : (nbrb && nbrb.rate);
+    var rateInfo = {
+      source: manual ? 'manual' : nbrb ? 'nbrb' : null,
+      nbrbRate: nbrb && nbrb.rate, nbrbText: nbrb && nbrb.text, nbrbDate: nbrb && nbrb.date,
+      label: rateLabel(manual, nbrb, noNbrb)
+    };
     var rows = [], weighed = [], tons = 0, sum = 0, priced = 0;
 
     String(state.text || '').split(/\r?\n/).forEach(function (raw) {
@@ -105,7 +141,7 @@
 
     var recognized = weighed.length;
     var warnings = [];
-    if (isBlank(state.rate)) warnings.push('Впишите курс НБРБ');
+    if (rate === null && !manual) warnings.push(noNbrb || 'Впишите курс НБРБ');
     else if (rate === null) warnings.push('Курс не похож на число — пример: 3,65');
     else if (priced < recognized) warnings.push('Без цены ' + (recognized - priced) + ' поз. — цену уточнить у снабжения');
     var noWeight = rows.filter(function (row) { return row.status === 'noWeight'; }).length;
@@ -113,7 +149,7 @@
     if (delivery.rate === null) warnings.push('Доставку уточнить у снабжения — вход посчитан без доставки');
 
     return {
-      rows: rows, rate: rate, warnings: warnings, delivery: delivery,
+      rows: rows, rate: rate, rateInfo: rateInfo, warnings: warnings, delivery: delivery,
       totals: { tons: round3(tons), sum: Math.round(sum), recognized: recognized, priced: priced, noWeight: noWeight }
     };
   }

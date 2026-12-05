@@ -38,6 +38,10 @@ textarea, input {
 textarea { min-height: 140px; resize: vertical; }
 textarea:focus, input:focus { outline: 3px solid var(--accent); outline-offset: 1px; border-color: var(--brand); }
 .rate { max-width: 280px; }
+.rate-note { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 6px 0 0; min-height: 24px; }
+.link-btn { padding: 0; min-height: 44px; font: inherit; color: var(--brand); background: none; border: 0; text-decoration: underline; cursor: pointer; }
+.link-btn:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.link-btn[hidden] { display: none; }
 fieldset.region { border: 0; padding: 0; margin: 14px 0 0; min-width: 0; }
 fieldset.region legend { font-weight: 600; font-size: .9375rem; padding: 0; margin-bottom: 4px; }
 .region label { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; margin: 0 20px 0 0; font-weight: 400; font-size: 1rem; cursor: pointer; }
@@ -97,7 +101,7 @@ footer { padding: 24px 0 40px; }
 
 <main class="container">
   <h1>Вход в РБ по заявке клиента</h1>
-  <p class="muted">Вставьте заявку, впишите цены mc.ru и курс — помощник посчитает вход в РБ без НДС, BYN.
+  <p class="muted">Вставьте заявку и впишите цены mc.ru — помощник посчитает вход в РБ без НДС, BYN. Курс НБРБ подставляется сам, его можно поменять.
     Пока понимает двутавры в метрах, например «Двутавр 30Б2 (12м) — 24 м». Доставка в Беларусь входит во вход и считается по общему тоннажу заявки.</p>
 
   <section class="card">
@@ -111,7 +115,9 @@ footer { padding: 24px 0 40px; }
   <section class="card">
     <h2>Позиции</h2>
     <label for="rate">Курс НБРБ, BYN за 100 RUB</label>
-    <input class="rate" id="rate" type="text" inputmode="decimal" autocomplete="off" placeholder="например, 3,65">
+    <input class="rate" id="rate" type="text" inputmode="decimal" autocomplete="off" placeholder="например, 3,65" aria-describedby="rate-label">
+    <p class="rate-note muted" aria-live="polite"><span id="rate-label"></span>
+      <button class="link-btn" type="button" id="rate-reset" hidden>Вернуть курс НБРБ</button></p>
     <fieldset class="region" id="region">
       <legend>Откуда везём</legend>
       <label><input type="radio" name="region" value="moscow" checked> Москва и МО</label>
@@ -145,7 +151,9 @@ footer { padding: 24px 0 40px; }
   'use strict';
   var H = window.HelperCore;
   var $ = function (id) { return document.getElementById(id); };
-  var state = { text: '', prices: {}, rate: '', region: 'moscow' };
+  // Курс НБРБ: 'loading', пока ждём ответа, 'failed' — не ответил, иначе ответ api.nbrb.by как есть
+  var NBRB_URL = 'https://api.nbrb.by/exrates/rates/RUB?parammode=2', NBRB_TIMEOUT_MS = 10000;
+  var state = { text: '', prices: {}, rate: '', region: 'moscow', nbrb: 'loading' };
 
   var fmt = function (x, d) { return x.toLocaleString('ru-RU', { maximumFractionDigits: d }); };
   var esc = function (s) {
@@ -189,6 +197,11 @@ footer { padding: 24px 0 40px; }
 
   function renderNumbers(r) {
     r = r || H.evaluate(state);
+    var info = r.rateInfo, label = $('rate-label');
+    label.textContent = info.label;
+    // Курса нет и ждать нечего — подпись красная: просим вписать курс
+    label.className = !info.source && state.nbrb !== 'loading' ? 'bad' : '';
+    $('rate-reset').hidden = !(info.source === 'manual' && info.nbrbText);
     r.rows.forEach(function (row, i) {
       if (row.status !== 'ok') return;
       $('entry-' + i).textContent = numberOrDash(row.entryPerTon, 0);
@@ -214,7 +227,17 @@ footer { padding: 24px 0 40px; }
   }
 
   $('parse').addEventListener('click', function () { state.text = $('text').value; renderRows(); });
+  // Поле курса показывает курс НБРБ, пока менеджер не вписал свой; свой курс — всё, что он ввёл
+  function useNbrbRate() {
+    var info = H.evaluate(state).rateInfo;
+    state.rate = '';
+    if (info.nbrbText) $('rate').value = info.nbrbText;
+    renderNumbers();
+  }
   $('rate').addEventListener('input', function (e) { state.rate = e.target.value; renderNumbers(); });
+  // Очистил поле — расчёт снова по курсу НБРБ, и поле это показывает
+  $('rate').addEventListener('change', function (e) { if (!e.target.value.trim()) useNbrbRate(); });
+  $('rate-reset').addEventListener('click', useNbrbRate);
   $('region').addEventListener('change', function (e) { state.region = e.target.value; renderNumbers(); });
   $('rows').addEventListener('input', function (e) {
     var key = e.target.getAttribute('data-key');
@@ -228,6 +251,17 @@ footer { padding: 24px 0 40px; }
   });
 
   renderNumbers();
+
+  function nbrbDone(answer) {
+    state.nbrb = answer;
+    if (state.rate.trim()) renderNumbers(); else useNbrbRate();
+  }
+  var abort = typeof AbortController === 'function' ? new AbortController() : null;
+  var timer = setTimeout(function () { if (abort) abort.abort(); nbrbDone('failed'); }, NBRB_TIMEOUT_MS);
+  fetch(NBRB_URL, abort ? { signal: abort.signal } : {})
+    .then(function (res) { if (!res.ok) throw new Error('НБРБ: ' + res.status); return res.json(); })
+    .then(function (json) { clearTimeout(timer); nbrbDone(json); })
+    .catch(function () { clearTimeout(timer); if (state.nbrb === 'loading') nbrbDone('failed'); });
 })();
 </script>
 </body>
