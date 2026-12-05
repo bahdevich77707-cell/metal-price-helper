@@ -102,11 +102,15 @@
     new RegExp('(?:^|[^' + CYR + '\\w-])(\\d{2}[ГХСНДТЮФ]\\d?[ГХСНДТЮФ][А-ЯЁ\\d]*)(?![\\d' + CYR + '])', 'g'),
     new RegExp('(?:^|[^' + CYR + '])((?:сталь|ст)\\.?\\s?\\d{1,2}(?:\\s?(?:сп|пс|кп)\\d?)?)(?![\\d' + CYR + '])', 'gi')
   ];
-  // Класс арматуры: А500С, A400, А-III — марка, а не размер
-  var REBAR_CLASS = new RegExp('(?:^|[^' + CYR + '\\w])([АA]\\s?-?\\s?(?:\\d{3}[СC]?|I{1,3}V?|IV))(?![\\d' + CYR + '\\w])', 'g');
+  // Класс арматуры: А500С, A400, А-III, в том числе строчными («а500с») — марка, а не размер
+  var REBAR_CLASS = new RegExp('(?:^|[^' + CYR + '\\w])([АA]\\s?-?\\s?(?:\\d{3}[СC]?|I{1,3}V?|IV))(?![\\d' + CYR + '\\w])', 'gi');
   // Знак диаметра перед числом: Ø12, ф12, d12
   var DIAMETER = new RegExp('(^|[^' + CYR + '\\w])(?:[фФdD]\\.?|[Øø⌀])\\s*(?=\\d)', 'g');
   var DATE = /\d{1,2}\.\d{1,2}\.\d{2,4}/g;
+  // Количество через запятую без пробела сразу после размера: «10*1500*6000,2т», «30б2,2т».
+  // Только после размера из трёх чисел или с буквой двутавра/швеллера (30Б2, 20ДБ1, 16П),
+  // иначе это десятичная запятая («57х3,5»)
+  var GLUED_QTY = new RegExp('(\\d[×*xхXХ]\\d+[×*xхXХ]\\d+|\\d(?:ДБ|[БШК])\\d+|\\d[ПУ]),(?=' + NUM + '\\s*(?:' + UNIT + ')(?![' + CYR + '])\\.?[\\s.,;]*$)', 'i');
   var ROW_NUMBER = /^\s*(?:№\s*)?\d{1,3}\s*[.)]?\s+(?=[А-ЯЁа-яёA-Za-z])/;
   var PARENS = /\([^()]*\)/g;
 
@@ -357,7 +361,7 @@
   /** Строка письма → позиция, { nonMetal: true } для не металла или null, если сортамент
       не узнан. tons — точные тонны или null. */
   function parseLine(line) {
-    var work = line.replace(DATE, function (d) { return spaces(d.length); });
+    var work = line.replace(DATE, function (d) { return spaces(d.length); }).replace(GLUED_QTY, '$1, ');
     var lead = ROW_NUMBER.exec(work);
     if (lead) work = blank(work, 0, lead[0].length);
     var start = work.search(/\S/), kind = null;
@@ -380,7 +384,7 @@
     (kind.id === 'rebar' ? [REBAR_CLASS] : []).concat(GRADES).forEach(function (re) {
       work = cut(work, re, function (m) {
         // «С 245» и латинские A, C — к одному написанию, остальное — как в письме
-        var g = m[1].replace(/^[СC]\s+(?=\d)/, 'С').replace(/^A/, 'А').replace(/^C/, 'С').replace(/(\d)C$/, '$1С');
+        var g = (re === REBAR_CLASS ? m[1].toUpperCase() : m[1]).replace(/^[СC]\s+(?=\d)/, 'С').replace(/^A/, 'А').replace(/^C/, 'С').replace(/(\d)C$/, '$1С');
         if (grades.indexOf(g) < 0) grades.push(g);
       }, 1);
     });
