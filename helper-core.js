@@ -24,6 +24,9 @@
 
   function isBlank(v) { return v === null || v === undefined || String(v).trim() === ''; }
 
+  /** Десятичное число так, как его пишет менеджер: 3.6621 → «3,6621». */
+  function commaDecimal(x) { return String(x).replace('.', ','); }
+
   // «Двутавр 30Б2 (12м) — 24 м»
   var BEAM = /^(?:двутавр|балка)\s+(\S+)(?:\s*\(\s*(\d+(?:[.,]\d+)?)\s*м\.?\s*\))?\s*[—–-]\s*(\d+(?:[.,]\d+)?)\s*м\.?$/i;
 
@@ -61,14 +64,13 @@
     if (region !== 'moscow') { delivery.reason = 'регион не Москва и МО'; return delivery; }
     // От большего порога к меньшему, в каком бы порядке ступени ни лежали в настройках
     var steps = cfg.deliveryRates.slice().sort(function (a, b) { return b.fromTons - a.fromTons; });
-    var tonsText = function (x) { return String(x).replace('.', ','); };
     for (var i = 0; i < steps.length; i++) {
       if (tons < steps[i].fromTons) continue;
       delivery.rate = steps[i].rate;
-      delivery.reason = 'от ' + tonsText(steps[i].fromTons) + (i ? ' до ' + tonsText(steps[i - 1].fromTons) : '') + ' т';
+      delivery.reason = 'от ' + commaDecimal(steps[i].fromTons) + (i ? ' до ' + commaDecimal(steps[i - 1].fromTons) : '') + ' т';
       return delivery;
     }
-    delivery.reason = 'меньше ' + tonsText(steps[steps.length - 1].fromTons) + ' т';
+    delivery.reason = 'меньше ' + commaDecimal(steps[steps.length - 1].fromTons) + ' т';
     return delivery;
   }
 
@@ -80,39 +82,40 @@
     var date = /^(\d{4})-(\d{2})-(\d{2})/.exec(resp.Date);
     if (!(official > 0) || !(scale > 0) || !date) return null;
     var rate = Math.round(official / scale * cfg.rateScale * 1e6) / 1e6;
-    return { rate: rate, text: String(rate).replace('.', ','), date: date[3] + '.' + date[2] + '.' + date[1] };
+    return { rate: rate, text: commaDecimal(rate), date: date[3] + '.' + date[2] + '.' + date[1] };
   }
 
-  /** Подпись под полем курса: чей курс в расчёте и на какую дату курс НБРБ. */
-  function rateLabel(manual, nbrb, noNbrb) {
-    if (!manual) return nbrb ? 'Курс НБРБ на ' + nbrb.date : noNbrb || '';
-    if (nbrb) return 'Свой курс · НБРБ на ' + nbrb.date + ': ' + nbrb.text;
-    return 'Свой курс' + (noNbrb === NBRB_FAILED ? ' · НБРБ не ответил' : '');
-  }
+  // Пока курса НБРБ нет — что сказать менеджеру, по статусу запроса
+  var NBRB_WAIT = { loading: 'Загружаем курс НБРБ…', failed: 'НБРБ не ответил — впишите курс вручную' };
 
-  var NBRB_LOADING = 'Загружаем курс НБРБ…';
-  var NBRB_FAILED = 'НБРБ не ответил — впишите курс вручную';
-
-  /** Почему курса НБРБ нет — для менеджера. null: запроса к НБРБ не было (тесты, старые состояния).
-      Всё, что не похоже на курс рубля, — как отказ НБРБ. */
-  function noNbrbText(raw) {
-    if (raw === null || raw === undefined) return null;
-    return raw === 'loading' ? NBRB_LOADING : NBRB_FAILED;
+  /** Курс в расчёте и всё о нём для поля курса. state.nbrb: нет — запроса к НБРБ не было
+      (тесты), 'loading' — ждём, 'failed' — не ответил, иначе ответ api.nbrb.by как есть;
+      ответ, не похожий на курс рубля, — как отказ. Свой курс — всё, что вписал менеджер,
+      кроме того же числа, что у НБРБ. missing — почему курса нет, null — курс есть. */
+  function rateFor(state, cfg) {
+    var nbrb = nbrbRate(state.nbrb, cfg);
+    var status = nbrb ? 'ok' : state.nbrb === 'loading' ? 'loading'
+      : state.nbrb === null || state.nbrb === undefined ? null : 'failed';
+    var typed = parseInput(state.rate);
+    var manual = !isBlank(state.rate) && !(nbrb && typed === nbrb.rate);
+    var rate = manual ? typed : nbrb ? nbrb.rate : null;
+    var wait = NBRB_WAIT[status] || null;
+    var label = !manual ? (nbrb ? 'Курс НБРБ на ' + nbrb.date : wait || '')
+      : 'Свой курс' + (nbrb ? ' · НБРБ на ' + nbrb.date + ': ' + nbrb.text : status === 'failed' ? ' · НБРБ не ответил' : '');
+    var missing = rate !== null ? null : manual ? 'Курс не похож на число — пример: 3,65' : wait || 'Впишите курс НБРБ';
+    return { rate: rate, missing: missing, info: {
+      source: manual ? 'manual' : nbrb ? 'nbrb' : null, nbrbStatus: status, nbrb: nbrb, label: label,
+      // Подпись красная, когда курса нет и ждать нечего
+      alert: rate === null && status !== 'loading',
+      canRestoreNbrb: manual && nbrb !== null
+    } };
   }
 
   /** Состояние заявки → строки, тонны, доставка, вход в РБ без НДС, BYN, предупреждения. */
   function evaluate(state) {
     var cfg = Object.assign({}, DEFAULTS, state.settings);
     var prices = state.prices || {};
-    var nbrb = nbrbRate(state.nbrb, cfg);
-    var manual = !isBlank(state.rate);
-    var noNbrb = nbrb ? null : noNbrbText(state.nbrb);
-    var rate = manual ? parseInput(state.rate) : (nbrb && nbrb.rate);
-    var rateInfo = {
-      source: manual ? 'manual' : nbrb ? 'nbrb' : null,
-      nbrbRate: nbrb && nbrb.rate, nbrbText: nbrb && nbrb.text, nbrbDate: nbrb && nbrb.date,
-      label: rateLabel(manual, nbrb, noNbrb)
-    };
+    var rated = rateFor(state, cfg), rate = rated.rate;
     var rows = [], weighed = [], tons = 0, sum = 0, priced = 0;
 
     String(state.text || '').split(/\r?\n/).forEach(function (raw) {
@@ -141,15 +144,14 @@
 
     var recognized = weighed.length;
     var warnings = [];
-    if (rate === null && !manual) warnings.push(noNbrb || 'Впишите курс НБРБ');
-    else if (rate === null) warnings.push('Курс не похож на число — пример: 3,65');
+    if (rated.missing) warnings.push(rated.missing);
     else if (priced < recognized) warnings.push('Без цены ' + (recognized - priced) + ' поз. — цену уточнить у снабжения');
     var noWeight = rows.filter(function (row) { return row.status === 'noWeight'; }).length;
     if (noWeight) warnings.push('Тоннаж неполный (нет веса у ' + noWeight + ' поз.), ставка доставки может измениться');
     if (delivery.rate === null) warnings.push('Доставку уточнить у снабжения — вход посчитан без доставки');
 
     return {
-      rows: rows, rate: rate, rateInfo: rateInfo, warnings: warnings, delivery: delivery,
+      rows: rows, rate: rate, rateInfo: rated.info, warnings: warnings, delivery: delivery,
       totals: { tons: round3(tons), sum: Math.round(sum), recognized: recognized, priced: priced, noWeight: noWeight }
     };
   }

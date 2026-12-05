@@ -199,9 +199,8 @@ footer { padding: 24px 0 40px; }
     r = r || H.evaluate(state);
     var info = r.rateInfo, label = $('rate-label');
     label.textContent = info.label;
-    // Курса нет и ждать нечего — подпись красная: просим вписать курс
-    label.className = !info.source && state.nbrb !== 'loading' ? 'bad' : '';
-    $('rate-reset').hidden = !(info.source === 'manual' && info.nbrbText);
+    label.className = info.alert ? 'bad' : '';
+    $('rate-reset').hidden = !info.canRestoreNbrb;
     r.rows.forEach(function (row, i) {
       if (row.status !== 'ok') return;
       $('entry-' + i).textContent = numberOrDash(row.entryPerTon, 0);
@@ -229,14 +228,15 @@ footer { padding: 24px 0 40px; }
   $('parse').addEventListener('click', function () { state.text = $('text').value; renderRows(); });
   // Поле курса показывает курс НБРБ, пока менеджер не вписал свой; свой курс — всё, что он ввёл
   function useNbrbRate() {
-    var info = H.evaluate(state).rateInfo;
     state.rate = '';
-    if (info.nbrbText) $('rate').value = info.nbrbText;
-    renderNumbers();
+    var r = H.evaluate(state);
+    if (r.rateInfo.nbrb) $('rate').value = r.rateInfo.nbrb.text;
+    renderNumbers(r);
   }
+  var typedOwnRate = function () { return H.evaluate(state).rateInfo.source === 'manual'; };
   $('rate').addEventListener('input', function (e) { state.rate = e.target.value; renderNumbers(); });
-  // Очистил поле — расчёт снова по курсу НБРБ, и поле это показывает
-  $('rate').addEventListener('change', function (e) { if (!e.target.value.trim()) useNbrbRate(); });
+  // Очистил поле (или вписал тот же курс) — расчёт по курсу НБРБ, и поле это показывает
+  $('rate').addEventListener('change', function () { if (!typedOwnRate()) useNbrbRate(); });
   $('rate-reset').addEventListener('click', useNbrbRate);
   $('region').addEventListener('change', function (e) { state.region = e.target.value; renderNumbers(); });
   $('rows').addEventListener('input', function (e) {
@@ -254,7 +254,7 @@ footer { padding: 24px 0 40px; }
 
   function nbrbDone(answer) {
     state.nbrb = answer;
-    if (state.rate.trim()) renderNumbers(); else useNbrbRate();
+    if (typedOwnRate()) renderNumbers(); else useNbrbRate();
   }
   var abort = typeof AbortController === 'function' ? new AbortController() : null;
   var timer = setTimeout(function () { if (abort) abort.abort(); nbrbDone('failed'); }, NBRB_TIMEOUT_MS);
