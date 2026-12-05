@@ -12,7 +12,7 @@ describe('табличные сортаменты', () => {
     assert.equal(C.kgPerMeter('channel', { size: '10У' }), 8.59);
     assert.equal(C.kgPerMeter('channel', { size: '20П' }), 18.4);
     assert.equal(C.kgPerMeter('beam', { size: '20' }), 21.0);
-    assert.equal(C.kgPerMeter('beam', { size: '30Б1' }), 32.9);
+    assert.equal(C.kgPerMeter('beam', { size: '30Б1', gost: 'ГОСТ 26020-83' }), 32.9);
     assert.equal(C.kgPerMeter('rebar', { size: '12' }), 0.888);
   });
 
@@ -59,6 +59,62 @@ describe('табличные сортаменты', () => {
 
   test('неизвестный размер — понятная ошибка', () => {
     assert.throws(() => C.kgPerMeter('channel', { size: '99У' }), /Нет такого размера/);
+  });
+});
+
+describe('двутавры: полный ряд', () => {
+  const R = 'ГОСТ Р 57837-2017', OLD = 'ГОСТ 26020-83';
+  const beams = C.TYPES.find((t) => t.id === 'beam').sizes;
+
+  test('одно обозначение в двух ГОСТах: масса по выбранному ГОСТу, без ГОСТа — ГОСТ Р 57837', () => {
+    near(C.kgPerMeter('beam', { size: '40Ш1', gost: R }), 88.6);
+    near(C.kgPerMeter('beam', { size: '40Ш1', gost: OLD }), 96.1);
+    near(C.kgPerMeter('beam', { size: '40Ш1' }), 88.6);
+    near(C.kgPerMeter('beam', { size: '30Б2' }), 36.7);
+  });
+
+  // Контрольные массы — из второго источника, не из ГОСТа, по которому строилась таблица:
+  // metcalc.ru (ГОСТ 8239-89, 26020-83, Р 57837-2017), 24-kran.ru и m-investspb.ru (ГОСТ 19425-74)
+  const CONTROL = {
+    'ГОСТ Р 57837-2017': { Б: { '20Б1': 21.3, '30Б2': 36.7, '40Б2': 66.0 }, Ш: { '20Ш0': 24.4, '40Ш1': 88.6, '50Ш4': 173.8 },
+      К: { '15К1': 26.8, '35К1,5': 122.8, '40К11': 542.6 }, С: { '13С1': 24.74, '30С2': 105.8, '40С3': 196.8 },
+      ДБ: { '20ДБ1': 26.6, '35ДБ10': 121.9, '45ДБ11': 105.8 }, ДК: { '10ДК0': 12.2, '16ДК3': 76.2, '25ДК8': 167.0 } },
+    'ГОСТ 8239-89': { У: { '10': 9.46, '30': 36.5, '60': 108 } },
+    'ГОСТ 26020-83': { Б: { '10Б1': 8.1, '40Б2': 54.7, '100Б4': 314.5 }, Ш: { '20Ш1': 30.6, '40Ш1': 96.1, '70Ш5': 305.9 },
+      К: { '20К1': 41.5, '30К1': 84.8, '40К5': 291.2 }, ДБ: { '24ДБ1': 27.8, '36ДБ1': 49.1, '45ДБ2': 65.0 },
+      ДШ: { '30ДШ1': 72.7, '40ДШ1': 124.0, '50ДШ1': 155 } },
+    'ГОСТ 19425-74': { М: { '18М': 25.8, '30М': 50.2, '45М': 77.6 } }
+  };
+
+  for (const [gost, series] of Object.entries(CONTROL)) for (const [id, sizes] of Object.entries(series)) {
+    test(`${gost}, серия ${id}: масса 1 м совпадает со вторым источником (1%)`, () => {
+      for (const [size, kg] of Object.entries(sizes)) {
+        const s = beams.find((x) => x.size === size && x.gost === gost);
+        assert.ok(s, `${size} нет в ${gost}`);
+        assert.equal(s.series, id);
+        near(C.kgPerMeter('beam', { size, gost }), kg);
+      }
+    });
+  }
+
+  test('полный ряд: все номера всех ГОСТов, у каждого серия с названием и ГОСТ', () => {
+    const count = (g) => beams.filter((x) => x.gost === g).length;
+    assert.equal(count('ГОСТ Р 57837-2017'), 340); // таблица 1 с поправкой и Изменением № 1
+    assert.equal(count('ГОСТ 8239-89'), 17);
+    assert.equal(count('ГОСТ 26020-83'), 91);
+    assert.equal(count('ГОСТ 19425-74'), 5);       // только серия М
+    for (const s of beams) assert.ok(s.series && s.seriesName && s.gost && s.kg > 0, JSON.stringify(s));
+  });
+
+  test('номер только из другого ГОСТа считается и без ГОСТа', () => {
+    near(C.kgPerMeter('beam', { size: '20' }), 21.0);   // ГОСТ 8239-89
+    near(C.kgPerMeter('beam', { size: '23Б1' }), 25.8); // ГОСТ 26020-83
+    near(C.kgPerMeter('beam', { size: '36М' }), 57.9);  // ГОСТ 19425-74
+  });
+
+  test('номера нет в выбранном ГОСТе — понятная ошибка с ГОСТом', () => {
+    assert.throws(() => C.kgPerMeter('beam', { size: '23Б1', gost: R }), /Нет такого размера: 23Б1 \(ГОСТ Р 57837-2017\)/);
+    assert.throws(() => C.kgPerMeter('beam', { size: '99Б9' }), /Нет такого размера: 99Б9$/);
   });
 });
 

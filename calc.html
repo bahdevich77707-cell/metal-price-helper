@@ -190,6 +190,16 @@ footer { padding: 24px 0 40px; }
         t.sizes.map(function (s) {
           return '<option value="' + s[0] + '">' + s[0] + ' — ' + fmt(s[1], 3) + ' кг/м</option>';
         }).join('') + '</select>';
+    } else if (t.kind === 'beam') {
+      // Размеры по сериям: у каждого номера видны серия и ГОСТ — 30Б2 есть в двух ГОСТах с разной массой
+      sizeBox.innerHTML = '<label for="size">Размер</label><select id="size">' +
+        t.series.map(function (x) {
+          return '<optgroup label="' + x.id + ' — ' + x.name + ' · ' + x.gost + '">' +
+            t.sizes.map(function (s, i) {
+              return s.series === x.id && s.gost === x.gost
+                ? '<option value="' + i + '">' + s.size + ' — ' + fmt(s.kg, 3) + ' кг/м · ' + s.series + ', ' + s.gost + '</option>' : '';
+            }).join('') + '</optgroup>';
+        }).join('') + '</select>';
     } else if (t.kind === 'vgp') {
       sizeBox.innerHTML = '<div class="vgp-row"><div><label for="du">Условный проход</label><select id="du">' +
         t.sizes.map(function (s) {
@@ -219,8 +229,11 @@ footer { padding: 24px 0 40px; }
     calc();
   }
 
+  function beamSize(t) { return t.sizes[+$('size').value]; }
+
   function sizeLabel(t) {
     if (t.kind === 'table') return $('size').value;
+    if (t.kind === 'beam') { var b = beamSize(t); return b.size + ' (' + b.gost + ')'; }
     if (t.kind === 'vgp') {
       var p = vgpParams(), w = C.vgpWall(p.du, p.series);
       return 'Ду' + p.du + ' (' + fmt(w.d, 1) + '×' + fmt(w.s, 2) + '), ' +
@@ -247,6 +260,11 @@ footer { padding: 24px 0 40px; }
       } else {
         var params = {};
         if (t.kind === 'table') params.size = $('size').value;
+        else if (t.kind === 'beam') {
+          var b = beamSize(t);
+          params = { size: b.size, gost: b.gost };
+          $('gost').textContent = 'Серия ' + b.series + ' — ' + b.seriesName + ' · ' + b.gost;
+        }
         else if (t.kind === 'vgp') {
           params = vgpParams();
           var vw = C.vgpWall(params.du, params.series);

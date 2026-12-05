@@ -16,7 +16,7 @@ describe('разбор заявки', () => {
     assert.equal(row.length, 12);
     assert.equal(row.qty, 24);
     assert.equal(row.unit, 'м');
-    assert.equal(row.tons, 0.878); // 36,6 кг/м (ГОСТ) × 24 м
+    assert.equal(row.tons, 0.881); // 36,7 кг/м (ГОСТ Р 57837-2017) × 24 м
   });
 
   test('непонятная строка — «не распознано», неизвестный размер — «вес не определён», без выдуманных тонн', () => {
@@ -27,14 +27,14 @@ describe('разбор заявки', () => {
       assert.equal(x.entryPerTon, null);
     }
     assert.equal(r.rows[0].source, 'Бетон М300 — 5 м3');
-    assert.equal(r.totals.tons, 0.878);
+    assert.equal(r.totals.tons, 0.881);
   });
 
   test('размер строчными буквами («30б2») узнаётся так же', () => {
     const row = H.evaluate({ text: 'двутавр 30б2 (12м) — 24 м' }).rows[0];
     assert.equal(row.status, 'ok');
     assert.equal(row.name, 'Двутавр 30Б2');
-    assert.equal(row.tons, 0.878);
+    assert.equal(row.tons, 0.881);
   });
 });
 
@@ -50,9 +50,9 @@ describe('вход в РБ', () => {
     const row = r.rows[0];
     assert.equal(row.price, 80000);
     assert.equal(row.entryPerTon, 2393);
-    assert.equal(row.sum, 2102); // 2 393,44 BYN/т × 0,8784 т
-    assert.equal(r.totals.tons, 0.878);
-    assert.equal(r.totals.sum, 2102);
+    assert.equal(row.sum, 2108); // 2 393,44 BYN/т × 0,8808 т
+    assert.equal(r.totals.tons, 0.881);
+    assert.equal(r.totals.sum, 2108);
     assert.equal(r.rate, 3.65);
   });
 
@@ -71,7 +71,7 @@ describe('вход в РБ', () => {
       assert.equal(r.rows[0].entryPerTon, null);
       assert.equal(r.rows[0].sum, null);
       assert.equal(r.totals.sum, 0);
-      assert.equal(r.totals.tons, 0.878);
+      assert.equal(r.totals.tons, 0.881);
     }
   });
 });
@@ -156,7 +156,7 @@ describe('доставка: границы и регион', () => {
 
 describe('доставка: тоннаж заявки', () => {
   test('позиция без цены входит в тоннаж: 3 т с ценой + 3 т без цены = 6 т → 160', () => {
-    const text = 'Двутавр 20Б1 — 133,929 м\nДвутавр 20 — 142,857 м'; // 22,4 и 21,0 кг/м — по 3 т
+    const text = 'Двутавр 20Б1 — 140,845 м\nДвутавр 20 — 142,857 м'; // 21,3 и 21,0 кг/м — по 3 т
     const key = H.evaluate({ text }).rows[0].key;
     const r = H.evaluate({ text, prices: { [key]: '80 000' }, rate: '3,65' });
     assert.equal(r.delivery.tons, 6);
@@ -207,7 +207,7 @@ describe('курс НБРБ', () => {
     const r = withPrice('80 000', '', { nbrb: NBRB });
     assert.equal(r.rate, 3.6621);
     assert.equal(r.rows[0].entryPerTon, 2401); // 80 000 / 1,22 × 0,036621 = 2 401,38
-    assert.equal(r.totals.sum, 2109);         // × 0,8784 т
+    assert.equal(r.totals.sum, 2115);         // × 0,8808 т
     assert.deepEqual(r.rateInfo, { source: 'nbrb', nbrbStatus: 'ok',
       nbrb: { rate: 3.6621, text: '3,6621', date: '05.12.2026' },
       label: 'Курс НБРБ на 05.12.2026', alert: false, canRestoreNbrb: false });
@@ -218,7 +218,7 @@ describe('курс НБРБ', () => {
     const r = withPrice('80 000', '3,65', { nbrb: NBRB });
     assert.equal(r.rate, 3.65);
     assert.equal(r.rows[0].entryPerTon, 2393); // как в примере из спеки, а не 2 401 по НБРБ
-    assert.equal(r.totals.sum, 2102);
+    assert.equal(r.totals.sum, 2108);
     assert.equal(r.rateInfo.source, 'manual');
     assert.equal(r.rateInfo.nbrb.text, '3,6621'); // курс НБРБ остаётся под рукой — вернуть его
     assert.equal(r.rateInfo.canRestoreNbrb, true);
