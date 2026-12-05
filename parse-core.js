@@ -59,7 +59,10 @@
   var NON_METAL = new RegExp('^(?:бетон|раствор|цемент|песок|песка|щеб[её]н|щебня|гравий|кирпич|газоблок|газосиликат|пеноблок|' +
     'блок(?:и|ов)?|плитк|утеплител|минват|пенопласт|пеноплэкс|пиломатериал|доск[аи]|брус(?![' + CYR + '])|брусок|фанер|' +
     'гипсокартон|гкл|рубероид|гидроизол|краск|эмал[ьи]|грунтовк|герметик|пена(?![' + CYR + ']))', 'i');
-  var NOT_STEEL = /стеклопласт|композит/i;
+  // Из пластика — тоже не металл: «Труба ПЭ», «ПНД», «ПВХ», «полипропиленовая»
+  var NOT_STEEL = new RegExp('стеклопласт|композит|полиэтилен|полипропилен|(?:^|[^' + CYR + '])(?:ПЭ|ПНД|ПВД|ПВХ|ППР?)(?![' + CYR + '])', 'i');
+  // Слово из списка не металла, а рядом сказано, что это сталь, — не металлом не считаем
+  var STEEL_WORD = /стал[ьи]|стальн|металл|оцинк/i;
   // Металл, которого нет в калькуляторе веса: позиция есть, а вес — только из тонн в письме или
   // вписанный менеджером. Размер не разбираем, название — как в письме
   var OFF_CALC = new RegExp('^(?:сетк[аи]|проволок|катанк|профнастил|профлист|металлочерепиц|закладн|электрод|' +
@@ -124,6 +127,7 @@
   var NO_SIZE = 'размера нет в калькуляторе веса';
   var EXTRA_NUMBERS = 'в строке лишние числа — проверьте размер и количество';
   var NEED_LENGTH = 'уточните длину хлыста';
+  var NO_QTY = 'не указано количество';
 
   /** Количество в конце строки и где оно стоит. unsure — неясно, где кончается размер и
       начинается количество: «Арматура 12 100 м» — 100 м Ø12 или 12 100 м? */
@@ -284,7 +288,7 @@
   /** Тонны позиции и пометка, почему вес не определён или в чём сомнение. Размер не узнан
       точно — вес не угадываем; но тонны из письма — как есть, вес известен и так. */
   function weigh(kind, s, q, length) {
-    if (!q) return { tons: null, note: 'не указано количество' };
+    if (!q) return { tons: null, note: NO_QTY };
     if (q.unsure) return { tons: null, note: EXTRA_NUMBERS };
     var noSheetSize = kind.id === 'sheet' && !s.params.w;
     var kg = s.note || noSheetSize ? null : weightOf(kind, s);
@@ -346,7 +350,7 @@
     return { kind: 'other', key: 'other:' + name.toLowerCase(), name: name,
       qty: q ? q.qty : null, unit: q ? q.unit : null, length: null, lengthText: null,
       grade: grades.length ? grades.join(', ') : null, gost: gosts.length ? gosts.join(', ') : null,
-      beamGost: null, tons: tons, note: tons !== null ? null : q ? OFF_CALC_NOTE : 'не указано количество' };
+      beamGost: null, tons: tons, note: tons !== null ? null : q ? OFF_CALC_NOTE : NO_QTY };
   }
 
   /** Строка письма → позиция, { nonMetal: true } для не металла или null, если сортамент
@@ -356,13 +360,14 @@
     var lead = ROW_NUMBER.exec(work);
     if (lead) work = blank(work, 0, lead[0].length);
     var start = work.search(/\S/), kind = null;
-    if (start >= 0 && (NON_METAL.test(work.slice(start)) || NOT_STEEL.test(line))) return { nonMetal: true };
+    var notMetalWord = start >= 0 && NON_METAL.test(work.slice(start)) && !STEEL_WORD.test(line);
+    if (notMetalWord || NOT_STEEL.test(line)) return { nonMetal: true };
     for (var i = 0; i < KINDS.length && !kind && start >= 0; i++) {
       var km = KINDS[i].re.exec(work.slice(start));
       if (km) kind = { id: KINDS[i].id, name: KINDS[i].name, zinc: KINDS[i].zinc, match: km, end: start + km[0].length };
     }
-    var off = !kind && start >= 0 && OFF_CALC.exec(work.slice(start));
-    if (off) kind = { id: 'other', offCalc: true, end: start + off[0].length };
+    var offCalc = !kind && start >= 0 && OFF_CALC.exec(work.slice(start));
+    if (offCalc) kind = { id: 'other', offCalc: true, end: start + offCalc[0].length };
     if (!kind) return null;
     work = blank(work, 0, kind.end);
 

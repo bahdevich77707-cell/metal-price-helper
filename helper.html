@@ -248,14 +248,15 @@ footer { padding: 24px 0 40px; }
     });
   }
 
-  // Металл — строка с позицией (с весом или без); не металл и нераспознанная в расчёт не идут
-  var isMetal = function (row) { return row.status !== 'nonMetal' && row.status !== 'unrecognized'; };
-  var UNITS = ['м', 'шт', 'лист', 'т'];
+  // Единицы количества — из ядра: ядро понимает только их
+  var units = H.evaluate({}).units;
+  // Поле строки таблицы: data-id — id строки в ядре, data-field — какое поле
+  var cellSelector = function (id, name) { return '[data-id="' + id + '"][data-field="' + name + '"]'; };
 
   // Статус строки и почему он такой; у строки, где всё понятно, — ничего
   function statusHtml(row) {
     if (!row.statusText) return '';
-    var why = row.note ? esc(row.note) + (isMetal(row) && row.tons === null ? ' — поправьте строку или впишите вес вручную' : '') : '';
+    var why = row.note ? esc(row.note) + (row.metal && row.tons === null ? ' — поправьте строку или впишите вес вручную' : '') : '';
     return '<span class="status' + (row.status === 'nonMetal' ? ' calm' : '') + '">' +
       esc(row.statusText.charAt(0).toUpperCase() + row.statusText.slice(1)) + '</span>' +
       (why ? '<span class="why">' + why + '</span>' : '');
@@ -263,10 +264,11 @@ footer { padding: 24px 0 40px; }
 
   // Под полем веса: вес вписан вручную (можно вернуть расчёт) или его нет
   function tonsNote(row) {
-    if (row.manualTons) {
-      return 'вписан вручную <button class="link-btn" type="button" data-reset-tons="' + row.id + '">Вернуть расчёт</button>';
+    if (row.weightSource === 'manual') {
+      return 'вписан вручную' + (row.calcTons === null ? '' : ', по расчёту ' + fmt(row.calcTons, 3)) +
+        ' <button class="link-btn" type="button" data-reset-tons="' + row.id + '">Вернуть расчёт</button>';
     }
-    return row.tons === null ? '<span class="bad">впишите вес, т</span>' : row.unit === 'т' ? 'из письма' : '';
+    return row.weightSource === null ? '<span class="bad">впишите вес, т</span>' : row.weightSource === 'letter' ? 'из письма' : '';
   }
 
   // Поле ячейки: правка менеджера, а если её нет — то, что понял помощник
@@ -279,7 +281,7 @@ footer { padding: 24px 0 40px; }
   function unitSelect(row) {
     var e = state.edits[row.id] || {}, unit = e.unit !== undefined ? e.unit : row.unit || '';
     return '<select data-id="' + row.id + '" data-field="unit" aria-label="Единица, строка ' + (row.id + 1) + '">' +
-      [''].concat(UNITS).map(function (u) {
+      [''].concat(units).map(function (u) {
         return '<option value="' + u + '"' + (u === unit ? ' selected' : '') + '>' + (u || '—') + '</option>';
       }).join('') + '</select>';
   }
@@ -295,18 +297,16 @@ footer { padding: 24px 0 40px; }
     var del = '<button class="link-btn del" type="button" data-id="' + row.id + '" data-field="del" data-del="' + row.id + '"' +
       ' aria-label="Удалить строку ' + no + '">Удалить строку</button>';
     var name = field(row, 'name', row.name || '', ' aria-label="Позиция, строка ' + no + '" placeholder="' +
-      (isMetal(row) ? 'позиция' : 'если это металл: например, Двутавр 30Б2') + '"');
+      (row.metal ? 'позиция' : 'если это металл: например, Двутавр 30Б2') + '"');
     var status = '<span id="status-' + row.id + '">' + statusHtml(row) + '</span>';
-    if (!isMetal(row)) {
+    if (!row.metal) {
       return '<tr><td class="idx">' + no + '</td><td class="pos">' + n + status + name + src + del + '</td>' +
         '<td colspan="5" class="muted">' + (row.status === 'nonMetal' ? 'Не металл — в расчёт не идёт.'
           : 'Не идёт в расчёт. Если это металл — впишите позицию, и появятся количество и цена.') + '</td></tr>';
     }
     var meta = [row.grade, row.gost].filter(Boolean).join(' · ');
-    // Длина хлыста нужна для штук; у листа и у металла не из калькулятора её нет
-    var lengthShown = row.length !== null ? fmt(row.length, 3) : row.lengthText ? row.lengthText.replace(/ м$/, '') : '';
-    var length = row.kind === 'sheet' || row.kind === 'other' ? ''
-      : '<label class="len">хлыст, м ' + field(row, 'length', lengthShown, ' inputmode="decimal"') + '</label>';
+    var length = !row.lengthEditable ? ''
+      : '<label class="len">хлыст, м ' + field(row, 'length', row.lengthInput, ' inputmode="decimal"') + '</label>';
     return '<tr><td class="idx">' + no + '</td><td class="pos">' + n + status + name +
       (meta ? '<span class="src">' + esc(meta) + '</span>' : '') +
       (row.beamGost ? '<span class="src">' + esc(row.beamGost) + '</span>' : '') + src + del + '</td>' +
@@ -329,15 +329,15 @@ footer { padding: 24px 0 40px; }
   // поле, где стоял курсор, остаётся в фокусе
   function renderRows() {
     var r = H.evaluate(state), body = $('rows');
-    var a = document.activeElement, id = a && a.getAttribute && a.getAttribute('data-id');
-    var at = id !== null && a.getAttribute('data-field');
-    var sel = id !== null && a.tagName === 'INPUT' ? [a.selectionStart, a.selectionEnd] : null;
+    var focused = document.activeElement, id = focused && focused.getAttribute && focused.getAttribute('data-id');
+    var focusedField = id !== null && focused.getAttribute('data-field');
+    var sel = id !== null && focused.tagName === 'INPUT' ? [focused.selectionStart, focused.selectionEnd] : null;
     body.innerHTML = r.rows.length ? r.rows.map(rowHtml).join('')
       : '<tr><td colspan="7" class="empty">Ни одной строки — вставьте заявку и нажмите «Разобрать».</td></tr>';
-    var back = id !== null && body.querySelector('[data-id="' + id + '"][data-field="' + at + '"]');
-    if (back) {
-      back.focus();
-      if (sel && back.setSelectionRange) back.setSelectionRange(sel[0], sel[1]);
+    var refocus = id !== null && body.querySelector(cellSelector(id, focusedField));
+    if (refocus) {
+      refocus.focus();
+      if (sel && refocus.setSelectionRange) refocus.setSelectionRange(sel[0], sel[1]);
     }
     // Что делает кнопка mc.ru, зависит от настроек: с шаблоном поиска она ничего не копирует
     var link = r.rows.filter(function (row) { return row.mcLink; })[0];
@@ -365,8 +365,8 @@ footer { padding: 24px 0 40px; }
       $('entry-' + row.id).textContent = numberOrDash(row.entryPerTon, 0);
       $('sum-' + row.id).textContent = numberOrDash(row.sum, 0);
       // Посчитанный вес меняется с количеством; поле, где менеджер пишет, не трогаем
-      var tons = document.querySelector('#rows [data-id="' + row.id + '"][data-field="tons"]');
-      if (!row.manualTons && tons !== document.activeElement) tons.value = row.tons === null ? '' : fmt(row.tons, 3);
+      var tons = $('rows').querySelector(cellSelector(row.id, 'tons'));
+      if (row.weightSource !== 'manual' && tons !== document.activeElement) tons.value = row.tons === null ? '' : fmt(row.tons, 3);
     });
     saveMemory(r);
     var t = r.totals, total = t.priced ? fmt(t.sum, 0) : '—';
@@ -404,14 +404,15 @@ footer { padding: 24px 0 40px; }
   $('rate').addEventListener('change', function () { if (!typedOwnRate()) useNbrbRate(); });
   $('rate-reset').addEventListener('click', useNbrbRate);
   $('region').addEventListener('change', function (e) { state.region = e.target.value; renderNumbers(); });
-  function edit(id) { return state.edits[id] || (state.edits[id] = {}); }
+  // Правки строки — создаются при первой правке
+  function editsOf(id) { return state.edits[id] || (state.edits[id] = {}); }
   $('rows').addEventListener('input', function (e) {
     var key = e.target.getAttribute('data-key'), id = e.target.getAttribute('data-id');
     if (key) {
       state.prices[key] = e.target.value;
       setPriceInputs(key, e.target.value, e.target);
     } else if (id !== null) {
-      edit(id)[e.target.getAttribute('data-field')] = e.target.value;
+      editsOf(id)[e.target.getAttribute('data-field')] = e.target.value;
     } else return;
     renderNumbers();
   });
@@ -429,9 +430,9 @@ footer { padding: 24px 0 40px; }
       var del = btn.getAttribute('data-del'), restore = btn.getAttribute('data-restore'), reset = btn.getAttribute('data-reset-tons');
       // Фокус — туда, где менеджер продолжит: удалил — на «Вернуть», вернул — на «Удалить», вернул расчёт — на вес
       var next;
-      if (del !== null) { edit(del).deleted = true; next = '[data-restore="' + del + '"]'; }
-      else if (restore !== null) { edit(restore).deleted = false; next = '[data-del="' + restore + '"]'; }
-      else { delete edit(reset).tons; next = '[data-id="' + reset + '"][data-field="tons"]'; }
+      if (del !== null) { editsOf(del).deleted = true; next = '[data-restore="' + del + '"]'; }
+      else if (restore !== null) { editsOf(restore).deleted = false; next = '[data-del="' + restore + '"]'; }
+      else { delete editsOf(reset).tons; next = cellSelector(reset, 'tons'); }
       renderRows();
       $('rows').querySelector(next).focus();
       return;

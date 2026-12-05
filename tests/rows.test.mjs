@@ -81,7 +81,7 @@ describe('ручной вес', () => {
     const mesh = r.rows[1];
     assert.equal(mesh.status, 'noWeight'); // статус — почему вес не посчитан; вес вписал менеджер
     assert.equal(mesh.tons, 0.6);
-    assert.equal(mesh.manualTons, true);
+    assert.equal(mesh.weightSource, 'manual');
     assert.equal(mesh.entryPerTon, 1905); // 61 000 / 1,22 × 0,0365 + 80 = 1 905
     assert.equal(mesh.sum, 1143);         // 1 905 × 0,6
     assert.equal(r.totals.tons, 15.6);
@@ -101,7 +101,7 @@ describe('ручной вес', () => {
     for (const tons of ['', 'абв']) {
       const row = H.evaluate({ text: BEAM, edits: { 0: { tons } } }).rows[0];
       assert.equal(row.tons, 15);
-      assert.equal(row.manualTons, false);
+      assert.equal(row.weightSource, 'calc');
     }
   });
 });
@@ -210,5 +210,68 @@ describe('цена у позиции без веса', () => {
   test('у не металла, нераспознанной и удалённой строки цены нет', () => {
     const r = H.evaluate({ text: `Бетон М300 — 5 м3\nПрошу счёт\n${MESH}`, edits: { 2: { deleted: true } } });
     assert.deepEqual(r.rows.map((x) => x.priceNote), [null, null, null]);
+  });
+});
+
+describe('правка строки: что переносится из письма', () => {
+  test('сменили сортамент — марка и ГОСТ из письма к новой позиции не приклеиваются', () => {
+    const rebar = H.evaluate({ text: 'Арматура 12 А500С — 100 м', edits: { 0: { name: 'Двутавр 30Б2' } } }).rows[0];
+    assert.equal(rebar.status, 'ok');
+    assert.equal(rebar.tons, 3.67); // 36,7 кг/м × 100 м
+    assert.equal(rebar.grade, null);
+    const angle = H.evaluate({ text: 'Уголок 50х5 ГОСТ 8509-93 — 100 м', edits: { 0: { name: 'Двутавр 20' } } }).rows[0];
+    assert.equal(angle.gost, null);
+  });
+
+  test('ГОСТ в новой позиции заменяет ГОСТ из письма: 30Б2 по ГОСТ Р 57837-2017 вместо 26020-83', () => {
+    const row = H.evaluate({ text: 'Двутавр 30Б2 ГОСТ 26020-83 — 100 м',
+      edits: { 0: { name: 'Двутавр 30Б2 ГОСТ Р 57837-2017' } } }).rows[0];
+    assert.equal(row.gost, 'ГОСТ Р 57837-2017');
+    assert.equal(row.tons, 3.67);
+  });
+
+  test('количество вписано, а единицы нет — количество видно, просим единицу, вес не выдумываем', () => {
+    const row = H.evaluate({ text: 'Арматура ф16 А500С', edits: { 0: { qty: '10' } } }).rows[0];
+    assert.equal(row.qty, 10);
+    assert.equal(row.unit, null);
+    assert.equal(row.status, 'noWeight');
+    assert.equal(row.note, 'выберите единицу количества');
+    assert.equal(row.tons, null);
+  });
+});
+
+describe('ручной вес и расчёт рядом', () => {
+  test('вес вписан вручную — рядом виден расчётный, и он меняется с количеством', () => {
+    const LINE = 'Двутавр 30Б2 — 24 м';
+    const row = H.evaluate({ text: LINE, edits: { 0: { tons: '5', qty: '48' } } }).rows[0];
+    assert.equal(row.tons, 5);
+    assert.equal(row.weightSource, 'manual');
+    assert.equal(row.calcTons, 1.762);
+  });
+
+  test('откуда вес: расчёт, письмо, вручную или веса нет', () => {
+    const r = H.evaluate({ text: 'Двутавр 30Б2 — 24 м\nДвутавр 30Б2 — 2 т\nСетка кладочная 50х50х4 — 20 шт\nБетон М300 — 5 м3' });
+    assert.deepEqual(r.rows.map((x) => x.weightSource), ['calc', 'letter', null, null]);
+  });
+});
+
+describe('что можно править у строки', () => {
+  test('металл или нет, есть ли у позиции длина хлыста и что показать в поле длины', () => {
+    const r = H.evaluate({ text: 'Труба профильная 120*80*5 (6-12м) — 18 м\nЛист 16 мм 1,5×3 — 4 шт\nСетка кладочная 50х50х4 — 20 шт\nБетон М300 — 5 м3' });
+    assert.deepEqual(r.rows.map((x) => [x.metal, x.lengthEditable, x.lengthInput]),
+      [[true, true, '6–12'], [true, false, ''], [true, false, ''], [false, false, '']]);
+    assert.deepEqual(r.units, ['м', 'шт', 'лист', 'т']);
+  });
+});
+
+describe('не металл: трубы из пластика, сталь со словом из списка', () => {
+  test('ПЭ, ПНД, ПВХ, полипропилен — не металл, веса стали у них нет', () => {
+    for (const text of ['Труба ПЭ 110х6,6 — 100 м', 'Труба ПНД 32х2 — 50 м', 'Труба ПВХ 110 — 10 шт', 'Труба полипропиленовая 20 — 100 м']) {
+      assert.equal(one(text).status, 'nonMetal', text);
+    }
+  });
+
+  test('«Брус стальной» — не «не металл»', () => {
+    assert.notEqual(one('Брус стальной 50х50 — 10 м').status, 'nonMetal');
   });
 });
