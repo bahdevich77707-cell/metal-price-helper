@@ -423,7 +423,8 @@ describe('память цен: что запомнить', () => {
 
   test('испорченная запись в памяти — не подсказка и выбрасывается', () => {
     const broken = [null, '92000', { value: '92000', date: TODAY, source: 'mc-manual' },
-      { value: 92000, date: '05.12.2026', source: 'mc-manual' }, { value: 92000, date: TODAY, source: 'прайс' }];
+      { value: 92000, date: '05.12.2026', source: 'mc-manual' }, { value: 92000, date: '2026-13-45', source: 'mc-manual' },
+      { value: 92000, date: TODAY, source: 'прайс' }];
     for (const entry of broken) {
       const r = H.evaluate({ text: LINE, today: TODAY, memory: { [KEY]: entry } });
       assert.equal(r.rows[0].hint, null, JSON.stringify(entry));
@@ -434,18 +435,18 @@ describe('память цен: что запомнить', () => {
 
 describe('кнопка «Найти на mc.ru»', () => {
   test('шаблона поиска нет: открыть mc.ru и скопировать название позиции', () => {
-    assert.deepEqual(H.evaluate({ text: LINE }).rows[0].mc, { url: 'https://mc.ru/', copy: 'Двутавр 30Б2' });
+    assert.deepEqual(H.evaluate({ text: LINE }).rows[0].mcLink, { url: 'https://mc.ru/', copy: 'Двутавр 30Б2' });
   });
 
   test('шаблон поиска задан в настройках: открыть поиск по позиции, без копирования', () => {
     const settings = { mcSearchUrl: 'https://mc.ru/search/?q={query}' };
-    assert.deepEqual(H.evaluate({ text: LINE, settings }).rows[0].mc,
+    assert.deepEqual(H.evaluate({ text: LINE, settings }).rows[0].mcLink,
       { url: 'https://mc.ru/search/?q=%D0%94%D0%B2%D1%83%D1%82%D0%B0%D0%B2%D1%80%2030%D0%912', copy: null });
   });
 
   test('у позиции без веса кнопка тоже есть, у нераспознанной строки — нет', () => {
     const r = H.evaluate({ text: 'Двутавр 99Б9 — 10 м\nБетон М300 — 5 м3' });
-    assert.equal(r.rows[0].mc.copy, 'Двутавр 99Б9');
-    assert.equal(r.rows[1].mc, null);
+    assert.equal(r.rows[0].mcLink.copy, 'Двутавр 99Б9');
+    assert.equal(r.rows[1].mcLink, null);
   });
 });

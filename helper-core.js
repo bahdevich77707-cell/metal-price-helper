@@ -33,7 +33,7 @@
   /** Строка, которую помощник не понял: показываем как есть, в расчёт не идёт. */
   function unrecognizedRow(line) {
     return { status: 'unrecognized', key: null, name: null, source: line, length: null,
-      qty: null, unit: null, tons: null, price: null, priceInfo: null, hint: null, priceNote: null, entryPerTon: null, sum: null, mc: null };
+      qty: null, unit: null, tons: null, price: null, priceInfo: null, hint: null, priceNote: null, entryPerTon: null, sum: null, mcLink: null };
   }
 
   /** Строка письма → строка таблицы и точные тонны. Тонн нет (null), если строку
@@ -115,12 +115,19 @@
   // Новый источник (спецпредложение, прайс) — новая строка здесь, расчёт не меняется
   var SOURCES = { 'mc-manual': { label: 'mc.ru вручную', vat: true } };
 
+  /** «ГГГГ-ММ-ДД» → миллисекунды UTC, или null, если такого дня нет (2026-13-45). */
+  function utcDay(iso) {
+    var d = typeof iso === 'string' && /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+    if (!d) return null;
+    var ms = Date.UTC(+d[1], d[2] - 1, +d[3]);
+    return new Date(ms).toISOString().slice(0, 10) === iso ? ms : null;
+  }
+
   /** Цена { value, date «ГГГГ-ММ-ДД», source } как есть или null, если она испорчена:
       из памяти устройства может прийти что угодно. */
   function storedPrice(p) {
     var ok = p && typeof p === 'object' && typeof p.value === 'number' && p.value > 0 &&
-      typeof p.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(p.date) &&
-      Object.prototype.hasOwnProperty.call(SOURCES, p.source);
+      utcDay(p.date) !== null && Object.prototype.hasOwnProperty.call(SOURCES, p.source);
     return ok ? { value: p.value, date: p.date, source: p.source } : null;
   }
 
@@ -139,10 +146,7 @@
   var STALE = 'цена устарела, проверьте';
 
   /** Дней от даты до сегодня, обе «ГГГГ-ММ-ДД». */
-  function daysBetween(from, to) {
-    var utc = function (iso) { var d = iso.split('-'); return Date.UTC(+d[0], d[1] - 1, +d[2]); };
-    return Math.round((utc(to) - utc(from)) / 86400000);
-  }
+  function daysBetween(from, to) { return Math.round((utcDay(to) - utcDay(from)) / 86400000); }
 
   /** Цена → всё, что о ней видит менеджер. Устарела — старше срока из настроек. */
   function priceInfo(price, today, cfg) {
@@ -176,7 +180,7 @@
 
   /** Кнопка «Найти на mc.ru»: что открыть и что положить в буфер. Есть шаблон ссылки
       поиска — сразу поиск по позиции; нет — главная mc.ru и название позиции в буфер. */
-  function mcFor(name, cfg) {
+  function mcLinkFor(name, cfg) {
     if (cfg.mcSearchUrl) return { url: cfg.mcSearchUrl.replace('{query}', encodeURIComponent(name)), copy: null };
     return { url: cfg.mcUrl, copy: name };
   }
@@ -202,7 +206,7 @@
       var line = raw.trim();
       if (!line) return;
       var parsed = parseLine(line);
-      if (parsed.row.name) parsed.row.mc = mcFor(parsed.row.name, cfg);
+      if (parsed.row.name) parsed.row.mcLink = mcLinkFor(parsed.row.name, cfg);
       rows.push(parsed.row);
       if (parsed.exactTons === null) return;
       weighed.push(parsed);
