@@ -273,7 +273,7 @@ footer { padding: 24px 0 40px; }
   // Под полем веса: вес вписан вручную (можно вернуть расчёт) или его нет
   function tonsNote(row) {
     if (row.weightSource === 'manual') {
-      return 'вписан вручную' + (row.calcTons === null ? '' : ', по расчёту ' + fmt(row.calcTons, 3)) +
+      return 'вписан вручную' + (row.calcTons === null ? '' : (row.unit === 'т' ? ', в письме ' : ', по расчёту ') + fmt(row.calcTons, 3)) +
         ' <button class="link-btn" type="button" data-reset-tons="' + row.id + '">Вернуть расчёт</button>';
     }
     return row.weightSource === null ? '<span class="bad">впишите вес, т</span>' : row.weightSource === 'letter' ? 'из письма' : '';
@@ -404,11 +404,9 @@ footer { padding: 24px 0 40px; }
   // Расчёт по шагам из ядра: курс, тоннаж и доставка, шаги каждой позиции, итог, предупреждения
   function stepsHtml(r) {
     var s = r.steps, li = function (t) { return '<li>' + esc(t) + '</li>'; };
-    var names = {};
-    r.rows.forEach(function (row) { names[row.id] = row.name; });
     return '<h3>Курс, тоннаж, доставка</h3><ul>' + [s.rate, s.tonnage, s.delivery].map(li).join('') + '</ul>' +
       s.rows.map(function (x) {
-        return '<h3>' + (x.id + 1) + '. ' + esc(names[x.id]) + '</h3><ol>' + x.lines.map(li).join('') + '</ol>';
+        return '<h3>' + esc(x.title) + '</h3><ol>' + x.lines.map(li).join('') + '</ol>';
       }).join('') +
       '<p class="total-step">' + esc(s.total) + '</p>' +
       (s.warnings.length ? '<h3>Предупреждения</h3><ul class="bad">' + s.warnings.map(li).join('') + '</ul>' : '');

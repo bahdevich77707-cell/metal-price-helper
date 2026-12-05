@@ -248,21 +248,25 @@
   /** Строка — металл: позиция с весом или без, а не «не металл» и не «не распознано». */
   function isMetal(row) { return row.status !== 'nonMetal' && row.status !== 'unrecognized'; }
 
-  var byn = function (x) { return numText(x, 2); };
+  /** BYN в шагах — до копеек: 2393.44 → «2 393,44». */
+  function bynText(x) { return numText(x, 2); }
 
-  var tonsText = function (x) { return numText(x, 3) + ' т'; };
+  /** Тонны — 3 знака: 15 → «15,000 т». */
+  function tonsText(x) { return numText(x, 3) + ' т'; }
 
   /** Шаг «вес»: сколько тонн и как получены — по калькулятору, по длине хлыста, из письма, вручную. */
   function weightStep(row) {
     if (row.tons === null) return 'Вес не определён: ' + (row.note || 'нет количества') + ' — в тоннаж и сумму не идёт';
     var t = tonsText(row.tons);
     if (row.weightSource === 'manual') {
-      return 'Вес: ' + t + ' — вписан вручную' + (row.calcTons === null ? '' : ', по расчёту ' + tonsText(row.calcTons));
+      return 'Вес: ' + t + ' — вписан вручную' + (row.calcTons === null ? ''
+        : (row.unit === 'т' ? ', в письме ' : ', по расчёту ') + tonsText(row.calcTons));
     }
     if (row.weightSource === 'letter') return 'Вес: ' + t + ' — из письма';
-    var qty = numText(row.qty) + ' ' + row.unit, kg = numText(round3(row.kg));
+    var kg = numText(round3(row.kg));
     var gost = row.beamGost ? ' (' + row.beamGost + ')' : '';
-    if (row.kind === 'sheet') return 'Вес: ' + qty + ' × ' + kg + ' кг = ' + t + ' — по калькулятору веса';
+    if (row.kind === 'sheet') return 'Вес: ' + numText(row.qty) + ' × ' + kg + ' кг за лист = ' + t + ' — по калькулятору веса';
+    var qty = numText(row.qty) + ' ' + row.unit;
     if (row.unit === 'м') return 'Вес: ' + qty + ' × ' + kg + ' кг/м = ' + t + ' — по калькулятору веса' + gost;
     var length = numText(row.length) + ' м';
     return 'Вес: ' + qty + ' × ' + length + ' × ' + kg + ' кг/м = ' + t + ' — по длине хлыста ' + length + gost;
@@ -280,17 +284,17 @@
     var vat = SOURCES[price.source].vat;
     lines.push('Цена: ' + numText(price.value) + ' ₽/т ' + (vat ? 'с НДС' : 'без НДС') + ', вписана ' +
       row.priceInfo.dateText + ' (' + row.priceInfo.sourceLabel + ')' + (row.priceInfo.stale ? ' — ' + STALE : ''));
-    lines.push(vat ? 'Без НДС России: ' + numText(price.value) + ' / ' + commaDecimal(cfg.vatDivisor) + ' = ' + byn(calc.noVat) + ' ₽/т'
-      : 'Цена без НДС — на ' + commaDecimal(cfg.vatDivisor) + ' не делится: ' + byn(calc.noVat) + ' ₽/т');
+    lines.push(vat ? 'Без НДС России: ' + numText(price.value) + ' / ' + commaDecimal(cfg.vatDivisor) + ' = ' + bynText(calc.noVat) + ' ₽/т'
+      : 'Цена без НДС — на ' + commaDecimal(cfg.vatDivisor) + ' не делится: ' + bynText(calc.noVat) + ' ₽/т');
     if (ctx.rate === null) {
       lines.push('В BYN: курса нет — вход не посчитан');
       return lines.concat(weightStep(row));
     }
-    lines.push('В BYN: ' + byn(calc.noVat) + ' × ' + commaDecimal(ctx.rate) + ' / ' + cfg.rateScale + ' = ' + byn(calc.byn) + ' BYN/т');
-    lines.push(d.rate === null ? 'Доставка: ставки нет (' + d.reason + ') — вход без доставки: ' + byn(calc.perTon) + ' BYN/т'
-      : 'Доставка: ' + byn(calc.byn) + ' + ' + byn(d.rate) + ' = ' + byn(calc.perTon) + ' BYN/т');
+    lines.push('В BYN: ' + bynText(calc.noVat) + ' × ' + commaDecimal(ctx.rate) + ' / ' + cfg.rateScale + ' = ' + bynText(calc.converted) + ' BYN/т');
+    lines.push(d.rate === null ? 'Доставка: ставки нет (' + d.reason + ') — вход без доставки: ' + bynText(calc.perTon) + ' BYN/т'
+      : 'Доставка: ' + bynText(calc.converted) + ' + ' + bynText(d.rate) + ' = ' + bynText(calc.perTon) + ' BYN/т');
     lines.push(weightStep(row));
-    if (row.tons !== null) lines.push('Сумма: ' + byn(calc.perTon) + ' × ' + tonsText(row.tons) + ' = ' + byn(calc.sum) + ' BYN');
+    if (row.tons !== null) lines.push('Сумма: ' + bynText(calc.perTon) + ' × ' + tonsText(row.tons) + ' = ' + bynText(calc.sum) + ' BYN');
     return lines;
   }
 
@@ -306,19 +310,25 @@
       : info.nbrbStatus === 'failed' ? ' (НБРБ не ответил)' : '');
   }
 
+  /** Шаг «тоннаж»: от него ставка доставки; неполный — у скольких позиций нет веса. */
+  function tonnageStep(tons, noWeight) {
+    return 'Тоннаж заявки: ' + tonsText(tons) + ' — металл с известным весом, с ценой и без' +
+      (noWeight ? '; неполный: нет веса у ' + noWeight + ' поз., ставка может измениться' : '');
+  }
+
   /** Шаг «доставка»: ставка и почему она — или почему её нет. */
   function deliveryStep(d) {
     var why = d.region === 'moscow' ? 'тоннаж ' + d.reason : d.reason;
     return d.rate === null ? 'Доставка: ставки нет — ' + why + '; уточнить у снабжения, вход посчитан без доставки'
-      : 'Доставка: ' + byn(d.rate) + ' BYN/т — ' + why + ', Москва и МО';
+      : 'Доставка: ' + bynText(d.rate) + ' BYN/т — ' + why + ', Москва и МО';
   }
 
   /** Шаг «итог»: суммы строк до копеек, их сложение и итог целыми. */
   function totalStep(calcs, sum, sumNote) {
-    var sums = calcs.filter(function (c) { return c.sum !== undefined; }).map(function (c) { return byn(c.sum); });
+    var sums = calcs.filter(function (c) { return c.sum !== undefined; }).map(function (c) { return bynText(c.sum); });
     var note = sumNote ? ' (' + sumNote + ')' : '';
     if (!sums.length) return 'Итого: суммы нет' + note;
-    return 'Итого: ' + (sums.length > 1 ? sums.join(' + ') + ' = ' : '') + byn(round2(sum)) + ' BYN, целыми — ' +
+    return 'Итого: ' + (sums.length > 1 ? sums.join(' + ') + ' = ' : '') + bynText(round2(sum)) + ' BYN, целыми — ' +
       groupThousands(sum) + ' BYN' + note;
   }
 
@@ -377,8 +387,8 @@
       if (!price) return;
       calc.noVat = round2(SOURCES[price.source].vat ? row.price / cfg.vatDivisor : row.price);
       if (rate === null) return;
-      calc.byn = round2(calc.noVat * rate / cfg.rateScale);
-      calc.perTon = round2(calc.byn + (delivery.rate || 0));
+      calc.converted = round2(calc.noVat * rate / cfg.rateScale);
+      calc.perTon = round2(calc.converted + (delivery.rate || 0));
       row.entryPerTon = Math.round(calc.perTon);
       if (row.tons === null) return;
       calc.sum = round2(calc.perTon * row.tons);
@@ -390,10 +400,11 @@
     var recognized = weighed.length;
     var warnings = [];
     if (rated.missing) warnings.push(rated.missing);
-    var unpriced = weighed.filter(function (row) { return row.price === null; }).length;
+    // Без цены и с устаревшей ценой — весь металл в расчёте, и с весом, и без
+    var unpriced = metal.filter(function (row) { return row.price === null; }).length;
     var noWeight = rows.filter(function (row) { return row.metal && !row.deleted && row.tons === null; }).length;
     if (noWeight) warnings.push('Тоннаж неполный (нет веса у ' + noWeight + ' поз.), ставка доставки может измениться');
-    var stale = weighed.filter(function (row) { return row.priceInfo && row.priceInfo.stale; }).length;
+    var stale = metal.filter(function (row) { return row.priceInfo && row.priceInfo.stale; }).length;
     if (stale) warnings.push('Цена устарела у ' + stale + ' поз. — проверьте на mc.ru');
     if (delivery.rate === null) warnings.push('Доставку уточнить у снабжения — вход посчитан без доставки');
 
@@ -402,13 +413,14 @@
     // Расчёт по шагам: откуда каждая цифра. BYN — до копеек, итог — целыми, тонны — 3 знака
     var steps = {
       rate: rateStep(rated, cfg),
-      tonnage: 'Тоннаж заявки: ' + tonsText(round3(tons)) + ' — металл с известным весом, с ценой и без' +
-        (noWeight ? '; неполный: нет веса у ' + noWeight + ' поз., ставка может измениться' : ''),
+      tonnage: tonnageStep(round3(tons), noWeight),
       delivery: deliveryStep(delivery),
-      rows: calcs.map(function (calc) { return { id: calc.row.id, lines: rowSteps(calc, ctx) }; }),
+      rows: calcs.map(function (calc) {
+        return { id: calc.row.id, title: (calc.row.id + 1) + '. ' + calc.row.name, lines: rowSteps(calc, ctx) };
+      }),
       total: totalStep(calcs, sum, sumNote),
       // Всё, что делает цифру ненадёжной, — в одном месте, в том числе свой курс и позиции без цены
-      warnings: (rated.info.source === 'manual' ? ['Курс вписан вручную, а не взят у НБРБ'] : []).concat(warnings,
+      warnings: (rated.info.source === 'manual' && rate !== null ? ['Курс вписан вручную, а не взят у НБРБ'] : []).concat(warnings,
         sumNote ? [sumNote.charAt(0).toUpperCase() + sumNote.slice(1)] : [])
     };
     return {
