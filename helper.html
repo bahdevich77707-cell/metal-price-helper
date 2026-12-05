@@ -38,6 +38,10 @@ textarea, input {
 textarea { min-height: 140px; resize: vertical; }
 textarea:focus, input:focus { outline: 3px solid var(--accent); outline-offset: 1px; border-color: var(--brand); }
 .rate { max-width: 280px; }
+fieldset.region { border: 0; padding: 0; margin: 14px 0 0; min-width: 0; }
+fieldset.region legend { font-weight: 600; font-size: .9375rem; padding: 0; margin-bottom: 4px; }
+.region label { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; margin: 0 20px 0 0; font-weight: 400; font-size: 1rem; cursor: pointer; }
+.region input { width: 20px; height: 20px; min-height: 0; margin: 0; accent-color: var(--brand); }
 .btn {
   display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 10px 20px;
   font: inherit; font-weight: 600; border-radius: 8px; border: 2px solid var(--brand);
@@ -92,7 +96,7 @@ footer { padding: 24px 0 40px; }
 <main class="container">
   <h1>Вход в РБ по заявке клиента</h1>
   <p class="muted">Вставьте заявку, впишите цены mc.ru и курс — помощник посчитает вход в РБ без НДС, BYN.
-    Пока понимает двутавры в метрах, например «Двутавр 30Б2 (12м) — 24 м». Доставка пока не считается.</p>
+    Пока понимает двутавры в метрах, например «Двутавр 30Б2 (12м) — 24 м». Доставка в Беларусь входит во вход и считается по общему тоннажу заявки.</p>
 
   <section class="card">
     <label for="text">Заявка клиента</label>
@@ -106,6 +110,11 @@ footer { padding: 24px 0 40px; }
     <h2>Позиции</h2>
     <label for="rate">Курс НБРБ, BYN за 100 RUB</label>
     <input class="rate" id="rate" type="text" inputmode="decimal" autocomplete="off" placeholder="например, 3,65">
+    <fieldset class="region" id="region">
+      <legend>Откуда везём</legend>
+      <label><input type="radio" name="region" value="moscow" checked> Москва и МО</label>
+      <label><input type="radio" name="region" value="other"> другой регион</label>
+    </fieldset>
     <p class="muted">Цену mc.ru берите московскую, за тонну, с НДС.</p>
     <div class="table-wrap">
       <table>
@@ -134,7 +143,7 @@ footer { padding: 24px 0 40px; }
   'use strict';
   var H = window.HelperCore;
   var $ = function (id) { return document.getElementById(id); };
-  var state = { text: '', prices: {}, rate: '' };
+  var state = { text: '', prices: {}, rate: '', region: 'moscow' };
 
   var fmt = function (x, d) { return x.toLocaleString('ru-RU', { maximumFractionDigits: d }); };
   var esc = function (s) {
@@ -150,6 +159,13 @@ footer { padding: 24px 0 40px; }
     } else {
       body.innerHTML = r.rows.map(function (row, i) {
         var n = '<span class="n">' + (i + 1) + '. </span>';
+        if (row.status === 'noWeight') {
+          return '<tr><td class="idx">' + (i + 1) + '</td><td class="pos">' + n + esc(row.name) +
+            '<span class="src">' + esc(row.source) + '</span></td>' +
+            '<td class="num" data-label="Количество">' + esc(fmt(row.qty, 2) + ' ' + row.unit) + '</td>' +
+            '<td colspan="4"><span class="bad">Вес не определён</span> <span class="muted">— размера нет в калькуляторе веса, ' +
+            'в тоннаж и сумму не идёт. Уточните у снабжения.</span></td></tr>';
+        }
         if (row.status !== 'ok') {
           return '<tr><td class="idx">' + (i + 1) + '</td><td class="pos">' + n + '<span class="bad">Не распознано</span>' +
             '<span class="src">' + esc(row.source) + '</span></td>' +
@@ -182,16 +198,21 @@ footer { padding: 24px 0 40px; }
       ? '<tr><td></td><td class="pos">Итого</td><td></td><td class="num" data-label="Тонны">' + fmt(t.tons, 3) +
         '</td><td></td><td></td><td class="num" data-label="Сумма, BYN">' + total + '</td></tr>'
       : '';
+    var d = r.delivery;
     var items = [['Позиций в расчёте', t.priced + ' из ' + t.recognized], ['Тоннаж', fmt(t.tons, 3) + ' т'],
+      ['Доставка', (d.rate === null ? 'уточнить у снабжения' : fmt(d.rate, 0) + ' BYN/т, во входе') + ' — ' + esc(d.reason)],
       ['Вход в РБ без НДС', t.priced ? '<span class="big">' + total + ' BYN</span>' : '—']];
     r.warnings.forEach(function (w) { items.push(['', '<span class="bad">' + esc(w) + '</span>']); });
-    $('total').innerHTML = t.recognized
+    // Итог показываем, если в заявке есть металл — даже весь без веса: тогда видно, что тоннаж неполный
+    var hasMetal = r.rows.some(function (row) { return row.status !== 'unrecognized'; });
+    $('total').innerHTML = hasMetal
       ? items.map(function (p) { return '<dt>' + p[0] + '</dt><dd>' + p[1] + '</dd>'; }).join('')
       : '';
   }
 
   $('parse').addEventListener('click', function () { state.text = $('text').value; renderRows(); });
   $('rate').addEventListener('input', function (e) { state.rate = e.target.value; renderNumbers(); });
+  $('region').addEventListener('change', function (e) { state.region = e.target.value; renderNumbers(); });
   $('rows').addEventListener('input', function (e) {
     var key = e.target.getAttribute('data-key');
     if (!key) return;

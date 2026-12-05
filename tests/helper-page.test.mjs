@@ -27,4 +27,10 @@ describe('страница помощника', () => {
     assert.ok(html.includes('BYN за 100 RUB'));
     assert.ok(html.includes('Цена ориентировочная — окончательную подтверждает снабжение.'));
   });
+
+  test('переключатель «Откуда везём: Москва и МО / другой регион», по умолчанию Москва', () => {
+    assert.ok(html.includes('Откуда везём'));
+    assert.match(html, /<input type="radio" name="region" value="moscow" checked>\s*Москва и МО/);
+    assert.match(html, /<input type="radio" name="region" value="other">\s*другой регион/);
+  });
 });

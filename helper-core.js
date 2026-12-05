@@ -33,46 +33,67 @@
       qty: null, unit: null, tons: null, price: null, entryPerTon: null, sum: null };
   }
 
-  /** Строка письма → строка таблицы и точные тонны (null, если строку не узнали
-      или размера нет в калькуляторе веса). */
+  /** Строка письма → строка таблицы и точные тонны. Тонн нет (null), если строку
+      не узнали или размера нет в калькуляторе веса: это металл, вес не определён. */
   function parseLine(line) {
     var m = line.match(BEAM);
     if (!m) return { row: unrecognizedRow(line), exactTons: null };
     var size = m[1].toUpperCase();
-    var kgPerMeter;
-    try { kgPerMeter = Calc.kgPerMeter('beam', { size: size }); }
-    catch (e) { return { row: unrecognizedRow(line), exactTons: null }; }
-    var qty = decimalFromLine(m[3]);
-    var exactTons = kgPerMeter * qty / 1000;
     var row = unrecognizedRow(line);
-    row.status = 'ok';
     row.key = 'beam:' + size;
     row.name = 'Двутавр ' + size;
     row.length = m[2] ? decimalFromLine(m[2]) : null;
-    row.qty = qty;
+    row.qty = decimalFromLine(m[3]);
     row.unit = 'м';
+    var kgPerMeter;
+    try { kgPerMeter = Calc.kgPerMeter('beam', { size: size }); }
+    catch (e) { row.status = 'noWeight'; return { row: row, exactTons: null }; }
+    var exactTons = kgPerMeter * row.qty / 1000;
+    row.status = 'ok';
     row.tons = round3(exactTons);
     return { row: row, exactTons: exactTons };
   }
 
-  /** Состояние заявки → строки, тонны, вход в РБ без НДС, BYN, предупреждения. */
+  /** Ставка доставки BYN/т по тоннажу заявки (как его видит менеджер, 3 знака) и региону,
+      и почему она такая. rate: null — ставки нет, доставку уточнить у снабжения. */
+  function deliveryFor(tons, region, cfg) {
+    var steps = cfg.deliveryRates, num = function (x) { return String(x).replace('.', ','); };
+    var d = { region: region, tons: tons, rate: null, reason: null };
+    if (region !== 'moscow') { d.reason = 'регион не Москва и МО'; return d; }
+    for (var i = 0; i < steps.length; i++) {
+      if (tons < steps[i].fromTons) continue;
+      d.rate = steps[i].rate;
+      d.reason = 'от ' + num(steps[i].fromTons) + (i ? ' до ' + num(steps[i - 1].fromTons) : '') + ' т';
+      return d;
+    }
+    d.reason = 'меньше ' + num(steps[steps.length - 1].fromTons) + ' т';
+    return d;
+  }
+
+  /** Состояние заявки → строки, тонны, доставка, вход в РБ без НДС, BYN, предупреждения. */
   function evaluate(state) {
     var cfg = Object.assign({}, DEFAULTS, state.settings);
     var prices = state.prices || {};
     var rate = parseInput(state.rate);
-    var rows = [], tons = 0, sum = 0, recognized = 0, priced = 0;
+    var rows = [], weighed = [], tons = 0, sum = 0, priced = 0;
 
     String(state.text || '').split(/\r?\n/).forEach(function (raw) {
       var line = raw.trim();
       if (!line) return;
-      var parsed = parseLine(line), row = parsed.row;
-      rows.push(row);
+      var parsed = parseLine(line);
+      rows.push(parsed.row);
       if (parsed.exactTons === null) return;
-      recognized++;
+      weighed.push(parsed);
       tons += parsed.exactTons;
+    });
+
+    // Ставка доставки зависит от общего тоннажа, поэтому вход считается, когда он известен
+    var delivery = deliveryFor(round3(tons), state.region || 'moscow', cfg);
+    weighed.forEach(function (parsed) {
+      var row = parsed.row;
       row.price = parseInput(prices[row.key]);
       if (row.price === null || rate === null) return;
-      var perTon = row.price / cfg.vatDivisor * (rate / cfg.rateScale);
+      var perTon = row.price / cfg.vatDivisor * (rate / cfg.rateScale) + (delivery.rate || 0);
       var rowSum = perTon * parsed.exactTons;
       row.entryPerTon = Math.round(perTon);
       row.sum = Math.round(rowSum);
@@ -80,13 +101,17 @@
       priced++;
     });
 
+    var recognized = weighed.length;
     var warnings = [];
     if (isBlank(state.rate)) warnings.push('Впишите курс НБРБ');
     else if (rate === null) warnings.push('Курс не похож на число — пример: 3,65');
     else if (priced < recognized) warnings.push('Без цены ' + (recognized - priced) + ' поз. — цену уточнить у снабжения');
+    var noWeight = rows.filter(function (row) { return row.status === 'noWeight'; }).length;
+    if (noWeight) warnings.push('Тоннаж неполный (нет веса у ' + noWeight + ' поз.), ставка доставки может измениться');
+    if (delivery.rate === null) warnings.push('Доставку уточнить у снабжения — вход посчитан без доставки');
 
     return {
-      rows: rows, rate: rate, warnings: warnings,
+      rows: rows, rate: rate, warnings: warnings, delivery: delivery,
       totals: { tons: round3(tons), sum: Math.round(sum), recognized: recognized, priced: priced }
     };
   }

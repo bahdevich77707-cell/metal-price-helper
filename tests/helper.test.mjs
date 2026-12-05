@@ -19,9 +19,9 @@ describe('разбор заявки', () => {
     assert.equal(row.tons, 0.878); // 36,6 кг/м (ГОСТ) × 24 м
   });
 
-  test('непонятная строка и неизвестный размер — «не распознано», без выдуманных тонн', () => {
+  test('непонятная строка — «не распознано», неизвестный размер — «вес не определён», без выдуманных тонн', () => {
     const r = H.evaluate({ text: `Бетон М300 — 5 м3\n${LINE}\nДвутавр 99Б9 — 10 м`, rate: '3,65' });
-    assert.deepEqual(r.rows.map((x) => x.status), ['unrecognized', 'ok', 'unrecognized']);
+    assert.deepEqual(r.rows.map((x) => x.status), ['unrecognized', 'ok', 'noWeight']);
     for (const x of [r.rows[0], r.rows[2]]) {
       assert.equal(x.tons, null);
       assert.equal(x.entryPerTon, null);
@@ -76,10 +76,13 @@ describe('вход в РБ', () => {
   });
 });
 
+// Заявки меньше 5 т: доставку уточнить у снабжения
+const NO_DELIVERY = 'Доставку уточнить у снабжения — вход посчитан без доставки';
+
 describe('предупреждения и счётчики итога', () => {
   test('нет курса — просим вписать, курс-мусор — говорим об этом', () => {
-    assert.deepEqual(withPrice('80 000', '').warnings, ['Впишите курс НБРБ']);
-    assert.deepEqual(withPrice('80 000', '3,6,5').warnings, ['Курс не похож на число — пример: 3,65']);
+    assert.deepEqual(withPrice('80 000', '').warnings, ['Впишите курс НБРБ', NO_DELIVERY]);
+    assert.deepEqual(withPrice('80 000', '3,6,5').warnings, ['Курс не похож на число — пример: 3,65', NO_DELIVERY]);
   });
 
   test('позиция без цены: счётчики и «цену уточнить у снабжения»', () => {
@@ -88,10 +91,94 @@ describe('предупреждения и счётчики итога', () => {
     const r = H.evaluate({ text, rate: '3,65', prices: { [keys[0]]: '80 000' } });
     assert.equal(r.totals.recognized, 2);
     assert.equal(r.totals.priced, 1);
-    assert.deepEqual(r.warnings, ['Без цены 1 поз. — цену уточнить у снабжения']);
+    assert.deepEqual(r.warnings, ['Без цены 1 поз. — цену уточнить у снабжения', NO_DELIVERY]);
   });
 
-  test('всё с ценой и курсом — предупреждений нет', () => {
-    assert.deepEqual(withPrice('80 000', '3,65').warnings, []);
+  test('всё с ценой и курсом, доставка по ставке — предупреждений нет', () => {
+    const text = 'Двутавр 20 — 714,286 м'; // 15 т
+    const key = H.evaluate({ text }).rows[0].key;
+    const r = H.evaluate({ text, prices: { [key]: '80 000' }, rate: '3,65' });
+    assert.deepEqual(r.warnings, []);
+  });
+});
+
+// Двутавр 20 по ГОСТ 8239-89 — 21,0 кг/м: метры подобраны под нужный тоннаж
+const beam20 = (meters) => `Двутавр 20 — ${meters} м`;
+const KEY20 = H.evaluate({ text: beam20(1) }).rows[0].key;
+
+describe('доставка', () => {
+  test('пример из спеки: 15 т, 80 000 ₽/т, курс 3,65 → 2 393 + 80 = 2 473 BYN/т', () => {
+    const r = H.evaluate({ text: beam20('714,286'), prices: { [KEY20]: '80 000' }, rate: '3,65' });
+    assert.equal(r.totals.tons, 15);
+    assert.equal(r.delivery.rate, 80);
+    assert.equal(r.rows[0].entryPerTon, 2473);
+    assert.equal(r.totals.sum, 37102); // 2 473,44 BYN/т × 15 т
+  });
+});
+
+describe('доставка: границы и регион', () => {
+  // Порог сравнивается с тоннажем, который видит менеджер (3 знака)
+  const cases = [
+    ['ровно 5 т → 160', '238,095', 5, 160, 'от 5 до 10 т'],       // 4,999995 т → 5,000
+    ['ровно 10 т → 80', '476,19', 10, 80, 'от 10 т'],             // 9,99999 т → 10,000
+    ['4,999 т → уточнить', '238,048', 4.999, null, 'меньше 5 т'],
+    ['25 т (больше машины) → 80', '1190,476', 25, 80, 'от 10 т'],
+  ];
+  for (const [name, meters, tons, rate, reason] of cases) {
+    test(name, () => {
+      const d = H.evaluate({ text: beam20(meters) }).delivery;
+      assert.equal(d.tons, tons);
+      assert.equal(d.rate, rate);
+      assert.equal(d.reason, reason);
+    });
+  }
+
+  test('регион «другой» → ставки нет даже на 15 т, вход без доставки', () => {
+    const r = H.evaluate({ text: beam20('714,286'), prices: { [KEY20]: '80 000' }, rate: '3,65', region: 'other' });
+    assert.equal(r.delivery.rate, null);
+    assert.equal(r.delivery.reason, 'регион не Москва и МО');
+    assert.equal(r.rows[0].entryPerTon, 2393);
+  });
+
+  test('без ставки — пометка «доставку уточнить у снабжения», вход без доставки', () => {
+    const r = H.evaluate({ text: beam20('238,048'), prices: { [KEY20]: '80 000' }, rate: '3,65' });
+    assert.equal(r.rows[0].entryPerTon, 2393);
+    assert.ok(r.warnings.includes('Доставку уточнить у снабжения — вход посчитан без доставки'));
+  });
+
+  test('ставки и пороги — из настроек', () => {
+    const settings = { deliveryRates: [{ fromTons: 3, rate: 50 }] };
+    const d = H.evaluate({ text: beam20('238,048'), settings }).delivery;
+    assert.equal(d.rate, 50);
+    assert.equal(d.reason, 'от 3 т');
+  });
+});
+
+describe('доставка: тоннаж заявки', () => {
+  test('позиция без цены входит в тоннаж: 3 т с ценой + 3 т без цены = 6 т → 160', () => {
+    const text = 'Двутавр 20Б1 — 133,929 м\nДвутавр 20 — 142,857 м'; // 22,4 и 21,0 кг/м — по 3 т
+    const key = H.evaluate({ text }).rows[0].key;
+    const r = H.evaluate({ text, prices: { [key]: '80 000' }, rate: '3,65' });
+    assert.equal(r.delivery.tons, 6);
+    assert.equal(r.delivery.rate, 160);
+    assert.equal(r.rows[0].entryPerTon, 2553); // 2 393,44 + 160
+    assert.equal(r.rows[1].entryPerTon, null);
+  });
+
+  test('металл без веса (размера нет в калькуляторе) — «вес не определён» и тоннаж неполный', () => {
+    const r = H.evaluate({ text: `${beam20('714,286')}\nДвутавр 99Б9 — 10 м`, rate: '3,65' });
+    const row = r.rows[1];
+    assert.equal(row.status, 'noWeight');
+    assert.equal(row.name, 'Двутавр 99Б9');
+    assert.equal(row.qty, 10);
+    assert.equal(row.tons, null);
+    assert.equal(r.delivery.tons, 15);
+    assert.equal(r.delivery.rate, 80);
+    assert.ok(r.warnings.includes('Тоннаж неполный (нет веса у 1 поз.), ставка доставки может измениться'));
+  });
+
+  test('не металл и нераспознанная строка тоннаж неполным не делают', () => {
+    const r = H.evaluate({ text: `${beam20('714,286')}\nБетон М300 — 5 м3`, rate: '3,65' });
+    assert.ok(!r.warnings.some((w) => w.startsWith('Тоннаж неполный')));
   });
 });
