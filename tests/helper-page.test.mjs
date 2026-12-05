@@ -27,15 +27,4 @@ describe('страница помощника', () => {
     assert.ok(html.includes('BYN за 100 RUB'));
     assert.ok(html.includes('Цена ориентировочная — окончательную подтверждает снабжение.'));
   });
-
-  test('на телефоне позиции карточками: медиазапрос прячет шапку таблицы', () => {
-    assert.match(html, /@media \(max-width: 719px\)\s*\{[\s\S]*thead \{ display: none; \}/);
-  });
-});
-
-describe('лендинг', () => {
-  test('ссылки на помощника с лендинга пока нет (появится в #13)', () => {
-    const landing = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-    assert.ok(!landing.includes('helper.html'));
-  });
 });

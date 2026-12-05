@@ -21,6 +21,10 @@ describe('каркас', () => {
     assert.match(header, /<a[^>]*href="calc\.html"[^>]*>Калькулятор веса/);
   });
 
+  test('ссылки на помощника пока нет: появится после приёмки 5 заявок (#13)', () => {
+    assert.ok(!html.includes('helper.html'));
+  });
+
   test('поисковикам запрещено индексировать', () => {
     assert.ok(html.includes('<meta name="robots" content="noindex, nofollow">'));
   });

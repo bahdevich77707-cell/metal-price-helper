@@ -29,6 +29,13 @@ describe('разбор заявки', () => {
     assert.equal(r.rows[0].source, 'Бетон М300 — 5 м3');
     assert.equal(r.totals.tons, 0.878);
   });
+
+  test('размер строчными буквами («30б2») узнаётся так же', () => {
+    const row = H.evaluate({ text: 'двутавр 30б2 (12м) — 24 м' }).rows[0];
+    assert.equal(row.status, 'ok');
+    assert.equal(row.name, 'Двутавр 30Б2');
+    assert.equal(row.tons, 0.878);
+  });
 });
 
 // Цену менеджер вписывает к позиции: страница берёт ключ позиции из результата ядра
@@ -66,5 +73,25 @@ describe('вход в РБ', () => {
       assert.equal(r.totals.sum, 0);
       assert.equal(r.totals.tons, 0.878);
     }
+  });
+});
+
+describe('предупреждения и счётчики итога', () => {
+  test('нет курса — просим вписать, курс-мусор — говорим об этом', () => {
+    assert.deepEqual(withPrice('80 000', '').warnings, ['Впишите курс НБРБ']);
+    assert.deepEqual(withPrice('80 000', '3,6,5').warnings, ['Курс не похож на число — пример: 3,65']);
+  });
+
+  test('позиция без цены: счётчики и «цену уточнить у снабжения»', () => {
+    const text = `${LINE}\nДвутавр 20Б1 — 6 м\nБетон М300 — 5 м3`;
+    const keys = H.evaluate({ text }).rows.map((x) => x.key);
+    const r = H.evaluate({ text, rate: '3,65', prices: { [keys[0]]: '80 000' } });
+    assert.equal(r.totals.recognized, 2);
+    assert.equal(r.totals.priced, 1);
+    assert.deepEqual(r.warnings, ['Без цены 1 поз. — цену уточнить у снабжения']);
+  });
+
+  test('всё с ценой и курсом — предупреждений нет', () => {
+    assert.deepEqual(withPrice('80 000', '3,65').warnings, []);
   });
 });

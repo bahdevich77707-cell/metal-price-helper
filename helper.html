@@ -140,7 +140,7 @@ footer { padding: 24px 0 40px; }
   var esc = function (s) {
     return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; });
   };
-  var dash = function (x, d) { return x === null ? '—' : fmt(x, d); };
+  var numberOrDash = function (x, d) { return x === null ? '—' : fmt(x, d); };
 
   // Строки таблицы перерисовываются только по «Разобрать», чтобы поле цены не теряло фокус
   function renderRows() {
@@ -174,21 +174,18 @@ footer { padding: 24px 0 40px; }
     r = r || H.evaluate(state);
     r.rows.forEach(function (row, i) {
       if (row.status !== 'ok') return;
-      $('entry-' + i).textContent = dash(row.entryPerTon, 0);
-      $('sum-' + i).textContent = dash(row.sum, 0);
+      $('entry-' + i).textContent = numberOrDash(row.entryPerTon, 0);
+      $('sum-' + i).textContent = numberOrDash(row.sum, 0);
     });
-    var ok = r.rows.filter(function (row) { return row.status === 'ok'; });
-    var priced = ok.filter(function (row) { return row.sum !== null; });
-    $('foot').innerHTML = ok.length
-      ? '<tr><td></td><td class="pos">Итого</td><td></td><td class="num" data-label="Тонны">' + fmt(r.totals.tons, 3) +
-        '</td><td></td><td></td><td class="num" data-label="Сумма, BYN">' + (priced.length ? fmt(r.totals.sum, 0) : '—') + '</td></tr>'
+    var t = r.totals, total = t.priced ? fmt(t.sum, 0) : '—';
+    $('foot').innerHTML = t.recognized
+      ? '<tr><td></td><td class="pos">Итого</td><td></td><td class="num" data-label="Тонны">' + fmt(t.tons, 3) +
+        '</td><td></td><td></td><td class="num" data-label="Сумма, BYN">' + total + '</td></tr>'
       : '';
-    var items = [['Позиций в расчёте', priced.length + ' из ' + ok.length], ['Тоннаж', fmt(r.totals.tons, 3) + ' т']];
-    items.push(['Вход в РБ без НДС', priced.length ? '<span class="big">' + fmt(r.totals.sum, 0) + ' BYN</span>' : '—']);
-    if (!state.rate.trim()) items.push(['', '<span class="bad">Впишите курс НБРБ</span>']);
-    else if (r.rate === null) items.push(['', '<span class="bad">Курс не похож на число — пример: 3,65</span>']);
-    else if (priced.length < ok.length) items.push(['', '<span class="bad">Без цены: ' + (ok.length - priced.length) + ' поз.</span>']);
-    $('total').innerHTML = ok.length
+    var items = [['Позиций в расчёте', t.priced + ' из ' + t.recognized], ['Тоннаж', fmt(t.tons, 3) + ' т'],
+      ['Вход в РБ без НДС', t.priced ? '<span class="big">' + total + ' BYN</span>' : '—']];
+    r.warnings.forEach(function (w) { items.push(['', '<span class="bad">' + esc(w) + '</span>']); });
+    $('total').innerHTML = t.recognized
       ? items.map(function (p) { return '<dt>' + p[0] + '</dt><dd>' + p[1] + '</dd>'; }).join('')
       : '';
   }
