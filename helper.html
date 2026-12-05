@@ -208,10 +208,12 @@ footer { padding: 24px 0 40px; }
     } catch (e) { return {}; }
   }
   // В другой вкладке могли запомнить свои цены: память берём с устройства заново и меняем
-  // в ней только позиции, цены которых трогали в этой заявке
+  // в ней только позиции, цены которых вписаны в этой заявке (строкой). Цена-объект — из памяти
+  // или из сохранённой заявки: она не новее памяти и не должна затирать цену другой вкладки
   function saveMemory(r) {
     var memory = loadMemory();
     Object.keys(state.prices).forEach(function (key) {
+      if (typeof state.prices[key] !== 'string') return;
       if (r.memory[key]) memory[key] = r.memory[key]; else delete memory[key];
     });
     try { localStorage.setItem(MEMORY_KEY, JSON.stringify(memory)); } catch (e) { /* приватный режим — без памяти */ }
@@ -220,7 +222,7 @@ footer { padding: 24px 0 40px; }
   // ещё не разобрано), text — разобранный текст; цены — с датой, когда вписаны (orderPrices ядра)
   var ORDER_KEY = 'metal-price-helper.order.v1';
   var isPlain = function (x) { return !!x && typeof x === 'object' && !Array.isArray(x); };
-  var str = function (x) { return typeof x === 'string' ? x : ''; };
+  var stringOrEmpty = function (x) { return typeof x === 'string' ? x : ''; };
   // Из памяти устройства может прийти что угодно: берём только то, что похоже на заявку.
   // Цены и так проверяет ядро; у правки строки — только строки и флаг удаления
   function loadOrder() {
@@ -238,8 +240,8 @@ footer { padding: 24px 0 40px; }
         edits[id] = clean;
       });
     }
-    return { draft: str(o.draft), text: str(o.text), prices: isPlain(o.prices) ? o.prices : {}, edits: edits,
-      rate: str(o.rate), region: o.region === 'other' ? 'other' : 'moscow' };
+    return { draft: stringOrEmpty(o.draft), text: stringOrEmpty(o.text), prices: isPlain(o.prices) ? o.prices : {}, edits: edits,
+      rate: stringOrEmpty(o.rate), region: o.region === 'other' ? 'other' : 'moscow' };
   }
   function saveOrder(r) {
     r = r || H.evaluate(state);
@@ -281,7 +283,7 @@ footer { padding: 24px 0 40px; }
 
   // Текст в буфер → обещание: true — скопировано. Буфер браузера — только на https; иначе старым
   // способом (на iPhone выделение — через setSelectionRange)
-  function copyText(text) {
+  function toClipboard(text) {
     var legacy = function () {
       var t = document.createElement('textarea'), ok = false;
       t.value = text; t.setAttribute('readonly', ''); t.style.position = 'fixed'; t.style.opacity = '0';
@@ -481,7 +483,7 @@ footer { padding: 24px 0 40px; }
   $('copy').addEventListener('click', function () {
     var text = H.evaluate(state).copy;
     if (!text) return;
-    copyText(text).then(function (ok) {
+    toClipboard(text).then(function (ok) {
       $('copy-status').textContent = ok ? 'Скопировано — вставьте в Excel или письмо'
         : 'Браузер не дал скопировать — попробуйте ещё раз или в другом браузере';
     });
@@ -493,8 +495,8 @@ footer { padding: 24px 0 40px; }
     if (($('text').value.trim() || state.text) && !window.confirm('Очистить заявку? Цены останутся в памяти и подскажутся в новой.')) return;
     $('text').value = '';
     $('rate').value = '';
-    $('region').querySelector('input[value="moscow"]').checked = true;
-    state.text = ''; state.prices = {}; state.edits = {}; state.region = 'moscow'; state.memory = loadMemory();
+    setRegion('moscow');
+    state.text = ''; state.prices = {}; state.edits = {}; state.memory = loadMemory();
     showSteps(false);
     renderRows();
     useNbrbRate();
@@ -513,6 +515,11 @@ footer { padding: 24px 0 40px; }
   $('rate').addEventListener('change', function () { if (!typedOwnRate()) useNbrbRate(); });
   $('rate-reset').addEventListener('click', useNbrbRate);
   $('region').addEventListener('change', function (e) { state.region = e.target.value; renderNumbers(); });
+  // Регион из кода (восстановление, «Новая заявка») — в состояние и в переключатель
+  function setRegion(region) {
+    state.region = region;
+    $('region').querySelector('input[value="' + region + '"]').checked = true;
+  }
   // Правки строки — создаются при первой правке
   function editsOf(id) { return state.edits[id] || (state.edits[id] = {}); }
   $('rows').addEventListener('input', function (e) {
@@ -533,7 +540,7 @@ footer { padding: 24px 0 40px; }
   });
   $('rows').addEventListener('click', function (e) {
     var link = e.target.closest('a[data-copy]');
-    if (link) { copyText(link.getAttribute('data-copy')); return; } // ссылка откроет mc.ru сама
+    if (link) { toClipboard(link.getAttribute('data-copy')); return; } // ссылка откроет mc.ru сама
     var btn = e.target.closest('[data-del], [data-restore], [data-reset-tons]');
     if (btn) {
       var del = btn.getAttribute('data-del'), restore = btn.getAttribute('data-restore'), reset = btn.getAttribute('data-reset-tons');
@@ -560,7 +567,7 @@ footer { padding: 24px 0 40px; }
   // Сохранённая заявка — на место: поле заявки, свой курс, регион, таблица с правками и ценами
   $('text').value = saved.draft;
   $('rate').value = state.rate;
-  $('region').querySelector('input[value="' + state.region + '"]').checked = true;
+  setRegion(state.region);
   if (state.text) renderRows(); else renderNumbers();
 
   function nbrbDone(answer) {

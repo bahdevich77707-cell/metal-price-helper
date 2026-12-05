@@ -317,8 +317,11 @@
   }
 
   /** Шаг «доставка»: ставка и почему она — или почему её нет. */
+  /** Почему ставка доставки такая или её нет: «тоннаж от 10 т», «регион не Москва и МО». */
+  function deliveryWhy(d) { return d.region === 'moscow' ? 'тоннаж ' + d.reason : d.reason; }
+
   function deliveryStep(d) {
-    var why = d.region === 'moscow' ? 'тоннаж ' + d.reason : d.reason;
+    var why = deliveryWhy(d);
     return d.rate === null ? 'Доставка: ставки нет — ' + why + '; уточнить у снабжения, вход посчитан без доставки'
       : 'Доставка: ' + bynText(d.rate) + ' BYN/т — ' + why + ', Москва и МО';
   }
@@ -354,21 +357,22 @@
 
   /** Строка сводки «доставка»: ставка или «уточнить у снабжения» и почему. */
   function deliverySummary(d) {
-    var why = d.region === 'moscow' ? 'тоннаж ' + d.reason : d.reason;
+    var why = deliveryWhy(d);
     return d.rate === null ? 'Доставка: уточнить у снабжения — ' + why + ', вход посчитан без доставки'
       : 'Доставка: ' + commaDecimal(d.rate) + ' BYN/т — ' + why + ', Москва и МО, во входе';
   }
 
   /** «Скопировать»: таблица через табуляцию (ложится по колонкам в Excel и письмо), под ней сводка:
-      курс, доставка, предупреждения, оговорка. Металла в заявке нет — копировать нечего, null. */
-  function copyText(metal, totals, ctx) {
+      курс, доставка, предупреждения, оговорка. Металла в заявке нет — копировать нечего, null.
+      Предупреждения — с «•», а не с «-»: строку с минуса Excel принимает за формулу. */
+  function clipboardText(metal, totals, ctx) {
     if (!metal.length) return null;
     var table = [COPY_HEAD].concat(metal.map(function (row) {
       return [copyName(row), row.qty === null ? '' : commaDecimal(row.qty) + ' ' + (row.unit || ''), cell(row.tons, 3),
         cell(row.price), cell(row.entryPerTon), cell(row.sum)];
     }), [['Итого', '', cell(totals.tons, 3), '', '', totals.priced ? cell(totals.sum) : '']]);
     var summary = [rateSummary(ctx.rated, ctx.cfg), deliverySummary(ctx.delivery)];
-    if (ctx.warnings.length) summary = summary.concat('Предупреждения:', ctx.warnings.map(function (w) { return '- ' + w; }));
+    if (ctx.warnings.length) summary = summary.concat('Предупреждения:', ctx.warnings.map(function (w) { return '• ' + w; }));
     return table.map(function (r) { return r.join('\t'); }).concat('', summary, '', COPY_NOTE).join('\n');
   }
 
@@ -472,7 +476,7 @@
       // вчерашняя цена остаётся вчерашней. Стёртые и испорченные не сохраняются
       orderPrices: rememberPrices({}, prices, today),
       // В копию — те же предупреждения, что в расчёте по шагам: всё, что делает цифру ненадёжной
-      copy: copyText(metal, totals, { cfg: cfg, rated: rated, delivery: delivery, warnings: steps.warnings })
+      copy: clipboardText(metal, totals, { cfg: cfg, rated: rated, delivery: delivery, warnings: steps.warnings })
     };
   }
 
