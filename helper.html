@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Помощник менеджера: вход в РБ — БелСтальИмпорт</title>
+<style>
+:root {
+  --ink: #172F47; --brand: #0271A1; --accent: #0BA7BF; --accent-text: #087A8C;
+  --bg: #FFFFFF; --band: #F2F5F8; --line: rgba(23,47,71,.15); --muted: #4A5D70;
+  --warn: #B42318;
+  color-scheme: light;
+}
+*, *::before, *::after { box-sizing: border-box; }
+body {
+  margin: 0; background: var(--band); color: var(--ink);
+  font: 1.0625rem/1.5 system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  -webkit-text-size-adjust: 100%;
+}
+.container { max-width: 1040px; margin: 0 auto; padding: 0 20px; }
+.site-header { background: var(--bg); border-bottom: 1px solid var(--line); }
+.site-header .container { display: flex; align-items: center; gap: 12px; padding-top: 12px; padding-bottom: 12px; flex-wrap: wrap; }
+.logo { flex: none; }
+.brand { font-weight: 600; }
+.nav { margin-left: auto; display: flex; gap: 16px; flex-wrap: wrap; }
+.nav a { color: var(--brand); }
+h1 { font-size: clamp(1.5rem, 6vw, 2.25rem); line-height: 1.2; margin: 28px 0 6px; overflow-wrap: anywhere; }
+h2 { font-size: 1.25rem; margin: 0 0 12px; }
+.muted { color: var(--muted); font-size: .9375rem; }
+.card { background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: 20px; margin: 20px 0; }
+label { display: block; font-weight: 600; font-size: .9375rem; margin: 14px 0 4px; }
+label:first-child { margin-top: 0; }
+textarea, input {
+  width: 100%; min-height: 44px; padding: 8px 12px; font: inherit; color: var(--ink);
+  background: var(--bg); border: 1px solid rgba(23,47,71,.35); border-radius: 8px;
+}
+textarea { min-height: 140px; resize: vertical; }
+textarea:focus, input:focus { outline: 3px solid var(--accent); outline-offset: 1px; border-color: var(--brand); }
+.rate { max-width: 280px; }
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 10px 20px;
+  font: inherit; font-weight: 600; border-radius: 8px; border: 2px solid var(--brand);
+  background: var(--brand); color: #fff; cursor: pointer; text-decoration: none;
+}
+.btn:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 16px; }
+.table-wrap { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: .9375rem; }
+th, td { padding: 8px 6px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+td.num, th.num { text-align: right; white-space: nowrap; }
+td.price { min-width: 140px; }
+td.price input { text-align: right; }
+tfoot td { font-weight: 700; border-bottom: 0; }
+.src { display: block; color: var(--muted); font-size: .875rem; font-weight: 400; }
+.bad { color: var(--warn); font-weight: 600; }
+.empty { color: var(--muted); }
+.n { display: none; }
+.total dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 8px 16px; align-items: baseline; }
+.total dt { color: var(--muted); }
+.total dd { margin: 0; font-weight: 600; text-align: right; }
+.total .big { font-size: clamp(1.75rem, 7vw, 2.25rem); color: var(--brand); line-height: 1.1; }
+.note { margin: 16px 0 0; font-weight: 600; }
+footer { padding: 24px 0 40px; }
+@media (max-width: 719px) {
+  .site-header .container { gap: 8px 12px; }
+  .nav { margin-left: 0; }
+  .rate { max-width: none; }
+  thead { display: none; }
+  table, tbody, tfoot, tr, td { display: block; width: 100%; }
+  tr { padding: 10px 0; border-bottom: 1px solid var(--line); }
+  td { border: 0; padding: 2px 0; text-align: left; }
+  td.num { text-align: left; white-space: normal; }
+  td[data-label]::before { content: attr(data-label) ": "; color: var(--muted); font-weight: 400; }
+  td.price::before { display: block; }
+  td.price input { text-align: left; }
+  td.pos { font-weight: 600; }
+  .n { display: inline; }
+  td.idx, tfoot td:empty { display: none; }
+}
+</style>
+</head>
+<body>
+<header class="site-header">
+  <div class="container">
+    <img class="logo" src="logo.png" alt="" width="40" height="40">
+    <span class="brand">БелСтальИмпорт · помощник менеджера</span>
+    <nav class="nav"><a href="calc.html">Калькулятор веса</a><a href="index.html">О помощнике</a></nav>
+  </div>
+</header>
+
+<main class="container">
+  <h1>Вход в РБ по заявке клиента</h1>
+  <p class="muted">Вставьте заявку, впишите цены mc.ru и курс — помощник посчитает вход в РБ без НДС, BYN.
+    Пока понимает двутавры в метрах, например «Двутавр 30Б2 (12м) — 24 м». Доставка пока не считается.</p>
+
+  <section class="card">
+    <label for="text">Заявка клиента</label>
+    <textarea id="text" placeholder="Двутавр 30Б2 (12м) — 24 м"></textarea>
+    <div class="actions">
+      <button class="btn" type="button" id="parse">Разобрать</button>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Позиции</h2>
+    <label for="rate">Курс НБРБ, BYN за 100 RUB</label>
+    <input class="rate" id="rate" type="text" inputmode="decimal" autocomplete="off" placeholder="например, 3,65">
+    <p class="muted">Цену mc.ru берите московскую, за тонну, с НДС.</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>#</th><th>Позиция</th><th class="num">Количество</th><th class="num">Тонны</th>
+          <th>Цена mc.ru, ₽/т с НДС</th><th class="num">Вход, BYN/т</th><th class="num">Сумма, BYN</th></tr></thead>
+        <tbody id="rows"><tr><td colspan="7" class="empty">Пока пусто — вставьте заявку и нажмите «Разобрать».</td></tr></tbody>
+        <tfoot id="foot"></tfoot>
+      </table>
+    </div>
+  </section>
+
+  <section class="card total" aria-live="polite">
+    <h2>Итого</h2>
+    <dl id="total"></dl>
+    <p class="note">Цена ориентировочная — окончательную подтверждает снабжение.</p>
+  </section>
+</main>
+
+<footer class="container muted">БелСтальИмпорт · внутренний пилот.</footer>
+
+<script src="calc-core.js"></script>
+<script src="helper-settings.js"></script>
+<script src="helper-core.js"></script>
+<script>
+(function () {
+  'use strict';
+  var H = window.HelperCore;
+  var $ = function (id) { return document.getElementById(id); };
+  var state = { text: '', prices: {}, rate: '' };
+
+  var fmt = function (x, d) { return x.toLocaleString('ru-RU', { maximumFractionDigits: d }); };
+  var esc = function (s) {
+    return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; });
+  };
+  var dash = function (x, d) { return x === null ? '—' : fmt(x, d); };
+
+  // Строки таблицы перерисовываются только по «Разобрать», чтобы поле цены не теряло фокус
+  function renderRows() {
+    var r = H.evaluate(state), body = $('rows');
+    if (!r.rows.length) {
+      body.innerHTML = '<tr><td colspan="7" class="empty">Ни одной строки — вставьте заявку и нажмите «Разобрать».</td></tr>';
+    } else {
+      body.innerHTML = r.rows.map(function (row, i) {
+        var n = '<span class="n">' + (i + 1) + '. </span>';
+        if (row.status !== 'ok') {
+          return '<tr><td class="idx">' + (i + 1) + '</td><td class="pos">' + n + '<span class="bad">Не распознано</span>' +
+            '<span class="src">' + esc(row.source) + '</span></td>' +
+            '<td colspan="5" class="muted">Не идёт в расчёт — посчитайте эту строку вручную или уточните у снабжения.</td></tr>';
+        }
+        var qty = fmt(row.qty, 2) + ' ' + row.unit + (row.length ? ', хлыст ' + fmt(row.length, 2) + ' м' : '');
+        return '<tr><td class="idx">' + (i + 1) + '</td><td class="pos">' + n + esc(row.name) +
+          '<span class="src">' + esc(row.source) + '</span></td>' +
+          '<td class="num" data-label="Количество">' + esc(qty) + '</td>' +
+          '<td class="num" data-label="Тонны">' + fmt(row.tons, 3) + '</td>' +
+          '<td class="price" data-label="Цена mc.ru, ₽/т с НДС"><input type="text" inputmode="decimal" autocomplete="off"' +
+          ' data-key="' + esc(row.key) + '" aria-label="Цена mc.ru, ₽/т с НДС: ' + esc(row.name) + '"' +
+          ' value="' + esc(state.prices[row.key] || '') + '"></td>' +
+          '<td class="num" data-label="Вход, BYN/т" id="entry-' + i + '"></td>' +
+          '<td class="num" data-label="Сумма, BYN" id="sum-' + i + '"></td></tr>';
+      }).join('');
+    }
+    renderNumbers(r);
+  }
+
+  function renderNumbers(r) {
+    r = r || H.evaluate(state);
+    r.rows.forEach(function (row, i) {
+      if (row.status !== 'ok') return;
+      $('entry-' + i).textContent = dash(row.entryPerTon, 0);
+      $('sum-' + i).textContent = dash(row.sum, 0);
+    });
+    var ok = r.rows.filter(function (row) { return row.status === 'ok'; });
+    var priced = ok.filter(function (row) { return row.sum !== null; });
+    $('foot').innerHTML = ok.length
+      ? '<tr><td></td><td class="pos">Итого</td><td></td><td class="num" data-label="Тонны">' + fmt(r.totals.tons, 3) +
+        '</td><td></td><td></td><td class="num" data-label="Сумма, BYN">' + (priced.length ? fmt(r.totals.sum, 0) : '—') + '</td></tr>'
+      : '';
+    var items = [['Позиций в расчёте', priced.length + ' из ' + ok.length], ['Тоннаж', fmt(r.totals.tons, 3) + ' т']];
+    items.push(['Вход в РБ без НДС', priced.length ? '<span class="big">' + fmt(r.totals.sum, 0) + ' BYN</span>' : '—']);
+    if (!state.rate.trim()) items.push(['', '<span class="bad">Впишите курс НБРБ</span>']);
+    else if (r.rate === null) items.push(['', '<span class="bad">Курс не похож на число — пример: 3,65</span>']);
+    else if (priced.length < ok.length) items.push(['', '<span class="bad">Без цены: ' + (ok.length - priced.length) + ' поз.</span>']);
+    $('total').innerHTML = ok.length
+      ? items.map(function (p) { return '<dt>' + p[0] + '</dt><dd>' + p[1] + '</dd>'; }).join('')
+      : '';
+  }
+
+  $('parse').addEventListener('click', function () { state.text = $('text').value; renderRows(); });
+  $('rate').addEventListener('input', function (e) { state.rate = e.target.value; renderNumbers(); });
+  $('rows').addEventListener('input', function (e) {
+    var key = e.target.getAttribute('data-key');
+    if (!key) return;
+    state.prices[key] = e.target.value;
+    // Одна и та же позиция в нескольких строках — одна цена
+    Array.prototype.forEach.call(document.querySelectorAll('#rows input[data-key]'), function (el) {
+      if (el !== e.target && el.getAttribute('data-key') === key) el.value = e.target.value;
+    });
+    renderNumbers();
+  });
+
+  renderNumbers();
+})();
+</script>
+</body>
+</html>
