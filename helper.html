@@ -106,11 +106,12 @@ footer { padding: 24px 0 40px; }
 <main class="container">
   <h1>Вход в РБ по заявке клиента</h1>
   <p class="muted">Вставьте заявку и впишите цены mc.ru — помощник посчитает вход в РБ без НДС, BYN. Курс НБРБ подставляется сам, его можно поменять.
-    Пока понимает двутавры в метрах, например «Двутавр 30Б2 (12м) — 24 м». Доставка в Беларусь входит во вход и считается по общему тоннажу заявки.</p>
+    Понимает все сортаменты калькулятора веса в метрах, штуках, листах и тоннах — вставляйте письмо целиком или таблицу из письма или Word.
+    Доставка в Беларусь входит во вход и считается по общему тоннажу заявки.</p>
 
   <section class="card">
     <label for="text">Заявка клиента</label>
-    <textarea id="text" placeholder="Двутавр 30Б2 (12м) — 24 м"></textarea>
+    <textarea id="text" placeholder="Двутавр 30Б2 (12м) С245 — 24 м&#10;Профиль 20×20×2 (6 м.п.) — 5 шт&#10;Лист 16 мм 1,5×3 — 4 листа"></textarea>
     <div class="actions">
       <button class="btn" type="button" id="parse">Разобрать</button>
     </div>
@@ -150,6 +151,7 @@ footer { padding: 24px 0 40px; }
 
 <script src="calc-core.js"></script>
 <script src="helper-settings.js"></script>
+<script src="parse-core.js"></script>
 <script src="helper-core.js"></script>
 <script>
 (function () {
@@ -238,14 +240,17 @@ footer { padding: 24px 0 40px; }
             '<span class="src">' + esc(row.source) + '</span></td>' +
             '<td colspan="5" class="muted">Не идёт в расчёт — посчитайте эту строку вручную или уточните у снабжения.</td></tr>';
         }
-        // Позиция, количество — общие для узнанной строки и строки без веса
+        // Позиция (марка, ГОСТ, строка письма), количество — общие для узнанной строки и строки без веса
+        var meta = [row.grade, row.gost].filter(Boolean).join(' · ');
         var head = '<tr><td class="idx">' + (i + 1) + '</td><td class="pos">' + n + esc(row.name) +
+          (meta ? '<span class="src">' + esc(meta) + '</span>' : '') +
+          (row.status === 'ok' && row.note ? '<span class="src bad">' + esc(row.note) + '</span>' : '') +
           '<span class="src">' + esc(row.source) + '</span></td>' +
           '<td class="num" data-label="Количество">' +
-          esc(fmt(row.qty, 2) + ' ' + row.unit + (row.length ? ', хлыст ' + fmt(row.length, 2) + ' м' : '')) + '</td>';
+          esc((row.qty === null ? '—' : fmt(row.qty, 4) + ' ' + row.unit) + (row.lengthText ? ', хлыст ' + row.lengthText : '')) + '</td>';
         if (row.status === 'noWeight') {
-          return head + '<td colspan="4"><span class="bad">Вес не определён</span> <span class="muted">— размера нет в калькуляторе веса, ' +
-            'в тоннаж и сумму не идёт. Уточните у снабжения.</span> ' + mcButton(row) + '</td></tr>';
+          return head + '<td colspan="4"><span class="bad">Вес не определён</span> <span class="muted">— ' + esc(row.note) +
+            '; в тоннаж и сумму не идёт.</span> ' + mcButton(row) + '</td></tr>';
         }
         return head +
           '<td class="num" data-label="Тонны">' + fmt(row.tons, 3) + '</td>' +

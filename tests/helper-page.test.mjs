@@ -11,9 +11,9 @@ describe('страница помощника', () => {
     assert.ok(html.includes('<meta name="robots" content="noindex, nofollow">'));
   });
 
-  test('только свои скрипты: калькулятор, настройки, ядро помощника — по порядку и существуют', () => {
+  test('только свои скрипты: калькулятор, настройки, ядро разбора, ядро помощника — по порядку и существуют', () => {
     const srcs = [...html.matchAll(/<script[^>]*src="([^"]*)"/g)].map((m) => m[1]);
-    assert.deepEqual(srcs, ['calc-core.js', 'helper-settings.js', 'helper-core.js']);
+    assert.deepEqual(srcs, ['calc-core.js', 'helper-settings.js', 'parse-core.js', 'helper-core.js']);
     for (const s of srcs) assert.ok(existsSync(new URL('../' + s, import.meta.url)), `нет файла ${s}`);
   });
 

@@ -1,17 +1,14 @@
 /* Ядро помощника менеджера: состояние заявки → всё, что видит менеджер.
-   Зависит только от своих файлов: калькулятора веса и настроек. Работает в браузере
+   Зависит только от своих файлов: ядра разбора (оно — от калькулятора веса) и настроек. Работает в браузере
    (window.HelperCore) и в Node (module.exports) для тестов. */
 (function (root) {
   'use strict';
 
   var isNode = typeof module !== 'undefined' && module.exports;
-  var Calc = isNode ? require('./calc-core.js') : root.CalcCore;
+  var Parse = isNode ? require('./parse-core.js') : root.ParseCore;
   var DEFAULTS = isNode ? require('./helper-settings.js') : root.HelperSettings;
 
   function round3(x) { return Math.round(x * 1000) / 1000; }
-
-  /** Число из строки письма, уже проверенное регуляркой: «24», «11,7». */
-  function decimalFromLine(s) { return parseFloat(s.replace(',', '.')); }
 
   /** Число, как его вписывает менеджер: «80 000», «3,65». Пусто, ноль или мусор → null. */
   function parseInput(v) {
@@ -27,34 +24,24 @@
   /** Десятичное число так, как его пишет менеджер: 3.6621 → «3,6621». */
   function commaDecimal(x) { return String(x).replace('.', ','); }
 
-  // «Двутавр 30Б2 (12м) — 24 м»
-  var BEAM = /^(?:двутавр|балка)\s+(\S+)(?:\s*\(\s*(\d+(?:[.,]\d+)?)\s*м\.?\s*\))?\s*[—–-]\s*(\d+(?:[.,]\d+)?)\s*м\.?$/i;
-
   /** Строка, которую помощник не понял: показываем как есть, в расчёт не идёт. */
   function unrecognizedRow(line) {
-    return { status: 'unrecognized', key: null, name: null, source: line, length: null,
-      qty: null, unit: null, tons: null, price: null, priceInfo: null, hint: null, priceNote: null, entryPerTon: null, sum: null, mcLink: null };
+    return { status: 'unrecognized', key: null, name: null, source: line, length: null, lengthText: null,
+      qty: null, unit: null, grade: null, gost: null, note: null, tons: null,
+      price: null, priceInfo: null, hint: null, priceNote: null, entryPerTon: null, sum: null, mcLink: null };
   }
 
   /** Строка письма → строка таблицы и точные тонны. Тонн нет (null), если строку
-      не узнали или размера нет в калькуляторе веса: это металл, вес не определён. */
+      не узнали или вес не определён (почему — в note): это металл без веса. */
   function parseLine(line) {
-    var m = line.match(BEAM);
-    if (!m) return { row: unrecognizedRow(line), exactTons: null };
-    var size = m[1].toUpperCase();
     var row = unrecognizedRow(line);
-    row.key = 'beam:' + size;
-    row.name = 'Двутавр ' + size;
-    row.length = m[2] ? decimalFromLine(m[2]) : null;
-    row.qty = decimalFromLine(m[3]);
-    row.unit = 'м';
-    var kgPerMeter;
-    try { kgPerMeter = Calc.kgPerMeter('beam', { size: size }); }
-    catch (e) { row.status = 'noWeight'; return { row: row, exactTons: null }; }
-    var exactTons = kgPerMeter * row.qty / 1000;
+    var pos = Parse.parseLine(line);
+    if (!pos) return { row: row, exactTons: null };
+    ['key', 'name', 'length', 'lengthText', 'qty', 'unit', 'grade', 'gost', 'note'].forEach(function (f) { row[f] = pos[f]; });
+    if (pos.tons === null) { row.status = 'noWeight'; return { row: row, exactTons: null }; }
     row.status = 'ok';
-    row.tons = round3(exactTons);
-    return { row: row, exactTons: exactTons };
+    row.tons = round3(pos.tons);
+    return { row: row, exactTons: pos.tons };
   }
 
   /** Ставка доставки BYN/т по тоннажу заявки (как его видит менеджер, 3 знака) и региону,
