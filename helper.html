@@ -63,6 +63,7 @@ tfoot td { font-weight: 700; border-bottom: 0; }
 .total dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 8px 16px; align-items: baseline; }
 .total dt { color: var(--muted); }
 .total dd { margin: 0; font-weight: 600; text-align: right; }
+.total dd.warn { grid-column: 1 / -1; }
 .total .big { font-size: clamp(1.75rem, 7vw, 2.25rem); color: var(--brand); line-height: 1.1; }
 .note { margin: 16px 0 0; font-weight: 600; }
 footer { padding: 24px 0 40px; }
@@ -81,6 +82,7 @@ footer { padding: 24px 0 40px; }
   td.pos { font-weight: 600; }
   .n { display: inline; }
   td.idx, tfoot td:empty { display: none; }
+  .total dd.warn { text-align: left; }
 }
 </style>
 </head>
@@ -201,10 +203,13 @@ footer { padding: 24px 0 40px; }
     var items = [['Позиций в расчёте', t.priced + ' из ' + metal], ['Тоннаж', fmt(t.tons, 3) + ' т'],
       ['Доставка', (d.rate === null ? 'уточнить у снабжения' : fmt(d.rate, 0) + ' BYN/т, во входе') + ' — ' + esc(d.reason)],
       ['Вход в РБ без НДС', t.priced ? '<span class="big">' + total + ' BYN</span>' : '—']];
-    r.warnings.forEach(function (w) { items.push(['', '<span class="bad">' + esc(w) + '</span>']); });
+    // Предупреждение — без подписи, на всю ширину итога
+    r.warnings.forEach(function (w) { items.push([null, '<span class="bad">' + esc(w) + '</span>']); });
     // Итог показываем, если в заявке есть металл — даже весь без веса: тогда видно, что тоннаж неполный
     $('total').innerHTML = metal
-      ? items.map(function (p) { return '<dt>' + p[0] + '</dt><dd>' + p[1] + '</dd>'; }).join('')
+      ? items.map(function (p) {
+          return p[0] === null ? '<dd class="warn">' + p[1] + '</dd>' : '<dt>' + p[0] + '</dt><dd>' + p[1] + '</dd>';
+        }).join('')
       : '';
   }
 
