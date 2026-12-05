@@ -205,6 +205,8 @@
   }
 
   var api = { DENSITY: DENSITY, TYPES: TYPES, kgPerMeter: kgPerMeter, sheetKg: sheetKg, vgpWall: function (du, series) { return vgpWall(findType('vgp'), du, series); },
+    /** Двутавр по номеру и ГОСТу (без ГОСТа — по правилу findBeam): { size, kg, series, seriesName, gost }. */
+    beamSize: function (size, gost) { return findBeam(findType('beam'), size, gost); },
     massByLength: massByLength, lengthByMass: lengthByMass };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.CalcCore = api;

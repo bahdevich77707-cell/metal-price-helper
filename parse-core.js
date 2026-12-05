@@ -1,7 +1,7 @@
 /* Ядро разбора заявки: строка письма → позиция (сортамент, размер, длина хлыста, количество,
    единица, марка и ГОСТ как текст) и её вес в тоннах по калькулятору веса. По правилам, без
-   языковой модели: что не узнано точно, не угадывается. Работает в браузере (window.ParseCore)
-   и в Node (module.exports) для тестов. */
+   языковой модели: что не узнано точно, не угадывается, а помечается. Работает в браузере
+   (window.ParseCore) и в Node (module.exports) для тестов. */
 (function (root) {
   'use strict';
 
@@ -10,16 +10,21 @@
 
   // Число из письма: «12», «1,5», «0.5»
   var NUM = '\\d+(?:[.,]\\d+)?';
+  // Число с пробелами между разрядами: «1 200», «12 500,5»
+  var GROUPED = '\\d{1,3}(?:[ \u00a0]\\d{3})+(?:[.,]\\d+)?';
   // Знак размера между числами: «×», «*», «х» и «x» — русская и латинская
   var BY = '\\s*[×*xхXХ]\\s*';
   // Буква кириллицы: \b в JS кириллицу не понимает, границы слов — через неё
   var CYR = 'А-ЯЁа-яё';
+  // Метры, в том числе погонные: «м», «м.п.», «п.м.», «мп»
+  var METERS = 'м\\.?\\s?п\\.?|п\\.?\\s?м\\.?|мп|пм|метр(?:а|ов)?|м';
   // Единицы количества, длинные формы раньше коротких
-  var UNIT = 'тонн[аы]?|тн|т|м\\.?\\s?п\\.?|п\\.?\\s?м\\.?|мп|пм|м|штук[аи]?|шт|лист(?:ов|а)?';
+  var UNIT = 'тонн[аы]?|тн|т|' + METERS + '|штук[аи]?|шт|лист(?:ов|а)?';
 
-  function num(s) { return parseFloat(s.replace(',', '.')); }
+  function num(s) { return parseFloat(s.replace(/\s/g, '').replace(',', '.')); }
   /** Число так, как его пишет менеджер: 1.5 → «1,5». */
   function commaText(x) { return String(x).replace('.', ','); }
+  function spaces(n) { return new Array(n + 1).join(' '); }
 
   function unitOf(s) {
     var u = s.toLowerCase().replace(/[\s.]/g, '');
@@ -29,7 +34,7 @@
     return 'м';
   }
 
-  // Сортамент — по первому слову строки (после номера строки таблицы). id — как в калькуляторе веса
+  // Сортамент — по первому слову строки (после номера строки таблицы). id — как в калькуляторе веса.
   // zinc — как назвать оцинкованную: у неё своя цена, поэтому и своя позиция
   var KINDS = [
     { id: 'vgp', name: 'Труба ВГП', zinc: 'оцинкованная',
@@ -50,16 +55,17 @@
   function kindById(id) { return KINDS.filter(function (k) { return k.id === id; })[0]; }
 
   // ГОСТы двутавров в калькуляторе — так, как их пишет разбор: «ГОСТ Р 57837-2017»
-  var BEAM_GOSTS = Calc.TYPES.filter(function (t) { return t.id === 'beam'; })[0].series
+  var BEAM_GOSTS = kindTable('beam').series
     .map(function (s) { return s.gost; }).filter(function (g, i, a) { return a.indexOf(g) === i; });
-  var VGP = Calc.TYPES.filter(function (t) { return t.id === 'vgp'; })[0];
+  var VGP = kindTable('vgp');
   // Серия ВГП словом в строке — индекс в VGP.series
   var VGP_SERIES_WORDS = [/л[её]гк/i, /об(?:ыкн|ычн)/i, /усил/i];
+  function kindTable(id) { return Calc.TYPES.filter(function (t) { return t.id === id; })[0]; }
 
   /** Строка, в которой найденный кусок заменён пробелами: места остальных кусков не сдвигаются. */
-  function blank(s, start, length) { return s.slice(0, start) + new Array(length + 1).join(' ') + s.slice(start + length); }
+  function blank(s, start, length) { return s.slice(0, start) + spaces(length) + s.slice(start + length); }
 
-  /** Все совпадения re (с флагом g) в work: each(m) получает совпадение, кусок стирается.
+  /** Все совпадения re (с флагом g) в work: each(m, начало) получает совпадение, кусок стирается.
       group — номер группы, которую стирать (по умолчанию всё совпадение). */
   function cut(work, re, each, group) {
     var found = [], m;
@@ -84,147 +90,239 @@
   var REBAR_CLASS = new RegExp('(?:^|[^' + CYR + '\\w])([АA]\\s?-?\\s?(?:\\d{3}[СC]?|I{1,3}V?|IV))(?![\\d' + CYR + '\\w])', 'g');
   // Знак диаметра перед числом: Ø12, ф12, d12
   var DIAMETER = new RegExp('(^|[^' + CYR + '\\w])(?:[фФdD]\\.?|[Øø⌀])\\s*(?=\\d)', 'g');
-  var DATE =/\d{1,2}\.\d{1,2}\.\d{2,4}/g;
+  var DATE = /\d{1,2}\.\d{1,2}\.\d{2,4}/g;
   var ROW_NUMBER = /^\s*(?:№\s*)?\d{1,3}\s*[.)]?\s+(?=[А-ЯЁа-яёA-Za-z])/;
   var PARENS = /\([^()]*\)/g;
+
+  // Длина хлыста: «по 12 м», «(12м)», «(6-12м)», «длиной 6000 мм», «L=6000», «12000 мм», «6 м.п.», «6–12 м»
   var BY_PIECE = new RegExp('по\\s*(' + NUM + ')\\s*м(?![' + CYR + '])\\.?', 'gi');
-  var PURE_LENGTH = new RegExp('^\\(\\s*(' + NUM + ')(?:\\s*[-–—]\\s*(' + NUM + '))?\\s*(?:м\\.?\\s?п|п\\.?\\s?м|мп|пм|м)\\.?\\s*\\)$', 'i');
-  // Хлыст без скобок перед количеством: «6 м.п.», «6–12 м»
-  var BARE_LENGTH = new RegExp('(^|\\s)(' + NUM + ')(?:\\s*[-–—]\\s*(' + NUM + '))?\\s*(?:м\\.?\\s?п|п\\.?\\s?м|мп|пм|м)(?![' + CYR + '])\\.?', 'gi');
-  var LENGTH_WORD =new RegExp('длин(?:ой|а)\\s*(' + NUM + ')\\s*(мм|м)(?![' + CYR + '])\\.?', 'gi');
+  var PURE_LENGTH = new RegExp('^\\(\\s*(' + NUM + ')(?:\\s*[-–—]\\s*(' + NUM + '))?\\s*(?:' + METERS + ')\\.?\\s*\\)$', 'i');
+  var LENGTH_WORD = new RegExp('(?:длин(?:ой|а)|L\\s*[=:]?)\\s*(' + NUM + ')\\s*(мм|м)?(?![' + CYR + '])\\.?', 'gi');
+  var LENGTH_MM = new RegExp('(^|\\s)(\\d{4,5})\\s*мм(?![' + CYR + '])\\.?', 'g');
+  var BARE_LENGTH = new RegExp('(^|\\s)(' + NUM + ')(?:\\s*[-–—]\\s*(' + NUM + '))?\\s*(' + METERS + ')(?![' + CYR + '])\\.?', 'gi');
+
+  // Количество в конце строки: «— 24 м», «2,253 т.» или колонками таблицы «м ⇥ 12»
   var QTY_AFTER = new RegExp('(' + NUM + ')\\s*(' + UNIT + ')(?![' + CYR + '])\\.?[\\s.,;]*$', 'i');
-  var QTY_BEFORE = new RegExp('(?:^|[^' + CYR + '])(' + UNIT + ')(?![' + CYR + '])\\.?\\s+(' + NUM + ')[\\s.,;]*$', 'i');
+  var QTY_BEFORE = new RegExp('(?:^|[^' + CYR + '])(' + UNIT + ')(?![' + CYR + '])\\.?\\s+(' + GROUPED + '|' + NUM + ')[\\s.,;]*$', 'i');
+  // Перед количеством разряды через пробел: «— 1 200 м» (после тире, двоеточия или колонки)
+  var THOUSANDS_BEFORE = /([-–—:\t])\s*(\d{1,3}(?:[ \u00a0]\d{3})*)[ \u00a0]$/;
   var DIMS = new RegExp(NUM + '(?:' + BY + NUM + ')*', 'g');
 
-  /** Количество в конце строки: «— 24 м», «2,253 т.», «10 шт.» или колонками «м ⇥ 12». */
+  var NO_SIZE = 'размера нет в калькуляторе веса';
+  var EXTRA_NUMBERS = 'в строке лишние числа — проверьте размер и количество';
+
+  /** Количество в конце строки и где оно стоит. unsure — неясно, где кончается размер и
+      начинается количество: «Арматура 12 100 м» — 100 м Ø12 или 12 100 м? */
   function findQty(work) {
     var m = QTY_AFTER.exec(work);
-    if (m) return { qty: num(m[1]), unit: unitOf(m[2]), start: m.index, length: m[0].length };
+    if (m) {
+      var q = { qty: num(m[1]), unit: unitOf(m[2]), start: m.index, length: m[0].length, unsure: false };
+      if (/^\d{3}(?:[.,]\d+)?$/.test(m[1])) {
+        var before = work.slice(0, m.index), t = THOUSANDS_BEFORE.exec(before);
+        if (t) {
+          var at = t.index + t[0].lastIndexOf(t[2]);
+          q.qty = num(t[2] + m[1]);
+          q.length += q.start - at;
+          q.start = at;
+        } else if (/\d[ \u00a0]$/.test(before)) q.unsure = true;
+      }
+      return q;
+    }
     m = QTY_BEFORE.exec(work);
     if (m) {
       var start = m.index + m[0].indexOf(m[1]);
-      return { qty: num(m[2]), unit: unitOf(m[1]), start: start, length: m[0].length - (start - m.index) };
+      return { qty: num(m[2]), unit: unitOf(m[1]), start: start, length: m[0].length - (start - m.index), unsure: false };
     }
     return null;
   }
 
-  /** Числа размера по группам: «16 1,5*3» → [[16], [1.5, 3]]. */
+  /** Группы чисел размера: «16 1,5*3» → [{ text: '16', nums: [16] }, { text: '1,5*3', nums: [1.5, 3] }]. */
   function dimGroups(area) {
-    var groups = [];
-    (area.match(DIMS) || []).forEach(function (g) { groups.push(g.split(new RegExp(BY)).map(num)); });
-    return groups;
+    return (area.match(DIMS) || []).map(function (text) {
+      return { text: text, nums: text.split(new RegExp(BY)).map(num) };
+    });
   }
 
-  // Размер по сортаменту: { size — как в названии, key — для калькулятора, params } или null
+  /** Размер из первой группы чисел, если в ней от min до max чисел; parse(nums) → размер. */
+  function fromDims(area, min, max, parse) {
+    var g = dimGroups(area)[0];
+    if (!g || g.nums.length < min || g.nums.length > max) return null;
+    var s = parse(g.nums);
+    if (s) s.used = [g.text];
+    return s;
+  }
+
+  // Размер по сортаменту: { size — как в названии, key или params — для калькулятора веса,
+  // used — куски строки, из которых он взят, note — почему размер не узнан точно } или null
   var SIZES = {
-    // Номер и серия: «30Б2», «40Ш1», «35К1,5», «20» (с уклоном полок). ГОСТ балки в строке —
-    // масса по нему, а не по ГОСТу по умолчанию (у 30Б2 по ГОСТ 26020-83 она другая)
+    // Номер и серия: «30Б2», «40Ш1», «35К1,5», «30 Б 2», «20» (с уклоном полок). ГОСТ балки
+    // в строке — масса по нему, а не по ГОСТу по умолчанию (у 30Б2 по ГОСТ 26020-83 она другая)
     beam: function (area, ctx) {
-      var m = /(\d{1,3})\s?([ДдБбШшКкСсМмBbKkCcMm]{1,2})?(\d{1,2}(?:,5)?)?(?![\d\wА-ЯЁа-яё])/.exec(area);
+      var m = /(\d{1,3})(?:\s?([ДдБбШшКкСсМмBbKkCcMm]{1,2})\s?(\d{1,2}(?:,5)?)?)?(?![\d\wА-ЯЁа-яё])/.exec(area);
       if (!m) return null;
       var letters = (m[2] || '').toUpperCase().replace(/B/g, 'Б').replace(/K/g, 'К').replace(/C/g, 'С').replace(/M/g, 'М');
       var size = m[1] + letters + (m[3] || '');
       var gost = BEAM_GOSTS.filter(function (g) { return ctx.gosts.indexOf(g) >= 0; })[0];
-      return { size: size, params: { size: size, gost: gost } };
+      return { size: size, params: { size: size, gost: gost }, used: [m[0]] };
     },
     channel: function (area) {
-      var m = /(\d{1,2}(?:[.,]5)?)\s?(а)?\s?([УуПп])?(?![А-ЯЁа-яё\d])/.exec(area);
+      var m = /(\d{1,2}(?:[.,]5)?)\s?([аА])?\s?([УуПп])?(?![А-ЯЁа-яё\d])/.exec(area);
       if (!m) return null;
       var size = m[1].replace(',', '.') + (m[2] ? 'а' : '') + (m[3] ? m[3].toUpperCase() : '');
       // «Швеллер 16» — с уклоном (У) или параллельными гранями (П)? Не угадываем
-      return { size: commaText(size), key: size, note: m[3] ? null : 'не указана серия швеллера (У или П)' };
+      return { size: commaText(size), key: size, used: [m[0]], note: m[3] ? null : 'не указана серия швеллера (У или П)' };
     },
+    // Три размера — это профильная труба, у круглой их два: размер меняет и сортамент
     pipe: function (area) {
-      var d = dimGroups(area)[0];
-      if (d && d.length === 3) { var prof = SIZES['pipe-prof'](area); prof.kind = 'pipe-prof'; return prof; }
-      if (!d || d.length !== 2) return null;
-      return { size: d.map(commaText).join('×'), params: { d: d[0], s: d[1] } };
+      var g = dimGroups(area)[0];
+      if (g && g.nums.length === 3) { var prof = SIZES['pipe-prof'](area); prof.kind = 'pipe-prof'; return prof; }
+      return fromDims(area, 2, 2, function (d) { return { size: d.map(commaText).join('×'), params: { d: d[0], s: d[1] } }; });
     },
     // По Ду («Ду 20», «20») или наружному Ø («26,8»), серия — по стенке или словом
     vgp: function (area, ctx) {
-      var d = dimGroups(area.replace(/Ду\.?\s*/gi, ' '))[0];
-      if (!d || d.length > 2) return null;
-      var row = VGP.sizes.filter(function (x) { return x.du === String(d[0]); })[0] ||
-        VGP.sizes.filter(function (x) { return x.d === d[0]; })[0];
-      var written = { size: d.map(commaText).join('×') };
-      if (!row) { written.note = NO_SIZE; return written; }
-      var series = -1;
-      VGP_SERIES_WORDS.forEach(function (re, i) { if (series < 0 && re.test(ctx.line)) series = i; });
-      if (d.length === 2) series = row.walls.indexOf(d[1]);
-      if (series < 0) {
-        written.note = d.length === 2 ? NO_SIZE : 'не указана стенка или серия трубы ВГП';
-        return written;
-      }
-      return { size: row.du + '×' + commaText(row.walls[series]),
-        params: { du: row.du, series: VGP.series[series][0], zinc: ctx.zinc } };
+      return fromDims(area.replace(/Ду\.?\s*/gi, ' '), 1, 2, function (d) {
+        var row = VGP.sizes.filter(function (x) { return x.du === String(d[0]); })[0] ||
+          VGP.sizes.filter(function (x) { return x.d === d[0]; })[0];
+        var written = { size: d.map(commaText).join('×') };
+        if (!row) { written.note = NO_SIZE; return written; }
+        var series = -1;
+        VGP_SERIES_WORDS.forEach(function (re, i) { if (series < 0 && re.test(ctx.line)) series = i; });
+        if (d.length === 2) series = row.walls.indexOf(d[1]);
+        if (series < 0) {
+          written.note = d.length === 2 ? NO_SIZE : 'не указана стенка или серия трубы ВГП';
+          return written;
+        }
+        return { size: row.du + '×' + commaText(row.walls[series]),
+          params: { du: row.du, series: VGP.series[series][0], zinc: ctx.zinc } };
+      });
     },
     angle: function (area, ctx) {
-      var d = dimGroups(area)[0];
-      if (!d || d.length < 2 || d.length > 3) return null;
-      if (d.length === 2) d = [d[0], d[0], d[1]];
-      var equal = d[0] === d[1];
-      var size = equal ? d[0] + '×' + d[2] : d.join('×');
-      var said = ctx.match[1] && ctx.match[1].toLowerCase();
-      // «равнополочный 100×63» или «неравнополочный 50×50» — противоречие: не угадываем, какой
-      var conflict = said && (said === 'равнополочн') !== equal;
-      return { size: commaText(size).replace(/\./g, ','), key: size, type: equal ? 'angle' : 'angle-uneq',
-        note: conflict ? 'размер не сходится с видом уголка' : null };
+      return fromDims(area, 2, 3, function (d) {
+        if (d.length === 2) d = [d[0], d[0], d[1]];
+        var equal = d[0] === d[1];
+        var key = equal ? d[0] + '×' + d[2] : d.join('×');
+        var said = ctx.match[1] && ctx.match[1].toLowerCase();
+        // «равнополочный 100×63» или «неравнополочный 50×50» — противоречие: не угадываем, какой
+        var conflict = said && (said === 'равнополочн') !== equal;
+        return { size: key.replace(/\./g, ','), key: key, type: equal ? 'angle' : 'angle-uneq',
+          note: conflict ? 'размер не сходится с видом уголка' : null };
+      });
     },
     'pipe-prof': function (area) {
-      var d = dimGroups(area)[0];
-      if (!d || d.length < 2 || d.length > 3) return null;
-      if (d.length === 2) d = [d[0], d[0], d[1]]; // «120*4» — квадратная 120×120×4
-      return { size: d.map(commaText).join('×'), params: { a: d[0], b: d[1], s: d[2] } };
+      return fromDims(area, 2, 3, function (d) {
+        if (d.length === 2) d = [d[0], d[0], d[1]]; // «120*4» — квадратная 120×120×4
+        return { size: d.map(commaText).join('×'), params: { a: d[0], b: d[1], s: d[2] } };
+      });
     },
     rebar: function (area) {
-      var d = dimGroups(area)[0];
-      return d && d.length === 1 ? { size: commaText(d[0]), key: String(d[0]) } : null;
+      return fromDims(area, 1, 1, function (d) { return { size: commaText(d[0]), key: String(d[0]) }; });
     },
     round: function (area) {
-      var d = dimGroups(area)[0];
-      return d && d.length === 1 ? { size: commaText(d[0]), params: { d: d[0] } } : null;
+      return fromDims(area, 1, 1, function (d) { return { size: commaText(d[0]), params: { d: d[0] } }; });
     },
     square: function (area) { // «20» или «20х20»
-      var d = dimGroups(area)[0];
-      return d && (d.length === 1 || d.length === 2 && d[0] === d[1]) ? { size: commaText(d[0]), params: { a: d[0] } } : null;
+      return fromDims(area, 1, 2, function (d) {
+        return d.length === 1 || d[0] === d[1] ? { size: commaText(d[0]), params: { a: d[0] } } : null;
+      });
     },
     hex: function (area) { // размер под ключ
-      var d = dimGroups(area)[0];
-      return d && d.length === 1 ? { size: commaText(d[0]), params: { s: d[0] } } : null;
+      return fromDims(area, 1, 1, function (d) { return { size: commaText(d[0]), params: { s: d[0] } }; });
     },
     strip: function (area) { // ширина × толщина в любом порядке
-      var d = dimGroups(area)[0];
-      if (!d || d.length !== 2) return null;
-      var b = Math.max(d[0], d[1]), t = Math.min(d[0], d[1]);
-      return { size: commaText(b) + '×' + commaText(t), params: { b: b, t: t } };
+      return fromDims(area, 2, 2, function (d) {
+        var b = Math.max(d[0], d[1]), t = Math.min(d[0], d[1]);
+        return { size: commaText(b) + '×' + commaText(t), params: { b: b, t: t } };
+      });
     },
+    // «16 мм 1,5×3», «0,5х1250х2500», «1250х2500х2» (толщина в конце), «10 мм» (без размера листа)
     sheet: function (area) {
-      var g = dimGroups(area), d;
-      if (g[0] && g[0].length === 3) d = g[0];
-      else if (g[0] && g[0].length === 1) d = g[1] && g[1].length === 2 ? [g[0][0]].concat(g[1]) : g[0];
+      var g = dimGroups(area), d, used;
+      if (g[0] && g[0].nums.length === 3) { d = g[0].nums; used = [g[0].text]; }
+      else if (g[0] && g[0].nums.length === 1) {
+        var wl = g[1] && g[1].nums.length === 2;
+        d = wl ? [g[0].nums[0]].concat(g[1].nums) : g[0].nums;
+        used = wl ? [g[0].text, g[1].text] : [g[0].text];
+      }
       if (!d) return null;
+      // Размер листа в миллиметрах (есть число больше 20): толщина — самое малое из трёх, где бы ни стояла
+      if (d.length === 3 && Math.max.apply(null, d) > 20) {
+        var t = Math.min.apply(null, d), rest = d.slice();
+        rest.splice(rest.indexOf(t), 1);
+        d = [t].concat(rest);
+      }
       // Ширина и длина листа — в метрах; больше 20 — значит, написаны в миллиметрах
-      var wl = d.slice(1).map(function (x) { return x > 20 ? x / 1000 : x; });
-      return { size: commaText(d[0]) + ' мм' + (wl.length ? ' ' + wl.map(commaText).join('×') : ''),
-        params: { t: d[0], w: wl[0], l: wl[1] } };
+      var w = d.slice(1).map(function (x) { return x > 20 ? x / 1000 : x; });
+      return { size: commaText(d[0]) + ' мм' + (w.length ? ' ' + w.map(commaText).join('×') : ''),
+        params: { t: d[0], w: w[0], l: w[1] }, used: used };
     }
   };
-
-  var NO_SIZE = 'размера нет в калькуляторе веса';
 
   /** Масса 1 м, кг, или одного листа — по калькулятору веса; размера в нём нет → null. */
   function weightOf(kind, s) {
     try {
-      if (kind.id === 'sheet') return s.params.w ? Calc.sheetKg(s.params.t, s.params.w, s.params.l) : null;
+      if (kind.id === 'sheet') return Calc.sheetKg(s.params.t, s.params.w, s.params.l);
       if (kind.id === 'angle') return Calc.kgPerMeter(s.type, { size: s.key });
       if (s.params) return Calc.kgPerMeter(kind.id, s.params);
       return Calc.kgPerMeter(kind.id, { size: s.key });
     } catch (e) { return null; }
   }
 
+  /** Тонны позиции и пометка, почему вес не определён или в чём сомнение. Размер не узнан
+      точно — вес не угадываем; но тонны из письма — как есть, вес известен и так. */
+  function weigh(kind, s, q, length) {
+    if (!q) return { tons: null, note: 'не указано количество' };
+    if (q.unsure) return { tons: null, note: EXTRA_NUMBERS };
+    var noSheetSize = kind.id === 'sheet' && !s.params.w;
+    var kg = s.note || noSheetSize ? null : weightOf(kind, s);
+    if (q.unit === 'т') return { tons: q.qty, note: s.note || (kg === null && !noSheetSize ? NO_SIZE : null) };
+    if (noSheetSize) return { tons: null, note: 'не указаны ширина и длина листа' };
+    if (s.note || kg === null) return { tons: null, note: s.note || NO_SIZE };
+    if (kind.id === 'sheet') {
+      return q.unit === 'м' ? { tons: null, note: 'лист считается в штуках или тоннах' } : { tons: kg * q.qty / 1000, note: null };
+    }
+    if (q.unit === 'м') return { tons: kg * q.qty / 1000, note: null };
+    if (q.unit === 'лист') return { tons: null, note: 'в листах считается только лист' };
+    if (length === null) return { tons: null, note: 'уточните длину хлыста' };
+    return { tons: kg * length * q.qty / 1000, note: null };
+  }
+
+  /** По какому ГОСТу масса двутавра и взят ли он по умолчанию (ADR 0001). */
+  function beamGostText(s) {
+    try {
+      var found = Calc.beamSize(s.params.size, s.params.gost);
+      return 'масса по ' + found.gost + (s.params.gost ? '' : ' — ГОСТ балки в заявке не указан');
+    } catch (e) { return null; }
+  }
+
+  /** Длина хлыста из строки и строка без неё. Порядок — от самых надёжных записей:
+      «по 12 м», «длиной 6000 мм» / «L=6000», «(12м)», «12000 мм», «6 м.п.» / «6–12 м» / «6 м». */
+  function findLength(work, ctx) {
+    var length = ctx.byPiece;
+    work = cut(work, LENGTH_WORD, function (m) {
+      var x = num(m[1]), unit = (m[2] || '').toLowerCase();
+      // Без единицы: «L=6000» — миллиметры, «L=12» — метры
+      if (!length) length = { from: unit === 'мм' || !unit && x >= 100 ? x / 1000 : x };
+    });
+    // «(6 м)» после количества — длина хлыста только у штук: после тонн это метры всего (письмо 2)
+    if (!length) length = ctx.pure.filter(function (p) { return p.at < ctx.end || ctx.unit === 'шт'; })[0] || null;
+    if (ctx.kind === 'sheet') return { length: length, work: work }; // у листа «1,5×3 м» — размер, а не хлыст
+    if (!length) {
+      work = cut(work, LENGTH_MM, function (m) { if (!length) length = { from: num(m[2]) / 1000 }; }, 2);
+    }
+    BARE_LENGTH.lastIndex = 0;
+    var bare = BARE_LENGTH.exec(work);
+    // «30 м» без «м.п.» и без диапазона — хлыст только у штук: «30 м + 12 м» — это метры
+    var plain = bare && !bare[3] && /^метр|^м$/i.test(bare[4]);
+    if (!length && bare && bare.index < ctx.end && (!plain || ctx.unit === 'шт')) {
+      length = { from: num(bare[2]), to: bare[3] ? num(bare[3]) : null };
+      work = blank(work, bare.index + bare[1].length, bare[0].length - bare[1].length);
+    }
+    return { length: length, work: work };
+  }
+
   /** Строка письма → позиция или null, если сортамент не узнан. tons — точные тонны или null. */
   function parseLine(line) {
-    var work = line.replace(DATE, function (d) { return new Array(d.length + 1).join(' '); });
+    var work = line.replace(DATE, function (d) { return spaces(d.length); });
     var lead = ROW_NUMBER.exec(work);
     if (lead) work = blank(work, 0, lead[0].length);
     var start = work.search(/\S/), kind = null;
@@ -248,7 +346,6 @@
       }, 1);
     });
 
-    // Длина хлыста: «по 12 м» в скобках или «(12м)», «(6-12м)» до количества
     var byPiece = null, pure = [];
     work = cut(work, BY_PIECE, function (m) { if (byPiece === null) byPiece = { from: num(m[1]) }; });
     work = cut(work, PARENS, function (m, at) {
@@ -258,55 +355,30 @@
     var q = findQty(work);
     if (q) work = blank(work, q.start, q.length);
     var end = q ? q.start : work.length;
-    var length = byPiece;
-    work = cut(work, LENGTH_WORD, function (m) {
-      if (!length) length = { from: m[2].toLowerCase() === 'мм' ? num(m[1]) / 1000 : num(m[1]) };
-    });
-    if (!length) length = pure.filter(function (p) { return p.at < end; })[0] || null;
-    // У листа «1,5×3 м» — размер, а не хлыст
-    if (!length && kind.id !== 'sheet') {
-      BARE_LENGTH.lastIndex = 0;
-      var bare = BARE_LENGTH.exec(work);
-      if (bare && bare.index < end) {
-        length = { from: num(bare[2]), to: bare[3] ? num(bare[3]) : null };
-        work = blank(work, bare.index + bare[1].length, bare[0].length - bare[1].length);
-      }
-    }
+    var found = findLength(work, { byPiece: byPiece, pure: pure, end: end, unit: q && q.unit, kind: kind.id });
+    var length = found.length;
+    work = found.work;
 
     var area = work.slice(kind.end, end).replace(/(\d)\s*мм\.?/g, '$1 ').replace(DIAMETER, '$1 ');
     var zinc = !!kind.zinc && /оцинк/i.test(line);
     var s = SIZES[kind.id](area, { match: kind.match, line: line, zinc: zinc, gosts: gosts });
     if (!s) return null;
     if (s.kind) kind = kindById(s.kind);
-    var name = kind.name + (zinc ? ' ' + kind.zinc : '') + ' ' + s.size;
+    // Число, которое не ушло ни в размер, ни в количество, ни в длину, — строку поняли не до конца
+    var rest = area;
+    (s.used || []).forEach(function (u) { rest = rest.replace(u, ' '); });
 
-    var pos = { kind: kind.id, key: kind.id + (zinc ? '-zinc' : '') + ':' + s.size, name: name,
+    var pos = { kind: kind.id, key: kind.id + (zinc ? '-zinc' : '') + ':' + s.size,
+      name: kind.name + (zinc ? ' ' + kind.zinc : '') + ' ' + s.size,
       qty: q ? q.qty : null, unit: q ? q.unit : null,
       length: length && !length.to ? length.from : null,
       lengthText: length ? commaText(length.from) + (length.to ? '–' + commaText(length.to) : '') + ' м' : null,
       grade: grades.length ? grades.join(', ') : null, gost: gosts.length ? gosts.join(', ') : null,
-      tons: null, note: null };
-    var w = weigh(kind, s, q, pos.length);
+      beamGost: kind.id === 'beam' ? beamGostText(s) : null, tons: null, note: null };
+    var w = /\d/.test(rest) ? { tons: null, note: EXTRA_NUMBERS } : weigh(kind, s, q, pos.length);
     pos.tons = w.tons;
     pos.note = w.note;
     return pos;
-  }
-
-  /** Тонны позиции и пометка, почему вес не определён или в чём сомнение. Размер не узнан
-      точно — вес не угадываем; но тонны из письма — как есть, вес известен и так. */
-  function weigh(kind, s, q, length) {
-    var kg = s.note ? null : weightOf(kind, s);
-    var doubt = s.note || (kg === null ? NO_SIZE : null);
-    if (!q) return { tons: null, note: 'не указано количество' };
-    if (q.unit === 'т') return { tons: q.qty, note: doubt };
-    if (doubt) return { tons: null, note: doubt };
-    if (kind.id === 'sheet') {
-      return q.unit === 'м' ? { tons: null, note: 'лист считается в штуках или тоннах' } : { tons: kg * q.qty / 1000, note: null };
-    }
-    if (q.unit === 'м') return { tons: kg * q.qty / 1000, note: null };
-    if (q.unit === 'лист') return { tons: null, note: 'в листах считается только лист' };
-    if (length === null) return { tons: null, note: 'уточните длину хлыста' };
-    return { tons: kg * length * q.qty / 1000, note: null };
   }
 
   var api = { parseLine: parseLine };

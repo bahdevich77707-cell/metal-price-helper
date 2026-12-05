@@ -244,6 +244,7 @@ footer { padding: 24px 0 40px; }
         var meta = [row.grade, row.gost].filter(Boolean).join(' · ');
         var head = '<tr><td class="idx">' + (i + 1) + '</td><td class="pos">' + n + esc(row.name) +
           (meta ? '<span class="src">' + esc(meta) + '</span>' : '') +
+          (row.beamGost ? '<span class="src">' + esc(row.beamGost) + '</span>' : '') +
           (row.status === 'ok' && row.note ? '<span class="src bad">' + esc(row.note) + '</span>' : '') +
           '<span class="src">' + esc(row.source) + '</span></td>' +
           '<td class="num" data-label="Количество">' +

@@ -27,7 +27,7 @@
   /** Строка, которую помощник не понял: показываем как есть, в расчёт не идёт. */
   function unrecognizedRow(line) {
     return { status: 'unrecognized', key: null, name: null, source: line, length: null, lengthText: null,
-      qty: null, unit: null, grade: null, gost: null, note: null, tons: null,
+      qty: null, unit: null, grade: null, gost: null, beamGost: null, note: null, tons: null,
       price: null, priceInfo: null, hint: null, priceNote: null, entryPerTon: null, sum: null, mcLink: null };
   }
 
@@ -37,7 +37,7 @@
     var row = unrecognizedRow(line);
     var pos = Parse.parseLine(line);
     if (!pos) return { row: row, exactTons: null };
-    ['key', 'name', 'length', 'lengthText', 'qty', 'unit', 'grade', 'gost', 'note'].forEach(function (f) { row[f] = pos[f]; });
+    ['key', 'name', 'length', 'lengthText', 'qty', 'unit', 'grade', 'gost', 'beamGost', 'note'].forEach(function (f) { row[f] = pos[f]; });
     if (pos.tons === null) { row.status = 'noWeight'; return { row: row, exactTons: null }; }
     row.status = 'ok';
     row.tons = round3(pos.tons);
