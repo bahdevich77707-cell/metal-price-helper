@@ -57,17 +57,19 @@
   /** Ставка доставки BYN/т по тоннажу заявки (как его видит менеджер, 3 знака) и региону,
       и почему она такая. rate: null — ставки нет, доставку уточнить у снабжения. */
   function deliveryFor(tons, region, cfg) {
-    var steps = cfg.deliveryRates, num = function (x) { return String(x).replace('.', ','); };
-    var d = { region: region, tons: tons, rate: null, reason: null };
-    if (region !== 'moscow') { d.reason = 'регион не Москва и МО'; return d; }
+    var delivery = { region: region, tons: tons, rate: null, reason: null };
+    if (region !== 'moscow') { delivery.reason = 'регион не Москва и МО'; return delivery; }
+    // От большего порога к меньшему, в каком бы порядке ступени ни лежали в настройках
+    var steps = cfg.deliveryRates.slice().sort(function (a, b) { return b.fromTons - a.fromTons; });
+    var tonsText = function (x) { return String(x).replace('.', ','); };
     for (var i = 0; i < steps.length; i++) {
       if (tons < steps[i].fromTons) continue;
-      d.rate = steps[i].rate;
-      d.reason = 'от ' + num(steps[i].fromTons) + (i ? ' до ' + num(steps[i - 1].fromTons) : '') + ' т';
-      return d;
+      delivery.rate = steps[i].rate;
+      delivery.reason = 'от ' + tonsText(steps[i].fromTons) + (i ? ' до ' + tonsText(steps[i - 1].fromTons) : '') + ' т';
+      return delivery;
     }
-    d.reason = 'меньше ' + num(steps[steps.length - 1].fromTons) + ' т';
-    return d;
+    delivery.reason = 'меньше ' + tonsText(steps[steps.length - 1].fromTons) + ' т';
+    return delivery;
   }
 
   /** Состояние заявки → строки, тонны, доставка, вход в РБ без НДС, BYN, предупреждения. */
@@ -112,7 +114,7 @@
 
     return {
       rows: rows, rate: rate, warnings: warnings, delivery: delivery,
-      totals: { tons: round3(tons), sum: Math.round(sum), recognized: recognized, priced: priced }
+      totals: { tons: round3(tons), sum: Math.round(sum), recognized: recognized, priced: priced, noWeight: noWeight }
     };
   }
 

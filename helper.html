@@ -159,22 +159,21 @@ footer { padding: 24px 0 40px; }
     } else {
       body.innerHTML = r.rows.map(function (row, i) {
         var n = '<span class="n">' + (i + 1) + '. </span>';
-        if (row.status === 'noWeight') {
-          return '<tr><td class="idx">' + (i + 1) + '</td><td class="pos">' + n + esc(row.name) +
-            '<span class="src">' + esc(row.source) + '</span></td>' +
-            '<td class="num" data-label="Количество">' + esc(fmt(row.qty, 2) + ' ' + row.unit) + '</td>' +
-            '<td colspan="4"><span class="bad">Вес не определён</span> <span class="muted">— размера нет в калькуляторе веса, ' +
-            'в тоннаж и сумму не идёт. Уточните у снабжения.</span></td></tr>';
-        }
-        if (row.status !== 'ok') {
+        if (row.status === 'unrecognized') {
           return '<tr><td class="idx">' + (i + 1) + '</td><td class="pos">' + n + '<span class="bad">Не распознано</span>' +
             '<span class="src">' + esc(row.source) + '</span></td>' +
             '<td colspan="5" class="muted">Не идёт в расчёт — посчитайте эту строку вручную или уточните у снабжения.</td></tr>';
         }
-        var qty = fmt(row.qty, 2) + ' ' + row.unit + (row.length ? ', хлыст ' + fmt(row.length, 2) + ' м' : '');
-        return '<tr><td class="idx">' + (i + 1) + '</td><td class="pos">' + n + esc(row.name) +
+        // Позиция, количество — общие для узнанной строки и строки без веса
+        var head = '<tr><td class="idx">' + (i + 1) + '</td><td class="pos">' + n + esc(row.name) +
           '<span class="src">' + esc(row.source) + '</span></td>' +
-          '<td class="num" data-label="Количество">' + esc(qty) + '</td>' +
+          '<td class="num" data-label="Количество">' +
+          esc(fmt(row.qty, 2) + ' ' + row.unit + (row.length ? ', хлыст ' + fmt(row.length, 2) + ' м' : '')) + '</td>';
+        if (row.status === 'noWeight') {
+          return head + '<td colspan="4"><span class="bad">Вес не определён</span> <span class="muted">— размера нет в калькуляторе веса, ' +
+            'в тоннаж и сумму не идёт. Уточните у снабжения.</span></td></tr>';
+        }
+        return head +
           '<td class="num" data-label="Тонны">' + fmt(row.tons, 3) + '</td>' +
           '<td class="price" data-label="Цена mc.ru, ₽/т с НДС"><input type="text" inputmode="decimal" autocomplete="off"' +
           ' data-key="' + esc(row.key) + '" aria-label="Цена mc.ru, ₽/т с НДС: ' + esc(row.name) + '"' +
@@ -198,14 +197,13 @@ footer { padding: 24px 0 40px; }
       ? '<tr><td></td><td class="pos">Итого</td><td></td><td class="num" data-label="Тонны">' + fmt(t.tons, 3) +
         '</td><td></td><td></td><td class="num" data-label="Сумма, BYN">' + total + '</td></tr>'
       : '';
-    var d = r.delivery;
-    var items = [['Позиций в расчёте', t.priced + ' из ' + t.recognized], ['Тоннаж', fmt(t.tons, 3) + ' т'],
+    var d = r.delivery, metal = t.recognized + t.noWeight;
+    var items = [['Позиций в расчёте', t.priced + ' из ' + metal], ['Тоннаж', fmt(t.tons, 3) + ' т'],
       ['Доставка', (d.rate === null ? 'уточнить у снабжения' : fmt(d.rate, 0) + ' BYN/т, во входе') + ' — ' + esc(d.reason)],
       ['Вход в РБ без НДС', t.priced ? '<span class="big">' + total + ' BYN</span>' : '—']];
     r.warnings.forEach(function (w) { items.push(['', '<span class="bad">' + esc(w) + '</span>']); });
     // Итог показываем, если в заявке есть металл — даже весь без веса: тогда видно, что тоннаж неполный
-    var hasMetal = r.rows.some(function (row) { return row.status !== 'unrecognized'; });
-    $('total').innerHTML = hasMetal
+    $('total').innerHTML = metal
       ? items.map(function (p) { return '<dt>' + p[0] + '</dt><dd>' + p[1] + '</dd>'; }).join('')
       : '';
   }

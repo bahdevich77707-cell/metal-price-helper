@@ -143,7 +143,7 @@ describe('доставка: границы и регион', () => {
   test('без ставки — пометка «доставку уточнить у снабжения», вход без доставки', () => {
     const r = H.evaluate({ text: beam20('238,048'), prices: { [KEY20]: '80 000' }, rate: '3,65' });
     assert.equal(r.rows[0].entryPerTon, 2393);
-    assert.ok(r.warnings.includes('Доставку уточнить у снабжения — вход посчитан без доставки'));
+    assert.ok(r.warnings.includes(NO_DELIVERY));
   });
 
   test('ставки и пороги — из настроек', () => {
@@ -180,5 +180,20 @@ describe('доставка: тоннаж заявки', () => {
   test('не металл и нераспознанная строка тоннаж неполным не делают', () => {
     const r = H.evaluate({ text: `${beam20('714,286')}\nБетон М300 — 5 м3`, rate: '3,65' });
     assert.ok(!r.warnings.some((w) => w.startsWith('Тоннаж неполный')));
+  });
+});
+
+describe('доставка: настройки и счётчики', () => {
+  test('порядок ступеней в настройках не важен', () => {
+    const settings = { deliveryRates: [{ fromTons: 5, rate: 160 }, { fromTons: 10, rate: 80 }] };
+    const d = H.evaluate({ text: beam20('714,286'), settings }).delivery;
+    assert.equal(d.rate, 80);
+    assert.equal(d.reason, 'от 10 т');
+  });
+
+  test('позиции без веса считаются в итоге отдельно', () => {
+    const r = H.evaluate({ text: `${beam20('714,286')}\nДвутавр 99Б9 — 10 м\nБетон М300 — 5 м3` });
+    assert.equal(r.totals.recognized, 1);
+    assert.equal(r.totals.noWeight, 1);
   });
 });
