@@ -57,8 +57,12 @@ fieldset.region legend { font-weight: 600; font-size: .9375rem; padding: 0; marg
 table { width: 100%; border-collapse: collapse; font-size: .9375rem; }
 th, td { padding: 8px 6px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
 td.num, th.num { text-align: right; white-space: nowrap; }
-td.price { min-width: 140px; }
+td.price { min-width: 200px; }
 td.price input { text-align: right; }
+.pnote { display: block; margin-top: 4px; font-size: .875rem; color: var(--muted); }
+.pnote .link-btn { min-height: 32px; }
+.mc { display: inline-flex; align-items: center; min-height: 44px; color: var(--brand); font-size: .9375rem; }
+.mc:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 tfoot td { font-weight: 700; border-bottom: 0; }
 .src { display: block; color: var(--muted); font-size: .875rem; font-weight: 400; }
 .bad { color: var(--warn); font-weight: 600; }
@@ -123,7 +127,8 @@ footer { padding: 24px 0 40px; }
       <label><input type="radio" name="region" value="moscow" checked> Москва и МО</label>
       <label><input type="radio" name="region" value="other"> другой регион</label>
     </fieldset>
-    <p class="muted">Цену mc.ru берите московскую, за тонну, с НДС.</p>
+    <p class="muted">Цена mc.ru, ₽/т с НДС — берите цену Москвы. «Найти на mc.ru» откроет сайт и скопирует название позиции:
+      вставьте его в поиск. Вписанная цена запоминается на этом устройстве и подсказывается в следующей заявке.</p>
     <div class="table-wrap">
       <table>
         <thead><tr><th>#</th><th>Позиция</th><th class="num">Количество</th><th class="num">Тонны</th>
@@ -153,13 +158,66 @@ footer { padding: 24px 0 40px; }
   var $ = function (id) { return document.getElementById(id); };
   // Курс НБРБ: 'loading', пока ждём ответа, 'failed' — не ответил, иначе ответ api.nbrb.by как есть
   var NBRB_URL = 'https://api.nbrb.by/exrates/rates/RUB?parammode=2', NBRB_TIMEOUT_MS = 10000;
-  var state = { text: '', prices: {}, rate: '', region: 'moscow', nbrb: 'loading' };
+  // Память цен на этом устройстве: ключ позиции → { value, date, source }. Читаем один раз:
+  // подсказки в заявке — из памяти на момент открытия, а сохраняем то, что вернуло ядро
+  var MEMORY_KEY = 'metal-price-helper.prices.v1';
+  function loadMemory() {
+    try {
+      var m = JSON.parse(localStorage.getItem(MEMORY_KEY));
+      return m && typeof m === 'object' && !Array.isArray(m) ? m : {};
+    } catch (e) { return {}; }
+  }
+  function saveMemory(memory) {
+    try { localStorage.setItem(MEMORY_KEY, JSON.stringify(memory)); } catch (e) { /* приватный режим — без памяти */ }
+  }
+  // Цена позиции в state.prices: строка — то, что вписал менеджер, объект — подтверждённая цена из памяти
+  var state = { text: '', prices: {}, rate: '', region: 'moscow', nbrb: 'loading', memory: loadMemory() };
 
   var fmt = function (x, d) { return x.toLocaleString('ru-RU', { maximumFractionDigits: d }); };
   var esc = function (s) {
     return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; });
   };
   var numberOrDash = function (x, d) { return x === null ? '—' : fmt(x, d); };
+  var priceText = function (p) { return p === undefined ? '' : typeof p === 'string' ? p : fmt(p.value, 0); };
+
+  function mcLink(row) {
+    return '<a class="mc" href="' + esc(row.mc.url) + '" target="_blank" rel="noopener"' +
+      (row.mc.copy ? ' data-copy="' + esc(row.mc.copy) + '" title="Откроет mc.ru и скопирует «' + esc(row.mc.copy) + '» — вставьте в поиск"' : '') +
+      '>Найти на mc.ru</a>';
+  }
+
+  // Под полем цены: откуда цена и когда вписана, «нет цены» или подсказка из памяти
+  function priceNote(row) {
+    var bad = function (s) { return '<span class="bad">' + esc(s) + '</span>'; };
+    if (row.hint) {
+      return bad(row.priceNote) + ' · в памяти: ' + (row.hint.stale ? bad(row.hint.text) : esc(row.hint.text)) +
+        ' <button class="link-btn" type="button" data-accept="' + esc(row.key) + '">Подтвердить</button>';
+    }
+    if (row.priceInfo) {
+      return esc(row.priceInfo.sourceLabel + ', ' + row.priceInfo.dateText) + (row.priceNote ? ' · ' + bad(row.priceNote) : '');
+    }
+    return bad(row.priceNote);
+  }
+
+  // Название позиции в буфер. Буфер браузера — только на https; иначе старым способом
+  function copyText(text) {
+    var legacy = function () {
+      var t = document.createElement('textarea');
+      t.value = text; t.setAttribute('readonly', ''); t.style.position = 'fixed'; t.style.opacity = '0';
+      document.body.appendChild(t); t.select();
+      try { document.execCommand('copy'); } catch (e) { /* не вышло — название видно в строке */ }
+      document.body.removeChild(t);
+    };
+    if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(text).catch(legacy);
+    else legacy();
+  }
+
+  // Одна и та же позиция в нескольких строках — одна цена во всех полях
+  function setPriceInputs(key, value, except) {
+    Array.prototype.forEach.call(document.querySelectorAll('#rows input[data-key]'), function (el) {
+      if (el !== except && el.getAttribute('data-key') === key) el.value = value;
+    });
+  }
 
   // Строки таблицы перерисовываются только по «Разобрать», чтобы поле цены не теряло фокус
   function renderRows() {
@@ -181,13 +239,14 @@ footer { padding: 24px 0 40px; }
           esc(fmt(row.qty, 2) + ' ' + row.unit + (row.length ? ', хлыст ' + fmt(row.length, 2) + ' м' : '')) + '</td>';
         if (row.status === 'noWeight') {
           return head + '<td colspan="4"><span class="bad">Вес не определён</span> <span class="muted">— размера нет в калькуляторе веса, ' +
-            'в тоннаж и сумму не идёт. Уточните у снабжения.</span></td></tr>';
+            'в тоннаж и сумму не идёт. Уточните у снабжения.</span> ' + mcLink(row) + '</td></tr>';
         }
         return head +
           '<td class="num" data-label="Тонны">' + fmt(row.tons, 3) + '</td>' +
           '<td class="price" data-label="Цена mc.ru, ₽/т с НДС"><input type="text" inputmode="decimal" autocomplete="off"' +
           ' data-key="' + esc(row.key) + '" aria-label="Цена mc.ru, ₽/т с НДС: ' + esc(row.name) + '"' +
-          ' value="' + esc(state.prices[row.key] || '') + '"></td>' +
+          ' aria-describedby="pnote-' + i + '" value="' + esc(priceText(state.prices[row.key])) + '">' +
+          '<span class="pnote" id="pnote-' + i + '"></span>' + mcLink(row) + '</td>' +
           '<td class="num" data-label="Вход, BYN/т" id="entry-' + i + '"></td>' +
           '<td class="num" data-label="Сумма, BYN" id="sum-' + i + '"></td></tr>';
       }).join('');
@@ -203,9 +262,11 @@ footer { padding: 24px 0 40px; }
     $('rate-reset').hidden = !info.canRestoreNbrb;
     r.rows.forEach(function (row, i) {
       if (row.status !== 'ok') return;
+      $('pnote-' + i).innerHTML = priceNote(row);
       $('entry-' + i).textContent = numberOrDash(row.entryPerTon, 0);
       $('sum-' + i).textContent = numberOrDash(row.sum, 0);
     });
+    saveMemory(r.memory);
     var t = r.totals, total = t.priced ? fmt(t.sum, 0) : '—';
     $('foot').innerHTML = t.recognized
       ? '<tr><td></td><td class="pos">Итого</td><td></td><td class="num" data-label="Тонны">' + fmt(t.tons, 3) +
@@ -215,7 +276,8 @@ footer { padding: 24px 0 40px; }
     var items = [['Позиций в расчёте', t.priced + ' из ' + metal], ['Тоннаж', fmt(t.tons, 3) + ' т'],
       ['Доставка', (d.rate === null ? 'уточнить у снабжения' : fmt(d.rate, 0) + ' BYN/т, во входе') + ' — ' + esc(d.reason)],
       ['Вход в РБ без НДС', t.priced ? '<span class="big">' + total + ' BYN</span>' : '—']];
-    // Предупреждение — без подписи, на всю ширину итога
+    // Подпись итога и предупреждения — без подписи слева, на всю ширину итога
+    if (t.sumNote) items.push([null, '<span class="muted">' + esc(t.sumNote) + '</span>']);
     r.warnings.forEach(function (w) { items.push([null, '<span class="bad">' + esc(w) + '</span>']); });
     // Итог показываем, если в заявке есть металл — даже весь без веса: тогда видно, что тоннаж неполный
     $('total').innerHTML = metal
@@ -243,11 +305,21 @@ footer { padding: 24px 0 40px; }
     var key = e.target.getAttribute('data-key');
     if (!key) return;
     state.prices[key] = e.target.value;
-    // Одна и та же позиция в нескольких строках — одна цена
-    Array.prototype.forEach.call(document.querySelectorAll('#rows input[data-key]'), function (el) {
-      if (el !== e.target && el.getAttribute('data-key') === key) el.value = e.target.value;
-    });
+    setPriceInputs(key, e.target.value, e.target);
     renderNumbers();
+  });
+  $('rows').addEventListener('click', function (e) {
+    var link = e.target.closest('a[data-copy]');
+    if (link) { copyText(link.getAttribute('data-copy')); return; } // ссылка откроет mc.ru сама
+    var accept = e.target.closest('[data-accept]');
+    if (!accept) return;
+    // Менеджер подтвердил цену из памяти: она идёт в расчёт со своей датой
+    var key = accept.getAttribute('data-accept');
+    state.prices[key] = state.memory[key];
+    setPriceInputs(key, priceText(state.prices[key]));
+    renderNumbers();
+    var input = document.querySelector('#rows input[data-key="' + key.replace(/["\\]/g, '\\$&') + '"]');
+    if (input) input.focus();
   });
 
   renderNumbers();

@@ -33,7 +33,7 @@
   /** Строка, которую помощник не понял: показываем как есть, в расчёт не идёт. */
   function unrecognizedRow(line) {
     return { status: 'unrecognized', key: null, name: null, source: line, length: null,
-      qty: null, unit: null, tons: null, price: null, entryPerTon: null, sum: null };
+      qty: null, unit: null, tons: null, price: null, priceInfo: null, hint: null, priceNote: null, entryPerTon: null, sum: null, mc: null };
   }
 
   /** Строка письма → строка таблицы и точные тонны. Тонн нет (null), если строку
@@ -111,10 +111,90 @@
     } };
   }
 
+  // Откуда цена. vat: цена с НДС России — на делитель НДС делятся только такие.
+  // Новый источник (спецпредложение, прайс) — новая строка здесь, расчёт не меняется
+  var SOURCES = { 'mc-manual': { label: 'mc.ru вручную', vat: true } };
+
+  /** Цена { value, date «ГГГГ-ММ-ДД», source } как есть или null, если она испорчена:
+      из памяти устройства может прийти что угодно. */
+  function storedPrice(p) {
+    var ok = p && typeof p === 'object' && typeof p.value === 'number' && p.value > 0 &&
+      typeof p.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(p.date) &&
+      Object.prototype.hasOwnProperty.call(SOURCES, p.source);
+    return ok ? { value: p.value, date: p.date, source: p.source } : null;
+  }
+
+  /** Цена позиции в заявке → { value, date, source } или null. Строка — то, что менеджер
+      вписал сейчас: цена сегодняшняя, с mc.ru вручную. Объект — цена из памяти,
+      которую менеджер подтвердил: со своей датой. */
+  function orderPrice(entry, today) {
+    if (typeof entry !== 'string') return storedPrice(entry);
+    var value = parseInput(entry);
+    return value === null ? null : { value: value, date: today, source: 'mc-manual' };
+  }
+
+  /** Целое с пробелами между разрядами: 92000 → «92 000» (неразрывный пробел). */
+  function groupThousands(x) { return String(Math.round(x)).replace(/\B(?=(\d{3})+$)/g, ' '); }
+
+  var STALE = 'цена устарела, проверьте';
+
+  /** Дней от даты до сегодня, обе «ГГГГ-ММ-ДД». */
+  function daysBetween(from, to) {
+    var utc = function (iso) { var d = iso.split('-'); return Date.UTC(+d[0], d[1] - 1, +d[2]); };
+    return Math.round((utc(to) - utc(from)) / 86400000);
+  }
+
+  /** Цена → всё, что о ней видит менеджер. Устарела — старше срока из настроек. */
+  function priceInfo(price, today, cfg) {
+    var d = price.date.split('-');
+    return { value: price.value, date: price.date, dateText: d[2] + '.' + d[1],
+      source: price.source, sourceLabel: SOURCES[price.source].label,
+      stale: daysBetween(price.date, today) > cfg.priceStaleDays };
+  }
+
+  /** Цена из памяти → подсказка у поля цены: «92 000, вписана 05.12». */
+  function hintFor(price, today, cfg) {
+    var hint = priceInfo(price, today, cfg);
+    hint.text = groupThousands(price.value) + ', вписана ' + hint.dateText + (hint.stale ? ' — ' + STALE : '');
+    return hint;
+  }
+
+  /** Память цен после этой заявки: целые записи памяти, поверх — цены, которые есть
+      в заявке. Стёртая цена память не трогает. */
+  function rememberPrices(memory, prices, today) {
+    var next = {};
+    Object.keys(memory).forEach(function (key) {
+      var p = storedPrice(memory[key]);
+      if (p) next[key] = p;
+    });
+    Object.keys(prices).forEach(function (key) {
+      var p = orderPrice(prices[key], today);
+      if (p) next[key] = p;
+    });
+    return next;
+  }
+
+  /** Кнопка «Найти на mc.ru»: что открыть и что положить в буфер. Есть шаблон ссылки
+      поиска — сразу поиск по позиции; нет — главная mc.ru и название позиции в буфер. */
+  function mcFor(name, cfg) {
+    if (cfg.mcSearchUrl) return { url: cfg.mcSearchUrl.replace('{query}', encodeURIComponent(name)), copy: null };
+    return { url: cfg.mcUrl, copy: name };
+  }
+
+  /** «без 1 позиции», «без 2 позиций», «без 21 позиции». */
+  function positionsGenitive(n) { return n % 10 === 1 && n % 100 !== 11 ? 'позиции' : 'позиций'; }
+
+  /** Сегодня «ГГГГ-ММ-ДД» по часам устройства. */
+  function localToday() {
+    var now = new Date(), pad = function (n) { return (n < 10 ? '0' : '') + n; };
+    return now.getFullYear() + '-' + pad(now.getMonth() + 1) + '-' + pad(now.getDate());
+  }
+
   /** Состояние заявки → строки, тонны, доставка, вход в РБ без НДС, BYN, предупреждения. */
   function evaluate(state) {
     var cfg = Object.assign({}, DEFAULTS, state.settings);
-    var prices = state.prices || {};
+    var prices = state.prices || {}, memory = state.memory || {};
+    var today = state.today || localToday();
     var rated = rateFor(state, cfg), rate = rated.rate;
     var rows = [], weighed = [], tons = 0, sum = 0, priced = 0;
 
@@ -122,6 +202,7 @@
       var line = raw.trim();
       if (!line) return;
       var parsed = parseLine(line);
+      if (parsed.row.name) parsed.row.mc = mcFor(parsed.row.name, cfg);
       rows.push(parsed.row);
       if (parsed.exactTons === null) return;
       weighed.push(parsed);
@@ -132,9 +213,16 @@
     var delivery = deliveryFor(round3(tons), state.region || 'moscow', cfg);
     weighed.forEach(function (parsed) {
       var row = parsed.row;
-      row.price = parseInput(prices[row.key]);
+      var price = orderPrice(prices[row.key], today);
+      row.priceInfo = price && priceInfo(price, today, cfg);
+      row.price = price && price.value;
+      // Цены в заявке нет — подсказываем из памяти; в расчёт она идёт, только когда менеджер её подтвердит
+      var remembered = price ? null : storedPrice(memory[row.key]);
+      row.hint = remembered && hintFor(remembered, today, cfg);
+      row.priceNote = !price ? 'нет цены' : row.priceInfo.stale ? STALE : null;
       if (row.price === null || rate === null) return;
-      var perTon = row.price / cfg.vatDivisor * (rate / cfg.rateScale) + (delivery.rate || 0);
+      var noVat = SOURCES[price.source].vat ? row.price / cfg.vatDivisor : row.price;
+      var perTon = noVat * (rate / cfg.rateScale) + (delivery.rate || 0);
       var rowSum = perTon * parsed.exactTons;
       row.entryPerTon = Math.round(perTon);
       row.sum = Math.round(rowSum);
@@ -145,14 +233,18 @@
     var recognized = weighed.length;
     var warnings = [];
     if (rated.missing) warnings.push(rated.missing);
-    else if (priced < recognized) warnings.push('Без цены ' + (recognized - priced) + ' поз. — цену уточнить у снабжения');
+    var unpriced = weighed.filter(function (parsed) { return parsed.row.price === null; }).length;
     var noWeight = rows.filter(function (row) { return row.status === 'noWeight'; }).length;
     if (noWeight) warnings.push('Тоннаж неполный (нет веса у ' + noWeight + ' поз.), ставка доставки может измениться');
+    var stale = weighed.filter(function (parsed) { return parsed.row.priceInfo && parsed.row.priceInfo.stale; }).length;
+    if (stale) warnings.push('Цена устарела у ' + stale + ' поз. — проверьте на mc.ru');
     if (delivery.rate === null) warnings.push('Доставку уточнить у снабжения — вход посчитан без доставки');
 
     return {
       rows: rows, rate: rate, rateInfo: rated.info, warnings: warnings, delivery: delivery,
-      totals: { tons: round3(tons), sum: Math.round(sum), recognized: recognized, priced: priced, noWeight: noWeight }
+      memory: rememberPrices(memory, prices, today),
+      totals: { tons: round3(tons), sum: Math.round(sum), recognized: recognized, priced: priced, noWeight: noWeight,
+        sumNote: unpriced ? 'без ' + unpriced + ' ' + positionsGenitive(unpriced) + ', цену уточнить у снабжения' : null }
     };
   }
 

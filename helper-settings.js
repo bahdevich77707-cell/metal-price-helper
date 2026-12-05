@@ -14,7 +14,14 @@
     deliveryRates: [
       { fromTons: 10, rate: 80 },
       { fromTons: 5, rate: 160 }
-    ]
+    ],
+    // Цена старше стольких дней помечается «цена устарела, проверьте»
+    priceStaleDays: 7,
+    // Кнопка «Найти на mc.ru». Пока шаблона поиска нет, открывается mcUrl, а название
+    // позиции копируется в буфер. Шаблон — ссылка поиска mc.ru, где вместо запроса
+    // стоит {query}: тогда кнопка сразу ищет позицию. Формат пришлёт менеджер из Беларуси
+    mcUrl: 'https://mc.ru/',
+    mcSearchUrl: ''
   };
 
   if (typeof module !== 'undefined' && module.exports) module.exports = settings;

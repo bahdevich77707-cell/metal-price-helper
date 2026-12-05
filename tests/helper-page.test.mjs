@@ -28,6 +28,11 @@ describe('страница помощника', () => {
     assert.ok(html.includes('Цена ориентировочная — окончательную подтверждает снабжение.'));
   });
 
+  test('у цены напоминание «берите цену Москвы» и кнопка «Найти на mc.ru»', () => {
+    assert.ok(html.includes('берите цену Москвы'));
+    assert.ok(html.includes('Найти на mc.ru'));
+  });
+
   test('переключатель «Откуда везём: Москва и МО / другой регион», по умолчанию Москва', () => {
     assert.ok(html.includes('Откуда везём'));
     assert.match(html, /<input type="radio" name="region" value="moscow" checked>\s*Москва и МО/);

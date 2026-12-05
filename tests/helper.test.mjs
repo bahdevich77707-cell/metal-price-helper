@@ -85,13 +85,13 @@ describe('предупреждения и счётчики итога', () => {
     assert.deepEqual(withPrice('80 000', '3,6,5').warnings, ['Курс не похож на число — пример: 3,65', NO_DELIVERY]);
   });
 
-  test('позиция без цены: счётчики и «цену уточнить у снабжения»', () => {
+  test('позиция без цены: счётчики; о цене говорит подпись итога, не предупреждение', () => {
     const text = `${LINE}\nДвутавр 20Б1 — 6 м\nБетон М300 — 5 м3`;
     const keys = H.evaluate({ text }).rows.map((x) => x.key);
     const r = H.evaluate({ text, rate: '3,65', prices: { [keys[0]]: '80 000' } });
     assert.equal(r.totals.recognized, 2);
     assert.equal(r.totals.priced, 1);
-    assert.deepEqual(r.warnings, ['Без цены 1 поз. — цену уточнить у снабжения', NO_DELIVERY]);
+    assert.deepEqual(r.warnings, [NO_DELIVERY]);
   });
 
   test('всё с ценой и курсом, доставка по ставке — предупреждений нет', () => {
@@ -288,5 +288,164 @@ describe('курс НБРБ', () => {
     assert.equal(r.rateInfo.nbrbStatus, 'loading');
     assert.equal(r.rateInfo.alert, false); // ещё ждём — не ошибка
     assert.deepEqual(r.warnings, ['Загружаем курс НБРБ…', NO_DELIVERY]);
+  });
+});
+
+// Сегодня для тестов цен: дата цены и её возраст считаются от него
+const TODAY = '2026-12-05';
+
+describe('цена: дата и источник', () => {
+  test('вписанная цена — сегодняшняя, источник «mc.ru вручную»', () => {
+    const r = withPrice('92 000', '3,65', { today: TODAY });
+    assert.deepEqual(r.rows[0].priceInfo, { value: 92000, date: TODAY, dateText: '05.12',
+      source: 'mc-manual', sourceLabel: 'mc.ru вручную', stale: false });
+  });
+});
+
+// Память цен на устройстве: ключ позиции → цена с датой и источником
+const KEY = H.evaluate({ text: LINE }).rows[0].key;
+const REMEMBERED = { value: 92000, date: '2026-12-01', source: 'mc-manual' };
+
+describe('память цен', () => {
+  test('в новой заявке цена из памяти — подсказка «92 000, вписана 01.12», в сумму не идёт', () => {
+    const r = H.evaluate({ text: LINE, rate: '3,65', today: TODAY, memory: { [KEY]: REMEMBERED } });
+    const row = r.rows[0];
+    assert.equal(row.hint.text, '92 000, вписана 01.12');
+    assert.equal(row.hint.value, 92000);
+    assert.equal(row.hint.sourceLabel, 'mc.ru вручную');
+    assert.equal(row.price, null);
+    assert.equal(row.sum, null);
+    assert.equal(r.totals.priced, 0);
+  });
+
+  test('менеджер подтвердил цену из памяти — она в расчёте со своей датой, подсказки нет', () => {
+    const r = H.evaluate({ text: LINE, rate: '3,65', today: TODAY,
+      memory: { [KEY]: REMEMBERED }, prices: { [KEY]: REMEMBERED } });
+    const row = r.rows[0];
+    assert.equal(row.hint, null);
+    assert.equal(row.price, 92000);
+    assert.equal(row.priceInfo.date, '2026-12-01');
+    assert.equal(row.entryPerTon, 2752); // 92 000 / 1,22 × 0,0365 = 2 752,46
+  });
+
+  test('менеджер вписал свою цену — она сегодняшняя, подсказки нет', () => {
+    const r = H.evaluate({ text: LINE, rate: '3,65', today: TODAY,
+      memory: { [KEY]: REMEMBERED }, prices: { [KEY]: '95 000' } });
+    assert.equal(r.rows[0].hint, null);
+    assert.equal(r.rows[0].priceInfo.value, 95000);
+    assert.equal(r.rows[0].priceInfo.date, TODAY);
+  });
+});
+
+describe('устаревшая цена', () => {
+  const STALE = 'цена устарела, проверьте';
+  const remembered = (date) => ({ value: 92000, date, source: 'mc-manual' });
+  const hintFor = (date, settings) => H.evaluate({ text: LINE, today: TODAY, settings,
+    memory: { [KEY]: remembered(date) } }).rows[0].hint;
+
+  test('ровно 7 дней — ещё не устарела, 8 дней — «цена устарела, проверьте»', () => {
+    const fresh = hintFor('2026-11-28');
+    assert.equal(fresh.stale, false);
+    assert.equal(fresh.text, '92 000, вписана 28.11');
+    const old = hintFor('2026-11-27');
+    assert.equal(old.stale, true);
+    assert.equal(old.text, `92 000, вписана 27.11 — ${STALE}`);
+  });
+
+  test('срок устаревания — из настроек', () => {
+    assert.equal(hintFor('2026-12-03', { priceStaleDays: 1 }).stale, true);
+  });
+
+  test('подтверждённая старая цена идёт в расчёт, но помечена, и итог предупреждает', () => {
+    const old = remembered('2026-11-20');
+    const r = H.evaluate({ text: LINE, rate: '3,65', today: TODAY, memory: { [KEY]: old }, prices: { [KEY]: old } });
+    assert.equal(r.rows[0].entryPerTon, 2752);
+    assert.equal(r.rows[0].priceInfo.stale, true);
+    assert.equal(r.rows[0].priceNote, STALE);
+    assert.ok(r.warnings.includes('Цена устарела у 1 поз. — проверьте на mc.ru'));
+  });
+
+  test('свежая цена без пометок', () => {
+    const r = withPrice('92 000', '3,65', { today: TODAY });
+    assert.equal(r.rows[0].priceNote, null);
+    assert.ok(!r.warnings.some((w) => w.startsWith('Цена устарела')));
+  });
+});
+
+describe('позиция без цены', () => {
+  test('«нет цены», в сумму не идёт, итог подписан «без 1 позиции, цену уточнить у снабжения»', () => {
+    const text = `${LINE}\nДвутавр 20Б1 — 6 м\nБетон М300 — 5 м3`;
+    const r = H.evaluate({ text, rate: '3,65', prices: { [KEY]: '80 000' } });
+    assert.equal(r.rows[0].priceNote, null);
+    assert.equal(r.rows[1].priceNote, 'нет цены');
+    assert.equal(r.rows[1].sum, null);
+    assert.equal(r.totals.sum, 2108); // только 30Б2
+    assert.equal(r.totals.sumNote, 'без 1 позиции, цену уточнить у снабжения');
+  });
+
+  test('подпись склоняется: без 2 позиций, без 5 позиций, без 21 позиции', () => {
+    for (const [n, note] of [[2, 'без 2 позиций'], [5, 'без 5 позиций'], [11, 'без 11 позиций'], [21, 'без 21 позиции']]) {
+      const r = H.evaluate({ text: Array(n).fill(LINE).join('\n'), rate: '3,65' });
+      assert.equal(r.totals.sumNote, `${note}, цену уточнить у снабжения`);
+    }
+  });
+
+  test('подсказка из памяти, пока её не подтвердили, — тоже «нет цены»', () => {
+    const r = H.evaluate({ text: LINE, rate: '3,65', today: TODAY, memory: { [KEY]: REMEMBERED } });
+    assert.equal(r.rows[0].priceNote, 'нет цены');
+    assert.equal(r.totals.sumNote, 'без 1 позиции, цену уточнить у снабжения');
+  });
+
+  test('все позиции с ценой — подписи нет', () => {
+    assert.equal(withPrice('80 000', '3,65').totals.sumNote, null);
+  });
+});
+
+describe('память цен: что запомнить', () => {
+  const OTHER = { 'beam:20Б1': { value: 85000, date: '2026-11-30', source: 'mc-manual' } };
+
+  test('вписанная цена запоминается с сегодняшней датой и источником, остальная память цела', () => {
+    const r = H.evaluate({ text: LINE, today: TODAY, memory: { ...OTHER, [KEY]: REMEMBERED }, prices: { [KEY]: '95 000' } });
+    assert.deepEqual(r.memory, { ...OTHER, [KEY]: { value: 95000, date: TODAY, source: 'mc-manual' } });
+  });
+
+  test('подтверждённая цена из памяти остаётся со своей датой', () => {
+    const r = H.evaluate({ text: LINE, today: TODAY, memory: { [KEY]: REMEMBERED }, prices: { [KEY]: REMEMBERED } });
+    assert.deepEqual(r.memory, { [KEY]: REMEMBERED });
+  });
+
+  test('стёртая или мусорная цена память не портит', () => {
+    for (const typed of ['', 'абв']) {
+      const r = H.evaluate({ text: LINE, today: TODAY, memory: { [KEY]: REMEMBERED }, prices: { [KEY]: typed } });
+      assert.deepEqual(r.memory, { [KEY]: REMEMBERED });
+    }
+  });
+
+  test('испорченная запись в памяти — не подсказка и выбрасывается', () => {
+    const broken = [null, '92000', { value: '92000', date: TODAY, source: 'mc-manual' },
+      { value: 92000, date: '05.12.2026', source: 'mc-manual' }, { value: 92000, date: TODAY, source: 'прайс' }];
+    for (const entry of broken) {
+      const r = H.evaluate({ text: LINE, today: TODAY, memory: { [KEY]: entry } });
+      assert.equal(r.rows[0].hint, null, JSON.stringify(entry));
+      assert.deepEqual(r.memory, {});
+    }
+  });
+});
+
+describe('кнопка «Найти на mc.ru»', () => {
+  test('шаблона поиска нет: открыть mc.ru и скопировать название позиции', () => {
+    assert.deepEqual(H.evaluate({ text: LINE }).rows[0].mc, { url: 'https://mc.ru/', copy: 'Двутавр 30Б2' });
+  });
+
+  test('шаблон поиска задан в настройках: открыть поиск по позиции, без копирования', () => {
+    const settings = { mcSearchUrl: 'https://mc.ru/search/?q={query}' };
+    assert.deepEqual(H.evaluate({ text: LINE, settings }).rows[0].mc,
+      { url: 'https://mc.ru/search/?q=%D0%94%D0%B2%D1%83%D1%82%D0%B0%D0%B2%D1%80%2030%D0%912', copy: null });
+  });
+
+  test('у позиции без веса кнопка тоже есть, у нераспознанной строки — нет', () => {
+    const r = H.evaluate({ text: 'Двутавр 99Б9 — 10 м\nБетон М300 — 5 м3' });
+    assert.equal(r.rows[0].mc.copy, 'Двутавр 99Б9');
+    assert.equal(r.rows[1].mc, null);
   });
 });
