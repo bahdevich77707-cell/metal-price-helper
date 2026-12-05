@@ -21,8 +21,19 @@ describe('каркас', () => {
     assert.match(header, /<a[^>]*href="calc\.html"[^>]*>Калькулятор веса/);
   });
 
-  test('ссылки на помощника пока нет: появится после приёмки 5 заявок (#13)', () => {
-    assert.ok(!html.includes('helper.html'));
+  test('главная кнопка первого экрана «Попробовать помощника» ведёт на помощника', () => {
+    const s = section('hero');
+    const first = s.match(/<a\s[^>]*class="([^"]*\bbtn\b[^"]*)"[^>]*>([\s\S]*?)<\/a>/);
+    assert.ok(first, 'нет кнопки в hero');
+    assert.ok(!/\bbtn-secondary\b/.test(first[1]), 'первая кнопка hero должна быть главной, не btn-secondary');
+    assert.match(first[0], /href="helper\.html"/);
+    assert.equal(first[2].trim(), 'Попробовать помощника');
+  });
+
+  test('Telegram в первом экране остаётся второстепенной кнопкой', () => {
+    const a = section('hero').match(/<a\s[^>]*class="[^"]*\bcontact-tg\b[^"]*"[^>]*>/);
+    assert.ok(a, 'нет contact-tg в hero');
+    assert.match(a[0], /\bbtn-secondary\b/);
   });
 
   test('поисковикам запрещено индексировать', () => {

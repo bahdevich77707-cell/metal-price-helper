@@ -83,7 +83,12 @@ section { padding: 3rem 0; }
   font-size: 0.875rem;
 }
 .lead { font-size: 1.125rem; max-width: 40rem; }
-.hero-cta { margin-bottom: 0.75rem; }
+.hero-cta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 0.75rem;
+}
 .cta-actions {
   display: flex;
   flex-wrap: wrap;
@@ -177,7 +182,10 @@ footer .muted { margin: 0; }
     <div class="container">
       <h1>Цена входа в РБ за несколько минут — без ожидания снабжения</h1>
       <p class="lead">Помощник берёт заявку клиента, выделяет в ней металл, находит поставщика и считает цену входа с доставкой и НДС.</p>
-      <p class="hero-cta"><a class="btn contact-tg" href="https://t.me/andbogde">Проверить на своей заявке</a></p>
+      <div class="hero-cta">
+        <a class="btn" href="helper.html">Попробовать помощника</a>
+        <a class="btn btn-secondary contact-tg" href="https://t.me/andbogde">Проверить на своей заявке</a>
+      </div>
       <p class="muted">Пилот: заявку проверяем вручную, ответ — в тот же рабочий день. Цена ориентировочная — окончательную подтверждает снабжение.</p>
     </div>
   </section>
