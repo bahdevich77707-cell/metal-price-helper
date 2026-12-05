@@ -105,6 +105,12 @@ describe('первый экран', () => {
     assert.ok(a[0].includes('href="https://t.me/andbogde"'));
   });
 
+  test('ручная проверка в hero относится к Telegram, а не к помощнику', () => {
+    const muted = section('hero').match(/<p class="muted">([\s\S]*?)<\/p>/);
+    assert.ok(muted, 'нет p.muted в hero');
+    assert.match(muted[1], /Telegram[^.]*вручную|вручную[^.]*Telegram/);
+  });
+
   test('срок ответа в hero: рабочий день, без «сразу»', () => {
     const s = section('hero');
     assert.ok(s.includes('рабочий день'));
