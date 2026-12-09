@@ -139,7 +139,8 @@ describe('проблема и решение', () => {
   });
 
   test('problem: диапазоны «сейчас» и «несколько минут»', () => {
-    const s = section('problem');
+    // &nbsp; держит «1 час» на одной строке на телефоне; для проверки текста это обычный пробел
+    const s = section('problem').replace(/&nbsp;/g, ' ');
     assert.ok(s.includes('27 мин – 1 час'));
     assert.ok(s.includes('3 часа – 2 дня'));
     assert.ok(s.includes('несколько минут'));
