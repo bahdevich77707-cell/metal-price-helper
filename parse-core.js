@@ -18,8 +18,8 @@
   var CYR = 'А-ЯЁа-яё';
   // Метры, в том числе погонные: «м», «м.п.», «п.м.», «мп»
   var METERS = 'м\\.?\\s?п\\.?|п\\.?\\s?м\\.?|мп|пм|метр(?:а|ов)?|м';
-  // Единицы количества, длинные формы раньше коротких
-  var UNIT = 'тонн[аы]?|тн|т|' + METERS + '|штук[аи]?|шт|лист(?:ов|а)?';
+  // Единицы количества, длинные формы раньше коротких. Килограммы сразу переводятся в тонны
+  var UNIT = 'кг|килограмм(?:а|ов)?|тонн[аы]?|тн|т|' + METERS + '|штук[аи]?|шт|лист(?:ов|а)?';
 
   function num(s) { return parseFloat(s.replace(/\s/g, '').replace(',', '.')); }
   /** Число так, как его пишет менеджер: 1.5 → «1,5». */
@@ -28,6 +28,7 @@
 
   function unitOf(s) {
     var u = s.toLowerCase().replace(/[\s.]/g, '');
+    if (/^к/.test(u)) return 'кг';
     if (/^т/.test(u)) return 'т';
     if (/^шт/.test(u)) return 'шт';
     if (/^лист/.test(u)) return 'лист';
@@ -37,10 +38,12 @@
   // Сортамент — по первому слову строки (после номера строки таблицы). id — как в калькуляторе веса.
   // zinc — как назвать оцинкованную: у неё своя цена, поэтому и своя позиция
   var KINDS = [
+    // «Труба Ду20х2.8» — по условному проходу Ду бывает только ВГП
     { id: 'vgp', name: 'Труба ВГП', zinc: 'оцинкованная',
-      re: /^(?:труб[аы]?\s+(?:[а-яё]+\s+)?(?:вгп|водогазопроводн[а-яё]*)|вгп)/i },
+      re: /^(?:труб[аы]?\s+(?:[а-яё]+\s+)?(?:вгп|водогазопроводн[а-яё]*)|вгп|труб[аы]?(?:\s+стальн[а-яё]*)?\s+(?=ду\.?\s*\d))/i },
+    // «Труба Пр Уг», «Тр. пр.» — сокращения профильной
     { id: 'pipe-prof', name: 'Труба профильная',
-      re: /^(?:труб[аы]?\s+(?:профильн|квадратн|прямоугольн)[а-яё]*|(?:профильн|квадратн|прямоугольн)[а-яё]*\s+труб[а-яё]*|профил[ьи](?![а-яё])|профтруб[а-яё]*)/i },
+      re: /^(?:труб[аы]?\s+(?:профильн|квадратн|прямоугольн)[а-яё]*|(?:профильн|квадратн|прямоугольн)[а-яё]*\s+труб[а-яё]*|профил[ьи](?![а-яё])|профтруб[а-яё]*|тр(?:уб[аы]?|\.)?\s*пр(?:оф)?\.?(?:\s*(?:уг|кв)\.?)?(?![а-яё]))/i },
     { id: 'pipe', name: 'Труба', re: /^труб[аы]?(?:\s+(?:электросварн|бесшовн|стальн|кругл)[а-яё]*)*(?![а-яё])/i },
     { id: 'beam', name: 'Двутавр', re: /^(?:двутавр[а-яё]*|балк[аи](?:\s+двутавров[а-яё]*)?)/i },
     { id: 'channel', name: 'Швеллер', re: /^швеллер[а-яё]*/i },
@@ -96,16 +99,39 @@
   }
 
   var GOST = /(?:ГОСТ|GOST)\s*(Р\s*)?(\d+(?:\.\d+)?)(?:\s*[-–]\s*(\d{1,4}))?/gi;
-  // Марка стали: С245, С 345, 09Г2С, 10ХСНД, Ст3сп
+  // Стандарты, кроме ГОСТ: «СТО ММК-7-006-2013», «ТУ 14-1-5555-2000», «ТС 13657842-414-2013»
+  var STANDARD = /(?:СТО|ТУ|ТС)\s*[А-ЯЁA-Z]{0,5}[\s-]*\d[\d.\-]*\d/g;
+  // Покрытие оцинковки — класс, а не размер: «Zn120», «Zn 275», «Ц100»
+  var ZINC_COAT = new RegExp('(?:^|[^' + CYR + '\\w])((?:Zn|Ц)\\s?\\d{1,3})(?!\\d)', 'g');
+  // Класс прочности листа по ГОСТ 16523: «ОК370В» — не размер
+  var STRENGTH_CLASS = new RegExp('(?:^|[^' + CYR + '\\w])(ОК\\s?\\d{3}[А-ЯЁ]?)(?!\\d)', 'g');
+  var ZINC_WORD =new RegExp('оцинк|(?:^|[^' + CYR + '])(?:ГЦ|оц\\.)(?![' + CYR + '])|Zn\\s?\\d', 'i');
+  var COLD_WORD = /х\/к|холоднокат/i;
+  // Марка по-ММК: «345-15-09Г2С-КП-ГС» — класс прочности, категория, марка, признаки
+  var MMK_GRADE = new RegExp('(?:^|[^\\d])\\d{3}-\\d{1,2}-(\\d{2}[ГХСНДТЮФ]\\d?[ГХСНДТЮФ][А-ЯЁ\\d]*)(?:-[А-ЯЁ]{1,3})*', 'g');
+  // Марка стали: С245, С255-4, 09Г2С, 09Г2С-15, 10ХСНД, Ст3сп, ст3сп/пс5, «ст3 пс 5», Ст3сп-5, 08пс
   var GRADES = [
-    new RegExp('(?:^|[^' + CYR + '\\w])([СC]\\s?\\d{3}(?:[А-ЯЁ]\\d?)?)(?![\\d' + CYR + '])', 'g'),
-    new RegExp('(?:^|[^' + CYR + '\\w-])(\\d{2}[ГХСНДТЮФ]\\d?[ГХСНДТЮФ][А-ЯЁ\\d]*)(?![\\d' + CYR + '])', 'g'),
-    new RegExp('(?:^|[^' + CYR + '])((?:сталь|ст)\\.?\\s?\\d{1,2}(?:\\s?(?:сп|пс|кп)\\d?)?)(?![\\d' + CYR + '])', 'gi')
+    new RegExp('(?:^|[^' + CYR + '\\w])([СC]\\s?\\d{3}(?:[А-ЯЁ]\\d?)?(?:-\\d)?)(?![\\d' + CYR + '])', 'g'),
+    new RegExp('(?:^|[^' + CYR + '\\w-])(\\d{2}[ГХСНДТЮФ]\\d?[ГХСНДТЮФ][А-ЯЁ\\d]*(?:-\\d{1,2})?)(?![\\d' + CYR + '])', 'g'),
+    // Цифра категории через пробел («ст3 пс 5») — только через обычный пробел и перед тире,
+    // точкой с запятой или концом строки, иначе это количество: «Ст3сп 5 т», «Ст3сп ⇥ 0,056»
+    new RegExp('(?:^|[^' + CYR + '])((?:сталь|ст)\\.?\\s?\\d{1,2}(?:\\s?(?:сп|пс|кп)(?:\\d|[ \\u00a0]\\d(?= *(?:[-–—;]|$)))?)?' +
+      '(?:\\/(?:сп|пс|кп)\\d?)?(?:-\\d)?)(?![\\d' + CYR + '])', 'gi'),
+    new RegExp('(?:^|[^' + CYR + '\\w])(0\\d(?:пс|кп|сп|Ю)\\d?)(?![\\d' + CYR + '])', 'gi')
   ];
-  // Класс арматуры: А500С, A400, А-III, в том числе строчными («а500с») — марка, а не размер
-  var REBAR_CLASS = new RegExp('(?:^|[^' + CYR + '\\w])([АA]\\s?-?\\s?(?:\\d{3}[СC]?|I{1,3}V?|IV))(?![\\d' + CYR + '\\w])', 'gi');
-  // Знак диаметра перед числом: Ø12, ф12, d12
-  var DIAMETER = new RegExp('(^|[^' + CYR + '\\w])(?:[фФdD]\\.?|[Øø⌀])\\s*(?=\\d)', 'g');
+  // Класс арматуры: А500С, A400, А-III, в том числе строчными («а500с»), и по СТБ — S500, S240:
+  // марка, а не размер
+  var REBAR_CLASS = new RegExp('(?:^|[^' + CYR + '\\w])([АA]\\s?-?\\s?(?:\\d{3}[СC]?|I{1,3}V?|IV)|[SsСс]\\s?-?\\s?(?:240|400|500|540|800))(?![\\d' + CYR + '\\w])', 'gi');
+  // Знак диаметра перед числом: Ø12, ф12, d12, д76
+  var DIAMETER = new RegExp('(^|[^' + CYR + '\\w])(?:[фФdDдД]\\.?|[Øø⌀])\\s*(?=\\d)', 'g');
+  // Маркер списка в начале строки: «*Лист», «- труба», «• уголок»
+  var LEAD_MARK = /^\s*[-–—*•·]+\s*(?=[А-ЯЁа-яёA-Za-z\d])/;
+  // Приписка завода после количества: «0,536 т -ВМЗ», «0,36 тВМЗ», «20,02 м -(ВМЗ)»
+  var MAKER_TAIL = new RegExp('(' + NUM + '\\s*(?:' + UNIT + '))\\.?\\s*[-–—]?\\s*\\(?([А-ЯЁA-Z]{2,6})\\)?[\\s.,;]*$');
+  // Толщина листа в скобках у ММК: «Лист ГЦ … (0,65)», «Лист г/к … (12-09Г2С)»
+  var PAREN_THICK = /\((\d{1,3}(?:[.,]\d+)?)(?:-[А-ЯЁ\d]+)?\)/;
+  // Ширина и длина листа через дефис: «1400-2500»
+  var DASH_WL = /(?:^|[^\d-])(\d{3,4})\s?-\s?(\d{3,5})(?![\d-])/;
   var DATE = /\d{1,2}\.\d{1,2}\.\d{2,4}/g;
   // Количество через запятую без пробела сразу после размера: «10*1500*6000,2т», «30б2,2т».
   // Только после размера из трёх чисел или с буквой двутавра/швеллера (30Б2, 20ДБ1, 16П),
@@ -136,7 +162,16 @@
   /** Количество в конце строки и где оно стоит. unsure — неясно, где кончается размер и
       начинается количество: «Арматура 12 100 м» — 100 м Ø12 или 12 100 м? */
   function findQty(work) {
+    var q = findQtyAsWritten(work);
+    // Килограммы — сразу в тонны: дальше всё считается в тоннах
+    if (q && q.unit === 'кг') { q.qty = parseFloat((q.qty / 1000).toPrecision(12)); q.unit = 'т'; }
+    return q;
+  }
+
+  function findQtyAsWritten(work) {
     var m = QTY_AFTER.exec(work);
+    // «кассеты по 5 кг», «упаковка по 250 кг» — фасовка, а не сколько заказано
+    if (m && /(?:^|[^А-ЯЁа-яё])по\s*$/i.test(work.slice(0, m.index))) m = null;
     if (m) {
       var q = { qty: num(m[1]), unit: unitOf(m[2]), start: m.index, length: m[0].length, unsure: false };
       if (/^\d{3}(?:[.,]\d+)?$/.test(m[1])) {
@@ -180,8 +215,15 @@
     // Номер и серия: «30Б2», «40Ш1», «35К1,5», «30 Б 2», «20» (с уклоном полок). ГОСТ балки
     // в строке — масса по нему, а не по ГОСТу по умолчанию (у 30Б2 по ГОСТ 26020-83 она другая)
     beam: function (area, ctx) {
-      var m = /(\d{1,3})(?:\s?([ДдБбШшКкСсМмBbKkCcMm]{1,2})\s?(\d{1,2}(?:,5)?)?)?(?![\d\wА-ЯЁа-яё])/.exec(area);
-      if (!m) return null;
+      // Номер — первое число после слова «двутавр». С незнакомой буквой («18У») размер не
+      // выдумываем по другим числам строки: показываем как написано, веса нет
+      var at = area.search(/\d/);
+      if (at < 0) return null;
+      var m = /^(\d{1,3})(?:\s?([ДдБбШшКкСсМмBbKkCcMm]{1,2})\s?(\d{1,2}(?:,5)?)?)?(?![\d\wА-ЯЁа-яё])/.exec(area.slice(at));
+      if (!m) {
+        var raw = /^\d{1,3}[А-ЯЁа-яёA-Za-z]{0,3}\d{0,2}/.exec(area.slice(at))[0];
+        return { size: raw.toUpperCase(), used: [raw], note: NO_SIZE };
+      }
       var letters = (m[2] || '').toUpperCase().replace(/B/g, 'Б').replace(/K/g, 'К').replace(/C/g, 'С').replace(/M/g, 'М');
       var size = m[1] + letters + (m[3] || '');
       var gost = BEAM_GOSTS.filter(function (g) { return ctx.gosts.indexOf(g) >= 0; })[0];
@@ -198,6 +240,8 @@
     pipe: function (area) {
       var g = dimGroups(area)[0];
       if (g && g.nums.length === 3) { var prof = SIZES['pipe-prof'](area); prof.kind = 'pipe-prof'; return prof; }
+      // Только диаметр («Э/С д76»): труба понятна, стенку уточнит менеджер
+      if (g && g.nums.length === 1) return { size: commaText(g.nums[0]), used: [g.text], note: 'не указана стенка трубы' };
       return fromDims(area, 2, 2, function (d) { return { size: d.map(commaText).join('×'), params: { d: d[0], s: d[1] } }; });
     },
     // По Ду («Ду 20», «20») или наружному Ø («26,8»), серия — по стенке или словом
@@ -257,9 +301,18 @@
       });
     },
     // «16 мм 1,5×3», «0,5х1250х2500», «1250х2500х2» (толщина в конце), «10 мм» (без размера листа)
-    sheet: function (area) {
+    sheet: function (area, ctx) {
       var g = dimGroups(area), d, used;
+      var dash = DASH_WL.exec(area);
       if (g[0] && g[0].nums.length === 3) { d = g[0].nums; used = [g[0].text]; }
+      else if (ctx.parenThick !== null) {
+        // ММК: толщина в скобках, ширина-длина — «1400-2500» или «1500*6000»
+        var pair = g.filter(function (x) { return x.nums.length === 2 && Math.min(x.nums[0], x.nums[1]) >= 500; })[0];
+        d = [ctx.parenThick];
+        used = [];
+        if (dash) { d.push(num(dash[1]), num(dash[2])); used.push(dash[0].replace(/^[^\d]/, '')); }
+        else if (pair) { d = d.concat(pair.nums); used.push(pair.text); }
+      }
       else if (g[0] && g[0].nums.length === 1) {
         var wl = g[1] && g[1].nums.length === 2;
         d = wl ? [g[0].nums[0]].concat(g[1].nums) : g[0].nums;
@@ -274,6 +327,8 @@
       }
       // Ширина и длина листа — в метрах; больше 20 — значит, написаны в миллиметрах
       var w = d.slice(1).map(function (x) { return x > 20 ? x / 1000 : x; });
+      // Ширина — меньшая сторона: «6000х1500х4» и «4х1500х6000» — один и тот же лист
+      if (w.length === 2 && w[0] > w[1]) w = [w[1], w[0]];
       return { size: commaText(d[0]) + ' мм' + (w.length ? ' ' + w.map(commaText).join('×') : ''),
         params: { t: d[0], w: w[0], l: w[1] }, used: used };
     }
@@ -362,8 +417,12 @@
       не узнан. tons — точные тонны или null. */
   function parseLine(line) {
     var work = line.replace(DATE, function (d) { return spaces(d.length); }).replace(GLUED_QTY, '$1, ');
+    var mark = LEAD_MARK.exec(work);
+    if (mark) work = blank(work, 0, mark[0].length);
     var lead = ROW_NUMBER.exec(work);
     if (lead) work = blank(work, 0, lead[0].length);
+    var maker = MAKER_TAIL.exec(work);
+    if (maker) work = blank(work, maker.index + maker[1].length, maker[0].length - maker[1].length);
     var start = work.search(/\S/), kind = null;
     var notMetalWord = start >= 0 && NON_METAL.test(work.slice(start)) && !STEEL_WORD.test(line);
     if (notMetalWord || NOT_STEEL.test(line)) return { nonMetal: true };
@@ -377,15 +436,22 @@
     work = blank(work, 0, kind.end);
 
     var gosts = [], grades = [];
-    work = cut(work, GOST, function (m) {
-      var g = 'ГОСТ ' + (m[1] ? 'Р ' : '') + m[2] + (m[3] ? '-' + m[3] : '');
-      if (gosts.indexOf(g) < 0) gosts.push(g);
-    });
+    function addGost(g) { if (gosts.indexOf(g) < 0) gosts.push(g); }
+    function addGrade(g) { if (grades.indexOf(g) < 0) grades.push(g); }
+    work = cut(work, GOST, function (m) { addGost('ГОСТ ' + (m[1] ? 'Р ' : '') + m[2] + (m[3] ? '-' + m[3] : '')); });
+    work = cut(work, STANDARD, function (m) { addGost(m[0].replace(/\s+/g, ' ').trim()); });
+    work = cut(work, ZINC_COAT, function () {}, 1);
+    work = cut(work, STRENGTH_CLASS, function () {}, 1);
+    // Толщина листа в скобках (ММК) — до того, как скобки сотрутся
+    var pt = kind.id === 'sheet' && PAREN_THICK.exec(work.slice(kind.end));
+    work = cut(work, MMK_GRADE, function (m) { addGrade(m[1]); });
     (kind.id === 'rebar' ? [REBAR_CLASS] : []).concat(GRADES).forEach(function (re) {
       work = cut(work, re, function (m) {
         // «С 245» и латинские A, C — к одному написанию, остальное — как в письме
         var g = (re === REBAR_CLASS ? m[1].toUpperCase() : m[1]).replace(/^[СC]\s+(?=\d)/, 'С').replace(/^A/, 'А').replace(/^C/, 'С').replace(/(\d)C$/, '$1С');
-        if (grades.indexOf(g) < 0) grades.push(g);
+        // Класс арматуры по СТБ — латиницей, как бы его ни написали: «s500», «С500» → «S500»
+        if (re === REBAR_CLASS && /^[SС]\s?-?\s?\d{3}$/.test(g)) g = 'S' + g.replace(/\D/g, '');
+        addGrade(g);
       }, 1);
     });
 
@@ -405,16 +471,25 @@
     work = found.work;
 
     var area = work.slice(kind.end, end).replace(/(\d)\s*мм\.?/g, '$1 ').replace(DIAMETER, '$1 ');
-    var zinc = !!kind.zinc && /оцинк/i.test(line);
-    var s = SIZES[kind.id](area, { match: kind.match, line: line, zinc: zinc, gosts: gosts });
+    // Длина хлыста в мм последним числом размера: «40х3,5х12000», «15*15*1.5*6000», «5*40*6000».
+    // У листа три числа — это толщина, ширина и длина, их не трогаем
+    var g0 = kind.id !== 'sheet' && dimGroups(area)[0];
+    if (g0 && g0.nums.length >= 2 && g0.nums[g0.nums.length - 1] >= 1000) {
+      var mm = g0.nums[g0.nums.length - 1];
+      area = area.replace(g0.text, g0.text.replace(new RegExp(BY + NUM + '$'), ''));
+      if (!length) length = { from: mm / 1000, to: null };
+    }
+    var zinc = !!kind.zinc && ZINC_WORD.test(line);
+    var cold = kind.id === 'sheet' && !zinc && COLD_WORD.test(line);
+    var s = SIZES[kind.id](area, { match: kind.match, line: line, zinc: zinc, gosts: gosts, parenThick: pt ? num(pt[1]) : null });
     if (!s) return null;
     if (s.kind) kind = kindById(s.kind);
     // Число, которое не ушло ни в размер, ни в количество, ни в длину, — строку поняли не до конца
     var rest = area;
     (s.used || []).forEach(function (u) { rest = rest.replace(u, ' '); });
 
-    var pos = { kind: kind.id, key: kind.id + (zinc ? '-zinc' : '') + ':' + s.size,
-      name: kind.name + (zinc ? ' ' + kind.zinc : '') + ' ' + s.size,
+    var pos = { kind: kind.id, key: kind.id + (zinc ? '-zinc' : '') + (cold ? '-cold' : '') + ':' + s.size,
+      name: kind.name + (zinc ? ' ' + kind.zinc : '') + (cold ? ' х/к' : '') + ' ' + s.size,
       qty: q ? q.qty : null, unit: q ? q.unit : null,
       length: length && !length.to ? length.from : null,
       lengthText: length ? commaText(length.from) + (length.to ? '–' + commaText(length.to) : '') + ' м' : null,
@@ -427,8 +502,42 @@
     return pos;
   }
 
+  // Заголовок таблицы, у которой последняя колонка — тонны: «Всего, тн.», «вес, тн», «Количество, т»
+  var TONS_HEADER = new RegExp('(?:вес|всего|масса|кол-?во|количество)\\s*[,.(]?\\s*(?:в\\s+)?(?:тн|тонн[аы]?|т)\\.?\\)?(?![' + CYR + '])', 'i');
+  var BARE_NUMBER = /^\d+(?:[.,]\d+)?$/;
+
+  /** Подсказка из строки-заголовка таблицы для следующих строк: { tonsCol } — номер колонки
+      с тоннами; заголовок в две строки («вес, тн» отдельной строкой) — -1, последняя колонка.
+      Строка с позицией — не заголовок: null. */
+  function tableHint(line) {
+    if (!TONS_HEADER.test(line)) return null;
+    var pos = parseLine(line);
+    if (pos && !pos.nonMetal) return null;
+    var cells = line.split('\t');
+    if (cells.length < 2) return { tonsCol: -1 };
+    for (var i = 0; i < cells.length; i++) if (TONS_HEADER.test(cells[i])) return { tonsCol: i };
+    return null;
+  }
+
+  /** Строка таблицы (колонки через табуляцию) → строка, как в письме, по подсказке заголовка:
+      число в колонке тонн — тонны; другие числа без единицы (номер строки, метры, габарит)
+      отбрасываются, номер ГОСТа без слова «ГОСТ» — со словом. Не таблица или в колонке тонн
+      не число — строка как есть. */
+  function tableRow(line, hint) {
+    if (!hint || line.indexOf('\t') < 0) return line;
+    var cells = line.split('\t').map(function (c) { return c.trim(); });
+    var at = hint.tonsCol;
+    if (at < 0) { at = cells.length - 1; while (at >= 0 && !cells[at]) at--; }
+    if (at < 1 || !BARE_NUMBER.test(cells[at] || '')) return line;
+    var kept = cells.filter(function (c, i) {
+      return i !== at && c && !/^[\d\s.,]+$/.test(c) && !/м²|м2|\(\s*\d+\s*лист/i.test(c);
+    }).map(function (c) { return /^\d{3,5}-\d{2,4}$/.test(c) ? 'ГОСТ ' + c : c; });
+    // Колонки остаются колонками: название позиции — первая из них
+    return kept.length ? kept.join('\t') + '\t' + cells[at] + ' т' : line;
+  }
+
   // NEED_LENGTH — пометка штук без длины хлыста: у такой строки свой статус
-  var api = { parseLine: parseLine, NEED_LENGTH: NEED_LENGTH };
+  var api = { parseLine: parseLine, tableHint: tableHint, tableRow: tableRow, NEED_LENGTH: NEED_LENGTH };
   if (isNode) module.exports = api;
   else root.ParseCore = api;
 })(this);

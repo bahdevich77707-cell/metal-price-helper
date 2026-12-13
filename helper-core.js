@@ -75,10 +75,12 @@
   /** Строка письма и правки менеджера → строка таблицы с тоннами в 3 знака, как их видит
       менеджер: по ним и суммы. Тонн нет (null), если строку не узнали или вес не определён
       (почему — в note): это металл без веса. */
-  function parseLine(line, edit) {
+  function parseLine(line, edit, hint) {
     var row = unrecognizedRow(line);
-    var edited = editedLine(line, edit);
-    var pos = Parse.parseLine(edited ? edited.line : line);
+    // Строка таблицы — как её понял заголовок (тонны в последней колонке); в таблице видна исходная
+    var text = Parse.tableRow(line, hint);
+    var edited = editedLine(text, edit);
+    var pos = Parse.parseLine(edited ? edited.line : text);
     if (pos && pos.nonMetal) row.status = 'nonMetal';
     if (!pos || pos.nonMetal) return row;
     ['kind', 'key', 'name', 'length', 'lengthText', 'qty', 'unit', 'grade', 'gost', 'beamGost', 'note', 'kg'].forEach(function (f) { row[f] = pos[f]; });
@@ -388,9 +390,11 @@
     var rows = [], metal = [], weighed = [], calcs = [], tons = 0, sum = 0, priced = 0;
     var edits = state.edits || {};
 
+    var hint = null; // что сказал заголовок таблицы о колонках: 'tons' — последняя колонка тонны
     nonEmptyLines(state.text).forEach(function (line, id) {
       var edit = edits[id] || {};
-      var row = parseLine(line, edit);
+      hint = Parse.tableHint(line) || hint;
+      var row = parseLine(line, edit, hint);
       row.id = id;
       row.deleted = !!edit.deleted;
       row.statusText = STATUS_TEXT[row.status] || null;
