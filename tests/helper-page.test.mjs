@@ -11,9 +11,10 @@ describe('страница помощника', () => {
     assert.ok(html.includes('<meta name="robots" content="noindex, nofollow">'));
   });
 
-  test('только свои скрипты: калькулятор, настройки, ядро разбора, ядро помощника — по порядку и существуют', () => {
+  test('только свои скрипты по порядку зависимостей и существуют: ядра читают друг друга из window', () => {
     const srcs = [...html.matchAll(/<script[^>]*src="([^"]*)"/g)].map((m) => m[1]);
-    assert.deepEqual(srcs, ['calc-core.js', 'helper-settings.js', 'parse-core.js', 'helper-core.js']);
+    assert.deepEqual(srcs, ['calc-core.js', 'helper-settings.js', 'parse-core.js', 'xls-core.js', 'zip-core.js',
+      'mc-price-core.js', 'offer-core.js', 'match-core.js', 'sources-core.js', 'drive.js', 'helper-core.js']);
     for (const s of srcs) assert.ok(existsSync(new URL('../' + s, import.meta.url)), `нет файла ${s}`);
   });
 
@@ -23,7 +24,7 @@ describe('страница помощника', () => {
   });
 
   test('подписи цены и курса, оговорка про ориентировочную цену', () => {
-    assert.ok(html.includes('Цена mc.ru, ₽/т с НДС'));
+    assert.ok(html.includes('Цена, ₽/т с НДС'));
     assert.ok(html.includes('BYN за 100 RUB'));
     assert.ok(html.includes('Цена ориентировочная — окончательную подтверждает снабжение.'));
   });
@@ -31,6 +32,20 @@ describe('страница помощника', () => {
   test('у цены напоминание «берите цену Москвы» и кнопка «Найти на mc.ru»', () => {
     assert.ok(html.includes('берите цену Москвы'));
     assert.ok(html.includes('Найти на mc.ru'));
+  });
+
+  test('блок «Источники цен»: вход через Google, статус, список файлов', () => {
+    assert.match(html, /<button[^>]*id="drive-sign"[^>]*>Войти через Google и обновить<\/button>/);
+    assert.match(html, /id="sources-status"[^>]*role="status"/);
+    assert.match(html, /<ul[^>]*id="sources-list"/);
+    assert.ok(html.includes('Источники цен'));
+  });
+
+  test('заявка файлом Excel: кнопка, поле выбора .xlsx/.xls, сообщение про PDF и сканы', () => {
+    assert.match(html, /<button[^>]*id="load-excel"[^>]*>Загрузить Excel<\/button>/);
+    assert.match(html, /<input[^>]*type="file"[^>]*id="excel-file"[^>]*accept="\.xlsx,\.xls"/);
+    assert.ok(html.includes('PDF и сканы'));
+    assert.match(html, /id="file-status"[^>]*role="status"/);
   });
 
   test('кнопка «Показать расчёт по шагам» раскрывает блок шагов', () => {

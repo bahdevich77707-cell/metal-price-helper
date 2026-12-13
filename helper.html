@@ -69,6 +69,17 @@ td.price input { text-align: right; }
 tfoot td { font-weight: 700; border-bottom: 0; }
 .src { display: block; color: var(--muted); font-size: .875rem; font-weight: 400; }
 .bad { color: var(--warn); font-weight: 600; }
+.match { display: block; margin-top: 6px; font-size: .875rem; color: var(--muted); }
+.match > span { display: block; margin: 3px 0; overflow-wrap: anywhere; }
+.match .in-calc { color: var(--ink); font-weight: 600; }
+.match .tag { display: inline-block; padding: 0 6px; border-radius: 999px; font-size: .75rem; font-weight: 600; color: #fff; background: var(--brand); }
+.match .hint { padding: 2px 8px; border-radius: 6px; color: #5C4300; background: #FFF4D6; }
+.match .link-btn { min-height: 32px; font-size: .875rem; }
+.drop-over { outline: 3px dashed var(--accent); outline-offset: 2px; }
+.sources-list { margin: 8px 0 0; padding: 0; list-style: none; font-size: .9375rem; }
+.sources-list li { padding: 4px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.sources-list li:last-child { border-bottom: 0; }
+.file-name { color: var(--muted); font-size: .875rem; }
 .empty { color: var(--muted); }
 .n { display: none; }
 select {
@@ -140,13 +151,27 @@ footer { padding: 24px 0 40px; }
     «Скопировать» кладёт в буфер таблицу для Excel или письма и сводку под ней.
     Заявка сохраняется на этом устройстве и переживёт обновление страницы; «Новая заявка» очищает её, память цен остаётся.</p>
 
-  <section class="card">
+  <section class="card" id="order-card">
     <label for="text">Заявка клиента</label>
     <textarea id="text" placeholder="Двутавр 30Б2 (12м) С245 — 24 м&#10;Профиль 20×20×2 (6 м.п.) — 5 шт&#10;Лист 16 мм 1,5×3 — 4 листа"></textarea>
+    <p class="muted">Заявку в Excel (.xlsx, .xls) можно перетащить сюда или загрузить кнопкой — она станет текстом заявки. PDF и сканы пока не читаем: скопируйте из них текст.</p>
     <div class="actions">
       <button class="btn" type="button" id="parse">Разобрать</button>
+      <button class="btn secondary" type="button" id="load-excel">Загрузить Excel</button>
       <button class="btn secondary" type="button" id="new-order">Новая заявка</button>
+      <input type="file" id="excel-file" accept=".xlsx,.xls" hidden>
     </div>
+    <p class="muted" id="file-status" role="status"></p>
+  </section>
+
+  <section class="card" id="sources-card">
+    <h2>Источники цен</h2>
+    <p class="muted">Спецпредложения (СП) и прайс Металл Сервиса (МС) лежат в общей папке снабжения на Google Диске. У каждой позиции заявки помощник сначала ищет её в СП, потом в прайсе МС и считает вход по найденной цене. Совпадением считается только та же позиция: марка, раскрой листа, вид трубы. Похожее показывается подсказкой, без цены.</p>
+    <div class="actions">
+      <button class="btn secondary" type="button" id="drive-sign">Войти через Google и обновить</button>
+      <span class="copy-status muted" id="sources-status" role="status"></span>
+    </div>
+    <ul class="sources-list" id="sources-list"></ul>
   </section>
 
   <section class="card">
@@ -160,12 +185,13 @@ footer { padding: 24px 0 40px; }
       <label><input type="radio" name="region" value="moscow" checked> Москва и МО</label>
       <label><input type="radio" name="region" value="other"> другой регион</label>
     </fieldset>
-    <p class="muted">Цена mc.ru, ₽/т с НДС — берите цену Москвы. <span id="mc-help">«Найти на mc.ru» откроет сайт и скопирует
-      название позиции: вставьте его в поиск.</span> Вписанная цена запоминается на этом устройстве и подсказывается в следующей заявке.</p>
+    <p class="muted">Цена, ₽/т с НДС: из СП или прайса МС подставляется сама, с источником и датой; своя цена с mc.ru главнее — берите цену Москвы.
+      <span id="mc-help">«Найти на mc.ru» откроет сайт и скопирует название позиции: вставьте его в поиск.</span>
+      Вписанная цена запоминается на этом устройстве и подсказывается в следующей заявке.</p>
     <div class="table-wrap">
       <table>
         <thead><tr><th>#</th><th>Позиция и строка письма</th><th>Количество</th><th>Тонны</th>
-          <th>Цена mc.ru, ₽/т с НДС</th><th class="num">Вход, BYN/т</th><th class="num">Сумма, BYN</th></tr></thead>
+          <th>Цена, ₽/т с НДС</th><th class="num">Вход, BYN/т</th><th class="num">Сумма, BYN</th></tr></thead>
         <tbody id="rows"><tr><td colspan="7" class="empty">Пока пусто — вставьте заявку и нажмите «Разобрать».</td></tr></tbody>
         <tfoot id="foot"></tfoot>
       </table>
@@ -190,6 +216,13 @@ footer { padding: 24px 0 40px; }
 <script src="calc-core.js"></script>
 <script src="helper-settings.js"></script>
 <script src="parse-core.js"></script>
+<script src="xls-core.js"></script>
+<script src="zip-core.js"></script>
+<script src="mc-price-core.js"></script>
+<script src="offer-core.js"></script>
+<script src="match-core.js"></script>
+<script src="sources-core.js"></script>
+<script src="drive.js"></script>
 <script src="helper-core.js"></script>
 <script>
 (function () {
@@ -253,7 +286,7 @@ footer { padding: 24px 0 40px; }
   // Цена позиции в state.prices: строка — то, что вписал менеджер, объект — цена с датой (из памяти
   // или сохранённой заявки). Правки менеджера в state.edits: по id строки — поля, которые он поменял (см. evaluate в ядре)
   var state = { text: saved.text, prices: saved.prices, edits: saved.edits, rate: saved.rate, region: saved.region,
-    nbrb: 'loading', memory: loadMemory() };
+    nbrb: 'loading', memory: loadMemory(), sources: { offers: [], mc: [], list: [] } };
 
   var fmt = function (x, d) { return x.toLocaleString('ru-RU', { maximumFractionDigits: d }); };
   var esc = function (s) {
@@ -261,6 +294,42 @@ footer { padding: 24px 0 40px; }
   };
   var numberOrDash = function (x, d) { return x === null ? '—' : fmt(x, d); };
   var priceText = function (p) { return p === undefined ? '' : typeof p === 'string' ? p : fmt(p.value, 0); };
+
+  // Подбор по СП и прайсу МС: что нашлось у строки, что идёт в расчёт, чем отличается похожее
+  var money = function (x) { return x === null ? 'без цены' : fmt(x, 0) + ' ₽/т'; };
+  function found(v, inCalc) {
+    var stock = v.tons === null ? '' : ', остаток ' + fmt(v.tons, 3) + ' т';
+    return '<span' + (inCalc ? ' class="in-calc"' : '') + '>' + (inCalc ? '<span class="tag">в расчёте</span> ' : '') +
+      esc(v.label + ', ' + v.dateText) + ': ' + money(v.price) + esc(stock) + (v.stale ? ' <span class="bad">— старое</span>' : '') +
+      '<span class="file-name"> «' + esc(v.text) + '»</span></span>';
+  }
+  function matchHtml(row) {
+    var out = [];
+    var offerBtn = null;
+    if (row.offer) out.push(found(row.offer, row.priceFrom === 'offer'));
+    if (row.mcPrice) out.push(found(row.mcPrice, row.priceFrom === 'mc-price'));
+    // Выбор менеджера: СП или прайс МС (когда есть оба и цену не вписали руками)
+    if (row.offer && row.mcPrice && row.priceFrom !== 'mc-manual') {
+      offerBtn = row.priceFrom === 'offer'
+        ? '<button class="link-btn" type="button" data-pricefrom="mc-price" data-for="' + row.id + '">Взять цену МС вместо СП</button>'
+        : '<button class="link-btn" type="button" data-pricefrom="offer" data-for="' + row.id + '">Вернуть цену СП</button>';
+      out.push('<span>' + offerBtn + '</span>');
+    }
+    if (row.offerOthers.length) {
+      out.push('<span>Ещё в СП: ' + row.offerOthers.map(function (v) {
+        return esc(v.label + ' — ' + money(v.price) + (v.tons === null ? '' : ', ' + fmt(v.tons, 3) + ' т'));
+      }).join('; ') + '</span>');
+    }
+    if (row.stockNote) out.push('<span class="bad">' + esc(row.stockNote.charAt(0).toUpperCase() + row.stockNote.slice(1)) + ' — проверьте наличие</span>');
+    if (row.matchHint) out.push('<span class="hint">' + esc(row.matchHint) + '</span>');
+    // Похожее — без цены в расчёте: что отличается от заявки
+    row.similar.slice(0, 3).forEach(function (v) {
+      out.push('<span>Похожее, не в расчёте: ' + esc(v.label + ', ' + v.dateText) + ' — ' + money(v.price) + '; ' + esc(v.diffs.join('; ')) +
+        '<span class="file-name"> «' + esc(v.text) + '»</span></span>');
+    });
+    if (row.similar.length > 3) out.push('<span>…и ещё похожих: ' + (row.similar.length - 3) + '</span>');
+    return out.join('');
+  }
 
   function mcButton(row) {
     return '<a class="mc" href="' + esc(row.mcLink.url) + '" target="_blank" rel="noopener"' +
@@ -374,10 +443,10 @@ footer { padding: 24px 0 40px; }
       field(row, 'tons', row.tons === null ? '' : fmt(row.tons, 3), ' inputmode="decimal" aria-label="Тонны, строка ' + no + '"' +
         ' aria-describedby="tnote-' + row.id + '"') +
       '<span class="pnote" id="tnote-' + row.id + '"></span></td>' +
-      '<td class="price" data-label="Цена mc.ru, ₽/т с НДС"><input type="text" inputmode="decimal" autocomplete="off"' +
-      ' data-id="' + row.id + '" data-field="price" data-key="' + esc(row.key) + '" aria-label="Цена mc.ru, ₽/т с НДС: ' + esc(row.name) + '"' +
+      '<td class="price" data-label="Цена, ₽/т с НДС"><input type="text" inputmode="decimal" autocomplete="off"' +
+      ' data-id="' + row.id + '" data-field="price" data-key="' + esc(row.key) + '" aria-label="Цена, ₽/т с НДС: ' + esc(row.name) + '"' +
       ' aria-describedby="pnote-' + row.id + '" placeholder="цена Москвы" value="' + esc(priceText(state.prices[row.key])) + '">' +
-      '<span class="pnote" id="pnote-' + row.id + '"></span>' + mcButton(row) + '</td>' +
+      '<span class="pnote" id="pnote-' + row.id + '"></span><span class="match" id="match-' + row.id + '"></span>' + mcButton(row) + '</td>' +
       '<td class="num" data-label="Вход, BYN/т" id="entry-' + row.id + '"></td>' +
       '<td class="num" data-label="Сумма, BYN" id="sum-' + row.id + '"></td></tr>';
   }
@@ -419,6 +488,10 @@ footer { padding: 24px 0 40px; }
       if (row.deleted || !price) return;
       $('status-' + row.id).innerHTML = statusHtml(row);
       price.innerHTML = priceNote(row);
+      $('match-' + row.id).innerHTML = matchHtml(row);
+      // Цена из СП или прайса — в подсказке поля: впишет свою — она главнее
+      var priceInput = $('rows').querySelector(cellSelector(row.id, 'price'));
+      priceInput.placeholder = row.priceFrom && row.priceFrom !== 'mc-manual' ? fmt(row.price, 0) + ' — ' + row.priceInfo.sourceLabel : 'цена Москвы';
       $('tnote-' + row.id).innerHTML = tonsNote(row);
       $('entry-' + row.id).textContent = numberOrDash(row.entryPerTon, 0);
       $('sum-' + row.id).textContent = numberOrDash(row.sum, 0);
@@ -541,6 +614,15 @@ footer { padding: 24px 0 40px; }
   $('rows').addEventListener('click', function (e) {
     var link = e.target.closest('a[data-copy]');
     if (link) { toClipboard(link.getAttribute('data-copy')); return; } // ссылка откроет mc.ru сама
+    var from = e.target.closest('[data-pricefrom]');
+    if (from) {
+      var rowId = from.getAttribute('data-for');
+      if (from.getAttribute('data-pricefrom') === 'mc-price') editsOf(rowId).priceFrom = 'mc-price'; else delete editsOf(rowId).priceFrom;
+      renderNumbers();
+      var again = $('rows').querySelector('[data-pricefrom][data-for="' + rowId + '"]');
+      if (again) again.focus();
+      return;
+    }
     var btn = e.target.closest('[data-del], [data-restore], [data-reset-tons]');
     if (btn) {
       var del = btn.getAttribute('data-del'), restore = btn.getAttribute('data-restore'), reset = btn.getAttribute('data-reset-tons');
@@ -563,6 +645,116 @@ footer { padding: 24px 0 40px; }
     var input = document.querySelector('#rows input[data-key="' + key.replace(/["\\]/g, '\\$&') + '"]');
     if (input) input.focus();
   });
+
+  // Заявка файлом Excel: .xlsx/.xls → текст заявки, дальше как вставленный
+  var fileStatus = function (text, bad) { $('file-status').textContent = text; $('file-status').className = 'muted' + (bad ? ' bad' : ''); };
+  function loadRequestFile(file) {
+    if (!file) return;
+    var name = file.name;
+    var cannot = '«' + name + '» не прочитан. Пока читаем только Excel и текст; PDF и сканы — скопируйте текст.';
+    file.arrayBuffer().then(function (buf) { return window.ZipCore.readWorkbook(new Uint8Array(buf), name); }).then(function (book) {
+      var text = H.bookToText(book);
+      if (!text) { fileStatus('В «' + name + '» нет ни одной заполненной строки.', true); return; }
+      if ($('text').value.trim() && !window.confirm('Заменить заявку в поле строками из «' + name + '»?')) return;
+      $('text').value = text;
+      $('parse').click();
+      fileStatus('Загружено из «' + name + '»: ' + text.split('\n').length + ' строк. Проверьте разбор: шапка и подписи не металл, они не считаются.', false);
+    }).catch(function () { fileStatus(cannot, true); });
+  }
+  $('load-excel').addEventListener('click', function () { $('excel-file').click(); });
+  $('excel-file').addEventListener('change', function (e) { loadRequestFile(e.target.files[0]); e.target.value = ''; });
+  var dropZone = $('order-card');
+  ['dragenter', 'dragover'].forEach(function (ev) {
+    dropZone.addEventListener(ev, function (e) {
+      if (!e.dataTransfer || Array.prototype.indexOf.call(e.dataTransfer.types || [], 'Files') < 0) return;
+      e.preventDefault();
+      dropZone.classList.add('drop-over');
+    });
+  });
+  ['dragleave', 'drop'].forEach(function (ev) {
+    dropZone.addEventListener(ev, function (e) {
+      if (ev === 'dragleave' && dropZone.contains(e.relatedTarget)) return;
+      dropZone.classList.remove('drop-over');
+    });
+  });
+  dropZone.addEventListener('drop', function (e) {
+    if (!e.dataTransfer || !e.dataTransfer.files || !e.dataTransfer.files.length) return;
+    e.preventDefault();
+    loadRequestFile(e.dataTransfer.files[0]);
+  });
+
+  // Источники цен: разобранные файлы общей папки Диска лежат в IndexedDB этого браузера (прайс МС — тысячи
+  // позиций, в localStorage не поместится); что показывать и что качать заново, решает SourcesCore
+  var S = window.HelperSettings, SC = window.SourcesCore, DB_NAME = 'metal-price-helper', DB_STORE = 'sources', CACHE_KEY = 'cache.v1';
+  var sourceCache = {}, token = null;
+  function withDb(mode, run) {
+    return new Promise(function (resolve, reject) {
+      if (!window.indexedDB) { reject(new Error('нет IndexedDB')); return; }
+      var open = indexedDB.open(DB_NAME, 1);
+      open.onupgradeneeded = function () { open.result.createObjectStore(DB_STORE); };
+      open.onerror = function () { reject(open.error); };
+      open.onsuccess = function () {
+        var tx = open.result.transaction(DB_STORE, mode), req = run(tx.objectStore(DB_STORE));
+        tx.oncomplete = function () { open.result.close(); resolve(req.result); };
+        tx.onerror = tx.onabort = function () { open.result.close(); reject(tx.error); };
+      };
+    });
+  }
+  var cacheLoad = function () { return withDb('readonly', function (st) { return st.get(CACHE_KEY); }).then(function (c) { return isPlain(c) ? c : {}; }, function () { return {}; }); };
+  var cacheSave = function () { return withDb('readwrite', function (st) { return st.put(sourceCache, CACHE_KEY); }).catch(function () { /* без кеша — качаем каждый раз */ }); };
+  var srcStatus = function (text, bad) { $('sources-status').textContent = text; $('sources-status').className = 'copy-status ' + (bad ? 'bad' : 'muted'); };
+  var todayIso = function () { var d = new Date(), p = function (n) { return (n < 10 ? '0' : '') + n; }; return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()); };
+  var dayText = function (iso) { return iso ? iso.slice(8, 10) + '.' + iso.slice(5, 7) : '—'; };
+
+  // Список источников: что загружено и от какой даты; старое и не разобранное помечено
+  function renderSources(list) {
+    $('sources-list').innerHTML = list.length ? list.map(function (f) {
+      var notes = [f.note, f.error].filter(Boolean);
+      return '<li><strong>' + esc(f.label) + '</strong> — ' + dayText(f.date) +
+        (notes.length ? ' · <span class="bad">' + esc(notes.join(' · ')) + '</span>' : '') +
+        ' <span class="file-name">' + esc(f.name) + '</span></li>';
+    }).join('') : '<li class="empty">Пока ничего не загружено — нажмите «Войти через Google и обновить».</li>';
+  }
+  function applySources() {
+    state.sources = SC.summary(sourceCache, todayIso(), S);
+    renderSources(state.sources.list);
+    if (state.text) renderRows(); else renderNumbers();
+  }
+  // Папка → скачать новое и изменённое, разобрать, убрать исчезнувшее
+  function refreshSources() {
+    srcStatus('Читаем папку…');
+    return window.Drive.list(S.driveFolderId, token).then(function (files) {
+      var plan = SC.plan(files, sourceCache), byId = {}, failed = [], done = 0;
+      files.forEach(function (f) { byId[f.id] = f; });
+      plan.drop.forEach(function (id) { delete sourceCache[id]; });
+      return plan.download.reduce(function (chain, id) {
+        return chain.then(function () {
+          var f = byId[id];
+          srcStatus('Загружаем ' + (++done) + ' из ' + plan.download.length + ': ' + f.name + '…');
+          return window.Drive.download(id, token, f.exportXlsx).then(function (bytes) { return SC.parseFile(f.name, bytes); })
+            .then(function (result) { sourceCache[id] = { name: f.name, modifiedTime: f.modifiedTime, result: result }; })
+            .catch(function (e) { failed.push(f.name + ' (' + e.message + ')'); });
+        });
+      }, Promise.resolve()).then(function () {
+        return cacheSave();
+      }).then(function () {
+        applySources();
+        srcStatus(failed.length ? 'Не скачалось: ' + failed.join('; ') : 'Обновлено: ' + files.length + ' файлов в папке.', failed.length > 0);
+      });
+    });
+  }
+  $('drive-sign').addEventListener('click', function () {
+    srcStatus('Входим через Google…');
+    window.Drive.signIn(S.googleClientId).then(function (t) { token = t.token; return refreshSources(); })
+      .catch(function (e) { srcStatus(e.message, true); });
+  });
+  if (!S.googleClientId || !S.driveFolderId) {
+    $('drive-sign').disabled = true;
+    srcStatus('Источники не настроены: нужны Client ID и ID папки в helper-settings.js — как их получить, в docs/google-drive-setup.md.', true);
+  }
+  // То, что загружено раньше, видно сразу и без входа: вход нужен только чтобы обновить папку
+  cacheLoad().then(function (c) { sourceCache = c; applySources(); });
+  renderSources([]);
 
   // Сохранённая заявка — на место: поле заявки, свой курс, регион, таблица с правками и ценами
   $('text').value = saved.draft;

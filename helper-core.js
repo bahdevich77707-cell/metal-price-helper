@@ -1,5 +1,6 @@
 /* Ядро помощника менеджера: состояние заявки → всё, что видит менеджер.
-   Зависит только от своих файлов: ядра разбора (оно — от калькулятора веса) и настроек. Работает в браузере
+   Зависит только от своих файлов: ядра разбора (оно — от калькулятора веса), сопоставления с СП и прайсом МС
+   (state.sources — то, что отдаёт SourcesCore.summary) и настроек. Работает в браузере
    (window.HelperCore) и в Node (module.exports) для тестов. */
 (function (root) {
   'use strict';
@@ -7,6 +8,7 @@
   var isNode = typeof module !== 'undefined' && module.exports;
   var Parse = isNode ? require('./parse-core.js') : root.ParseCore;
   var DEFAULTS = isNode ? require('./helper-settings.js') : root.HelperSettings;
+  var Match = isNode ? require('./match-core.js') : root.MatchCore;
 
   function round3(x) { return Math.round(x * 1000) / 1000; }
   /** До копейки. Каждый шаг расчёта входа округляется так, а следующий считается
@@ -37,7 +39,8 @@
   function unrecognizedRow(line) {
     return { status: 'unrecognized', statusText: null, key: null, name: null, source: line, length: null, lengthText: null,
       qty: null, unit: null, grade: null, gost: null, beamGost: null, note: null, tons: null, kg: null,
-      price: null, priceInfo: null, hint: null, priceNote: null, entryPerTon: null, sum: null, mcLink: null };
+      price: null, priceInfo: null, hint: null, priceNote: null, entryPerTon: null, sum: null, mcLink: null,
+      priceFrom: null, offer: null, offerOthers: [], mcPrice: null, similar: [], matchHint: null, stockNote: null };
   }
 
   var UNITS = ['м', 'шт', 'лист', 'т'];
@@ -84,6 +87,9 @@
     if (pos && pos.nonMetal) row.status = 'nonMetal';
     if (!pos || pos.nonMetal) return row;
     ['kind', 'key', 'name', 'length', 'lengthText', 'qty', 'unit', 'grade', 'gost', 'beamGost', 'note', 'kg'].forEach(function (f) { row[f] = pos[f]; });
+    // Для подбора по СП и прайсу МС: позиция и строка, как её поняли (нержавейку, бесшовную, оцинковку ключ не различает)
+    // Не перечисляется: это не то, что видит менеджер, и строка таблицы с табуляцией не должна отличать строку от такой же в письме
+    Object.defineProperty(row, 'want', { value: Object.assign({ text: edited ? edited.line : text }, pos), enumerable: false });
     // Количество вписано без единицы — показываем его и просим единицу, вес не угадываем
     if (edited && edited.unitMissing && pos.qty === null) {
       row.qty = edited.qty;
@@ -154,7 +160,8 @@
 
   // Откуда цена. vat: цена с НДС России — на делитель НДС делятся только такие.
   // Новый источник (спецпредложение, прайс) — новая строка здесь, расчёт не меняется
-  var SOURCES = { 'mc-manual': { label: 'mc.ru вручную', vat: true } };
+  var SOURCES = { 'mc-manual': { label: 'mc.ru вручную', vat: true }, 'offer': { label: 'спецпредложение', vat: true },
+    'mc-price': { label: 'прайс МС', vat: true } };
 
   /** «ГГГГ-ММ-ДД» → миллисекунды UTC, или null, если такого дня нет (2026-13-45). */
   function utcDay(iso) {
@@ -200,7 +207,7 @@
   function priceInfo(price, today, cfg) {
     var d = price.date.split('-');
     return { value: price.value, date: price.date, dateText: d[2] + '.' + d[1],
-      source: price.source, sourceLabel: SOURCES[price.source].label,
+      source: price.source, sourceLabel: price.label || SOURCES[price.source].label, itemText: price.text || null,
       stale: daysBetween(price.date, today) > cfg.priceStaleDays };
   }
 
@@ -247,6 +254,45 @@
     return String(text || '').split(/\r?\n/).map(function (s) { return s.trim(); }).filter(Boolean);
   }
 
+  /** Позиция СП или прайса → то, что видит менеджер: текст, цена, остаток, откуда и от какой даты. Дата не «ГГГГ-ММ-ДД» —
+      сегодняшняя. Устарела — как у любой цены: старше priceStaleDays или файл помечен устаревшим. */
+  function itemView(item, today, cfg) {
+    var src = item.source || {};
+    var date = utcDay(src.date) !== null ? src.date : today, d = date.split('-');
+    return { text: item.text, label: src.label || SOURCES[src.type === 'offer' ? 'offer' : 'mc-price'].label,
+      price: item.price === undefined ? null : item.price, tons: item.tons === undefined ? null : item.tons,
+      date: date, dateText: d[2] + '.' + d[1], stale: !!src.stale || daysBetween(date, today) > cfg.priceStaleDays,
+      priceNote: item.priceNote || null };
+  }
+
+  /** Позиция СП или прайса, взятая в расчёт, → цена в том же виде, что вписанная: { value, date, source, label, text } */
+  function autoPrice(view, source) {
+    return { value: view.price, date: view.date, source: source, label: view.label, text: view.text };
+  }
+
+  /** Строка заявки и источники → что нашлось (СП, остальные СП, МС, похожее, подсказка) и какая цена идёт в расчёт.
+      Цена, вписанная менеджером, главнее; иначе СП; иначе прайс МС (или он, если менеджер так выбрал). */
+  function pickPrice(row, typed, edit, sources, today, cfg) {
+    var found = row.want && Match ? Match.findFor(row.want, sources.offers || [], sources.mc || [])
+      : { offer: null, offerOthers: [], mc: null, similar: [], hint: null };
+    var view = function (item) { return item && itemView(item, today, cfg); };
+    row.offer = view(found.offer);
+    row.offerOthers = found.offerOthers.map(view);
+    row.mcPrice = view(found.mc);
+    row.similar = found.similar.map(function (s) {
+      var v = itemView(s.item, today, cfg);
+      v.diffs = s.diffs;
+      return v;
+    });
+    row.matchHint = found.hint;
+    var viaMc = edit.priceFrom === 'mc-price' && row.mcPrice;
+    var price = typed || (row.offer && !viaMc ? autoPrice(row.offer, 'offer') : row.mcPrice ? autoPrice(row.mcPrice, 'mc-price') : null);
+    // Остаток СП меньше нужного — цена на всё количество не обещана
+    row.stockNote = price && price.source === 'offer' && row.offer.tons !== null && row.tons !== null && row.offer.tons < row.tons
+      ? 'в СП только ' + commaDecimal(round3(row.offer.tons)) + ' т' : null;
+    return price;
+  }
+
   /** Строка — металл: позиция с весом или без, а не «не металл» и не «не распознано». */
   function isMetal(row) { return row.status !== 'nonMetal' && row.status !== 'unrecognized'; }
 
@@ -277,6 +323,10 @@
   /** Шаги входа одной строки — откуда каждая цифра. BYN — до копеек; каждый шаг считается
       от уже округлённого предыдущего, поэтому цифры сходятся. calc — что посчитал evaluate. */
   function rowSteps(calc, ctx) {
+    return priceSteps(calc, ctx).concat([calc.row.matchHint, calc.row.stockNote].filter(Boolean));
+  }
+
+  function priceSteps(calc, ctx) {
     var row = calc.row, price = calc.price, cfg = ctx.cfg, d = ctx.delivery, lines = [];
     if (!price) {
       lines.push('Цены нет — в сумму не идёт, цену уточнить у снабжения' +
@@ -284,8 +334,11 @@
       return lines.concat(weightStep(row));
     }
     var vat = SOURCES[price.source].vat;
-    lines.push('Цена: ' + numText(price.value) + ' ₽/т ' + (vat ? 'с НДС' : 'без НДС') + ', вписана ' +
-      row.priceInfo.dateText + ' (' + row.priceInfo.sourceLabel + ')' + (row.priceInfo.stale ? ' — ' + STALE : ''));
+    // Цена вписана менеджером или взята из СП/прайса: у второй — дата файла и позиция в нём
+    var typed = price.source === 'mc-manual';
+    lines.push('Цена: ' + numText(price.value) + ' ₽/т ' + (vat ? 'с НДС' : 'без НДС') + (typed ? ', вписана ' : ', от ') +
+      row.priceInfo.dateText + ' (' + row.priceInfo.sourceLabel + ')' + (typed ? '' : ': «' + row.priceInfo.itemText + '»') +
+      (row.priceInfo.stale ? ' — ' + STALE : ''));
     lines.push(vat ? 'Без НДС России: ' + numText(price.value) + ' / ' + commaDecimal(cfg.vatDivisor) + ' = ' + bynText(calc.noVat) + ' ₽/т'
       : 'Цена без НДС — на ' + commaDecimal(cfg.vatDivisor) + ' не делится: ' + bynText(calc.noVat) + ' ₽/т');
     if (ctx.rate === null) {
@@ -338,7 +391,7 @@
   }
 
   // Текст для копирования: колонки таблицы и оговорка под сводкой
-  var COPY_HEAD = ['Позиция', 'Количество', 'Тонны', 'Цена mc.ru, ₽/т с НДС', 'Вход, BYN/т', 'Сумма, BYN'];
+  var COPY_HEAD = ['Позиция', 'Количество', 'Тонны', 'Цена, ₽/т с НДС', 'Источник цены', 'Вход, BYN/т', 'Сумма, BYN'];
   var COPY_NOTE = 'Цена ориентировочная, окончательную подтверждает снабжение.';
 
   /** Ячейка для Excel: число без разрядов и с запятой — «15,000», «80000»; нет числа — пустая. */
@@ -371,8 +424,9 @@
     if (!metal.length) return null;
     var table = [COPY_HEAD].concat(metal.map(function (row) {
       return [copyName(row), row.qty === null ? '' : commaDecimal(row.qty) + ' ' + (row.unit || ''), cell(row.tons, 3),
-        cell(row.price), cell(row.entryPerTon), cell(row.sum)];
-    }), [['Итого', '', cell(totals.tons, 3), '', '', totals.priced ? cell(totals.sum) : '']]);
+        cell(row.price), row.priceInfo ? row.priceInfo.sourceLabel + ', ' + row.priceInfo.dateText : '',
+        cell(row.entryPerTon), cell(row.sum)];
+    }), [['Итого', '', cell(totals.tons, 3), '', '', '', totals.priced ? cell(totals.sum) : '']]);
     var summary = [rateSummary(ctx.rated, ctx.cfg), deliverySummary(ctx.delivery)];
     if (ctx.warnings.length) summary = summary.concat('Предупреждения:', ctx.warnings.map(function (w) { return '• ' + w; }));
     return table.map(function (r) { return r.join('\t'); }).concat('', summary, '', COPY_NOTE).join('\n');
@@ -422,8 +476,10 @@
     var delivery = deliveryFor(round3(tons), state.region || 'moscow', cfg);
     // Цена — у всего металла в заявке: её можно вписать и до веса. Вход за тонну без веса
     // посчитать можно, сумму — нет
+    var sources = state.sources || {};
     metal.forEach(function (row) {
-      var price = orderPrice(prices[row.key], today);
+      var price = pickPrice(row, orderPrice(prices[row.key], today), edits[row.id] || {}, sources, today, cfg);
+      row.priceFrom = price && price.source;
       row.priceInfo = price && priceInfo(price, today, cfg);
       row.price = price && price.value;
       // Цены в заявке нет — подсказываем из памяти; в расчёт она идёт, только когда менеджер её подтвердит
@@ -454,6 +510,8 @@
     if (noWeight) warnings.push('Тоннаж неполный (нет веса у ' + noWeight + ' поз.), ставка доставки может измениться');
     var stale = metal.filter(function (row) { return row.priceInfo && row.priceInfo.stale; }).length;
     if (stale) warnings.push('Цена устарела у ' + stale + ' поз. — проверьте на mc.ru');
+    var shortStock = metal.filter(function (row) { return row.stockNote; }).length;
+    if (shortStock) warnings.push('Остатка СП не хватает у ' + shortStock + ' поз. — проверьте наличие у поставщика');
     if (delivery.rate === null) warnings.push('Доставку уточнить у снабжения — вход посчитан без доставки');
 
     var sumNote = unpriced ? 'без ' + unpriced + ' ' + positionsGenitive(unpriced) + ', цену уточнить у снабжения' : null;
@@ -484,7 +542,30 @@
     };
   }
 
-  var api = { evaluate: evaluate };
+  /** Ячейка книги Excel → текст для заявки: число — с запятой, без разрядов и без шума плавающей
+      точки (562.98800000000006 → «562,988»); переводы строки и табуляции внутри ячейки — пробелом. */
+  function bookCell(v) {
+    if (v === null || v === undefined) return '';
+    if (typeof v === 'number') return commaDecimal(parseFloat(v.toPrecision(12)));
+    return String(v).replace(/\s+/g, ' ').trim();
+  }
+
+  /** Книга Excel { sheets: [{ rows }] } → текст заявки: все непустые строки всех листов, ячейки через
+      табуляцию, пустые ячейки — пустые поля (колонки не съезжают), хвост из пустых ячеек отрезан.
+      Шапка таблицы остаётся в тексте — её читает Parse.tableHint. */
+  function bookToText(book) {
+    var out = [];
+    ((book && book.sheets) || []).forEach(function (sheet) {
+      (sheet.rows || []).forEach(function (row) {
+        var cells = (row || []).map(bookCell);
+        while (cells.length && !cells[cells.length - 1]) cells.pop();
+        if (cells.length) out.push(cells.join('\t'));
+      });
+    });
+    return out.join('\n');
+  }
+
+  var api = { evaluate: evaluate, bookToText: bookToText };
   if (isNode) module.exports = api;
   else root.HelperCore = api;
 })(this);

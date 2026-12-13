@@ -298,7 +298,7 @@ describe('цена: дата и источник', () => {
   test('вписанная цена — сегодняшняя, источник «mc.ru вручную»', () => {
     const r = withPrice('92 000', '3,65', { today: TODAY });
     assert.deepEqual(r.rows[0].priceInfo, { value: 92000, date: TODAY, dateText: '05.12',
-      source: 'mc-manual', sourceLabel: 'mc.ru вручную', stale: false });
+      source: 'mc-manual', sourceLabel: 'mc.ru вручную', itemText: null, stale: false });
   });
 });
 

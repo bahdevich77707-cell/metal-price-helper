@@ -506,11 +506,25 @@
   var TONS_HEADER = new RegExp('(?:вес|всего|масса|кол-?во|количество)\\s*[,.(]?\\s*(?:в\\s+)?(?:тн|тонн[аы]?|т)\\.?\\)?(?![' + CYR + '])', 'i');
   var BARE_NUMBER = /^\d+(?:[.,]\d+)?$/;
 
+  // Колонка «Кол-во» без единицы в заголовке: единица — в соседней колонке «Ед. изм.», а правее количества
+  // идут сроки по неделям, раздел проекта, примечания — числа и слова, которые строку не касаются
+  var QTY_HEADER = /^(?:кол-?во|количество)\.?$/i;
+
+  /** Заголовок таблицы с колонкой «Кол-во»: { qtyCol } — номер колонки; всё правее неё в строках таблицы отбрасывается */
+  function qtyHint(line) {
+    var cells = line.split('\t');
+    if (cells.length < 3) return null;
+    for (var i = 1; i < cells.length; i++) {
+      if (QTY_HEADER.test(cells[i].trim())) return { qtyCol: i };
+    }
+    return null;
+  }
+
   /** Подсказка из строки-заголовка таблицы для следующих строк: { tonsCol } — номер колонки
       с тоннами; заголовок в две строки («вес, тн» отдельной строкой) — -1, последняя колонка.
       Строка с позицией — не заголовок: null. */
   function tableHint(line) {
-    if (!TONS_HEADER.test(line)) return null;
+    if (!TONS_HEADER.test(line)) return qtyHint(line);
     var pos = parseLine(line);
     if (pos && !pos.nonMetal) return null;
     var cells = line.split('\t');
@@ -526,6 +540,11 @@
   function tableRow(line, hint) {
     if (!hint || line.indexOf('\t') < 0) return line;
     var cells = line.split('\t').map(function (c) { return c.trim(); });
+    if (hint.qtyCol !== undefined) {
+      cells = cells.slice(0, hint.qtyCol + 1);
+      while (cells.length && !cells[cells.length - 1]) cells.pop();
+      return cells.join('\t');
+    }
     var at = hint.tonsCol;
     if (at < 0) { at = cells.length - 1; while (at >= 0 && !cells[at]) at--; }
     if (at < 1 || !BARE_NUMBER.test(cells[at] || '')) return line;
