@@ -65,9 +65,10 @@
     [/(?:^|\s)рез(?:ан+ая|\.)?(?=\s|$)/i, 'резаная'],
     [/ППУ|изоляц/i, 'в изоляции']
   ];
-  // Формат листа в марке в метрах («Ст08пс обр 1.5x3», «пас1,5х3,0») — нестандартный раскрой.
-  // Ширина 1–3 м, длина до 12 м, после — не буква и не цифра; иначе это марка: «08Х18Н10», «20Х13»
-  var FORMAT = /(?:^|[^\d.,])([1-3](?:[.,]\d+)?)\s*[xхXХ]\s*(\d{1,2}(?:[.,]\d+)?)(?![\d.,A-Za-zА-ЯЁа-яё])/;
+  // Формат листа в марке: «1.5x3», «пас1,5х3,0», «1,5х6м», «1500х3000». Подходит, только если в
+  // метрах выходит ширина 1–3 и длина до 12, а после — не буква и не цифра; иначе это марка:
+  // «08Х18Н10», «20Х13». Раскрой (cut) сравнивает Задача 4: стандартный — совпадение
+  var FORMAT = /(^|[^\d.,])(\d+(?:[.,]\d+)?)\s*[xхXХ*]\s*(\d+(?:[.,]\d+)?)(?:\s*м(?![А-ЯЁа-яё]))?(?![\d.,A-Za-zА-ЯЁа-яё])/g;
   // Вторая колонка строки-продолжения — только список размеров: «12 ; 14», «; Б2; Б2»
   var SIZE_ITEM = '\\s*(?:[\\d.,]+[А-ЯЁ\\d]*|[А-ЯЁ]{1,2}\\d?)?\\s*';
   var SIZE_LIST = new RegExp('^' + SIZE_ITEM + '(?:;' + SIZE_ITEM + ')*$');
@@ -75,7 +76,7 @@
 
   // Из марки убираются кромка, УЗК, длина, «мотки» и пометки из SPECIAL — остаётся марка как в прайсе
   var GRADE_NOISE = [/н\/\s*обр\.?/gi, /2\s*сорт/gi, /след\s+от\s+строп/gi, /без\s+сертиф[а-яё.]*/gi];
-  var GRADE_DROP = /^(?:обр\.?|узк|мотки|оцинк|рез\.?|резан+ая|н\/д|уценка|ппу|пэ|\d+(?:[.,]\d+)?м|\d+-\d+|\d+(?:[.,]\d+)?[xх]\d+(?:[.,]\d+)?|не[а-яё]{0,3}ндиц[а-яё]*|неконд[а-яё]*)$/i;
+  var GRADE_DROP = /^(?:обр\.?|узк|мотки|оцинк|рез\.?|резан+ая|н\/д|уценка|ппу|пэ|\d+(?:[.,]\d+)?м|\d+-\d+|не[а-яё]{0,3}ндиц[а-яё]*|неконд[а-яё]*)$/i;
 
   var PAGE_GAP = 3; // столько пустых строк подряд — граница страницы (внутри страницы бывает 1–2)
 
@@ -156,11 +157,25 @@
       metal: metal };
   }
 
-  function specialOf(text, gradeCol) {
+  function specialOf(text) {
     var sp = SPECIAL.filter(function (s) { return s[0].test(text); })[0];
-    if (sp) return sp[1];
-    var f = gradeCol && FORMAT.exec(text);
-    return f ? 'формат ' + f[1].replace('.', ',') + 'x' + f[2].replace('.', ',') : null;
+    return sp ? sp[1] : null;
+  }
+
+  // Раскрой из марки → { cut: '1,5×6', rest: марка без формата } или null
+  function cutOf(text) {
+    var found = null;
+    FORMAT.lastIndex = 0;
+    text.replace(FORMAT, function (all, before, a, b, at) {
+      var w = parseFloat(a.replace(',', '.')), l = parseFloat(b.replace(',', '.'));
+      if (w >= 500 && l >= 500) { w /= 1000; l /= 1000; }
+      if (!found && w >= 1 && w <= 3 && l > w && l <= 12) {
+        var t = function (n) { return String(+n.toFixed(3)).replace('.', ','); };
+        found = { cut: t(w) + '×' + t(l), rest: squash(text.slice(0, at) + before + ' ' + text.slice(at + all.length)) };
+      }
+      return all;
+    });
+    return found;
   }
 
   function cleanGrade(text) {
@@ -180,9 +195,10 @@
     return { dim: (du ? 'Ду' : '') + m[1].replace(/\s/g, '').replace(/[xXХ*]/g, 'х'), rest: m[2] };
   }
 
-  // «Ст3 16 рез» → марка «Ст3 рез», размер 16 (марка — до первого отдельного числа)
+  // «Ст3 16 рез» → марка «Ст3 рез», размер 16. Размер — последнее отдельное число: марка бывает
+  // с пробелом («Ст 3 40», «AISI 304 40»)
   function gradeDim(text) {
-    var m = /^(.*?)(?:^|\s)(\d+(?:[.,]\d+)?)(?=\s|$)(.*)$/.exec(text);
+    var m = /^(.*)(?:^|\s)(\d+(?:[.,]\d+)?)(?=\s|$)(.*)$/.exec(text);
     return m ? { dim: m[2], rest: squash(m[1] + ' ' + m[3]) } : null;
   }
 
@@ -206,8 +222,10 @@
     var lead = lay.cols === 'dim' || lay.cols === 'dim-series' ? leadDim(text0, sec.du)
       : lay.cols === 'grade-dim' ? gradeDim(text0) : { dim: null, rest: text0 };
     if (!lead) return { items: [], skipped: Math.max(sizes.length, 1) };
-    var special = specialOf(text0, lay.gradeCol);
-    var zinc = /оцинк/i.test(text0);
+    var special = specialOf(text0);
+    var cut = lay.cols === 'grade' ? cutOf(lead.rest) : null;
+    if (cut) lead = { dim: lead.dim, rest: cut.rest };
+    var zinc = /оцинк/i.test(text0 + ' ' + st.title);
     sizes.forEach(function (size) {
       var body = lay.cols === 'grade' ? size
         : lay.cols === 'dim-series' ? lead.dim + size
@@ -220,11 +238,14 @@
       else {
         var g = lead.rest && Parse.parseLine(sec.word + ' ' + body + ' ' + lead.rest);
         grade = g && g.grade ? g.grade : null;
+        // Марки нержавейки и цветмета parseLine не знает («12Х18Н10Т», «AISI 304») — как в прайсе
+        if (!grade && sec.metal !== 'steel' && lead.rest) grade = cleanGrade(lead.rest);
       }
       // Оцинковка, которую ключ не различает (у листа и ВГП она в ключе: sheet-zinc, vgp-zinc)
       var variant = zinc && pos.key.indexOf('-zinc:') < 0 ? 'zinc' : sec.variant;
       items.push({ key: pos.key, kind: pos.kind, name: pos.name, grade: grade, variant: variant,
-        metal: sec.metal, price: price, unit: unit, special: special, section: st.title,
+        metal: sec.metal, price: price, unit: unit, special: special, cut: cut ? cut.cut : null,
+        section: st.title,
         text: st.title + ': ' + squash(text0 + ' ' + size) });
     });
     return { items: items, skipped: skipped };
@@ -260,14 +281,18 @@
               return;
             }
             var lay = layoutOf(h);
-            if (lay !== undefined) { st.layout = lay; return; }
+            if (lay !== undefined) { st.layout = lay; st.last = null; return; }
             var price = priceOf(h[3]), r;
             if (price === null) {
-              // Продолжение списка размеров предыдущей строки: «| 12 ; 14 | | |»
-              if (!str(h[0]) && SIZE_LIST.test(str(h[1])) && str(h[1]) && st.last) {
+              // Продолжение списка размеров предыдущей строки: «| 12 ; 14 | | |» — без единицы и цены
+              if (!str(h[0]) && !str(h[2]) && !str(h[3]) && str(h[1]) && SIZE_LIST.test(str(h[1])) && st.last) {
                 r = itemsOfRow(st, st.last.c0, h[1], st.last.unit, st.last.price);
                 out.items = out.items.concat(r.items);
                 out.skipped += r.skipped;
+              } else if (str(h[2]) || str(h[3])) {
+                // Строка с единицей, но без цены за число («звоните») — не позиция и не продолжение
+                st.last = null;
+                out.skipped += Math.max(sizesOf(h[1]).length, 1);
               }
               return;
             }

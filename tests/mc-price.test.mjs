@@ -91,9 +91,10 @@ describe('McPriceCore: шапка и лист', () => {
     }
   });
 
-  test('формат листа в марке («1.5x3») — не рядовая позиция', () => {
+  test('формат листа в марке («1.5x3») — в поле cut', () => {
     const it = find(M.parseMcPrice(book(SHEETS), 'listovojprokat.xls').items, 'sheet:2 мм').filter((i) => i.price === 61990)[0];
-    assert.equal(it.special, 'формат 1,5x3');
+    assert.equal(it.cut, '1,5×3');
+    assert.equal(it.special, null);
     assert.equal(it.grade, 'Ст08пс');
   });
 
@@ -313,7 +314,9 @@ describe('McPriceCore: находки на настоящем прайсе', () 
     assert.equal(find(r.items, 'sheet:8 мм')[0].special, null);
     assert.equal(find(r.items, 'sheet:3 мм')[0].special, null);
     assert.equal(find(r.items, 'sheet:4 мм')[0].special, null);
-    assert.equal(find(r.items, 'sheet:1 мм')[0].special, 'формат 1,5x3,0');
+    assert.equal(find(r.items, 'sheet:1 мм')[0].cut, '1,5×3');
+    assert.equal(find(r.items, 'sheet:1 мм')[0].grade, 'х/к AISI 304');
+    assert.equal(find(r.items, 'sheet:8 мм')[0].cut, null);
   });
 
   test('«оцинк» у уголка, круга, профильной трубы — variant zinc (ключ оцинковку не различает)', () => {
@@ -343,6 +346,87 @@ describe('McPriceCore: находки на настоящем прайсе', () 
     ], [])), 'cvetmet.xls');
     assert.deepEqual(r.items, []);
     assert.equal(r.skipped, 1);
+  });
+});
+
+describe('McPriceCore: по ревью', () => {
+  const sheetRows = (rows, title = 'СТАЛЬ ЛИСТОВАЯ Г/К ОБЫЧ КАЧЕСТВА') => book(page([
+    T(title), ['Марка', 'толщина', 'Ед.изм', 'Цена'], ...rows
+  ], []));
+
+  test('формат листа — в поле cut («1,5×6»), а не в special; метры и миллиметры', () => {
+    const r = M.parseMcPrice(sheetRows([
+      ['Ст3    обр 1,5х6', '4  ', 'т', 60000],
+      ['Ст08пс    обр 1.5x3', '2  ', 'т', 61990],
+      ['Ст3 1500х3000', '5  ', 'т', 62000],
+      ['Ст3 обр 1,5х6м', '6  ', 'т', 63000],
+      ['Ст3', '8  ', 'т', 64000]
+    ]), 'listovojprokat.xls');
+    const by = (k) => find(r.items, k)[0];
+    assert.deepEqual([by('sheet:4 мм').cut, by('sheet:4 мм').special, by('sheet:4 мм').grade], ['1,5×6', null, 'Ст3']);
+    assert.deepEqual([by('sheet:2 мм').cut, by('sheet:2 мм').special, by('sheet:2 мм').grade], ['1,5×3', null, 'Ст08пс']);
+    assert.deepEqual([by('sheet:5 мм').cut, by('sheet:5 мм').grade], ['1,5×3', 'Ст3']);
+    assert.deepEqual([by('sheet:6 мм').cut, by('sheet:6 мм').grade], ['1,5×6', 'Ст3']);
+    assert.equal(by('sheet:8 мм').cut, null);
+  });
+
+  test('формат оцинкованного листа (шапка «Наименование») — тоже в cut', () => {
+    const r = M.parseMcPrice(book(page([
+      T('СТАЛЬ ЛИСТОВАЯ ОЦИНКОВАННАЯ Х/К'), ['Наименование', 'толщина', 'Ед.изм', 'Цена'],
+      ['н/обр Zn140 М пас 1,25x2', '0.5  ', 'т', 90000],
+      ['1х2  2 кл КР пром_пас', '0.7  ', 'т', 91000]
+    ], [])), 'listovojprokat.xls');
+    assert.equal(find(r.items, 'sheet-zinc:0,5 мм')[0].cut, '1,25×2');
+    assert.equal(find(r.items, 'sheet-zinc:0,7 мм')[0].cut, '1×2');
+  });
+
+  test('марка нержавейки и цветмета в «Размер, марка» — из колонки, если parseLine её не знает', () => {
+    const r = M.parseMcPrice(book(page([
+      T('ТРУБЫ НЕРЖАВ. ЭЛ/СВАРНЫЕ'), ['Размер', 'стенка', 'Ед.изм', 'Цена'],
+      ['57   12Х18Н10Т', '3  ', 'т', 400000],
+      ['57   AISI 304', '3  ', 'т', 300000]
+    ], [])), 'nerzhaveika.xls');
+    assert.deepEqual(find(r.items, 'pipe:57×3').map((i) => i.grade), ['12Х18Н10Т', 'AISI 304']);
+  });
+
+  test('оцинковка в названии раздела — тоже variant zinc', () => {
+    const r = M.parseMcPrice(book(page([
+      T('ТРУБЫ ЭЛЕКТРОСВАРНЫЕ ОЦИНКОВАННЫЕ'), ['Размер', 'стенка', 'Ед.изм', 'Цена'],
+      ['57', '3  ', 'т', 90000]
+    ], [])), 'truby.xls');
+    assert.equal(find(r.items, 'pipe:57×3')[0].variant, 'zinc');
+  });
+
+  test('ширина полосы — последнее отдельное число: марка с пробелом не ломает ключ', () => {
+    const r = M.parseMcPrice(book(page([
+      T('ПОЛОСА Г/К'), ['Марка, Ширина', 'толщина', 'Ед.изм', 'Цена'],
+      ['Ст 3   40', '4  ', 'т', 70000],
+      ['Ст3        16 рез', '4  ', 'т', 48450]
+    ], [])), 'sortovojprokat.xls');
+    assert.equal(find(r.items, 'strip:40×4')[0].grade, 'Ст 3');
+    assert.equal(find(r.items, 'strip:16×4')[0].special, 'резаная');
+  });
+
+  test('строка с единицей или своей «ценой» — не продолжение; шапка сбрасывает продолжение', () => {
+    const r = M.parseMcPrice(sheetRows([
+      ['Ст3    обр', '9  ', 'т', 67000],
+      [null, '10', 'т', ''],
+      [null, '11 ; 12', 'т', 'звоните'],
+      ['Марка', 'толщина', 'Ед.изм', 'Цена'],
+      [null, '14', null, null]
+    ]), 'listovojprokat.xls');
+    assert.deepEqual(r.items.map((i) => i.key), ['sheet:9 мм']);
+  });
+
+  test('пометки не рядовой позиции — каждая', () => {
+    const cases = [
+      ['Ст3 уценка', 'уценка'], ['Ст08пс5 н/обр 2 сорт', '2 сорт'], ['Ст3 б/у', 'б/у'],
+      ['Ст3 след от строп', 'след от строп'], ['Ст3 без сертификата', 'без сертификата'],
+      ['Ст3 н/д', 'немерная длина'], ['Ст3 ППУ ПЭ', 'в изоляции'], ['Ст3 непкондиция', 'неконд'],
+      ['Ст3 неклндиция', 'неконд'], ['Ст3 обр', null], ['Ст3 н/обр УЗК', null]
+    ];
+    const r = M.parseMcPrice(sheetRows(cases.map((c, i) => [c[0], String(i + 1), 'т', 50000 + i])), 'listovojprokat.xls');
+    cases.forEach((c, i) => assert.equal(find(r.items, 'sheet:' + (i + 1) + ' мм')[0].special, c[1], c[0]));
   });
 });
 
