@@ -76,6 +76,28 @@ describe('compare — марка', () => {
     assert.deepEqual([r.level, r.assumedGrade], ['match', 'А500']);
     assert.equal(M.compare(w, mc({ key: 'rebar:12', grade: 'кл А1 А240' })).level, 'similar');
   });
+  test('х/к лист без марки — рядовая 08пс (решение Андрея 2026-12-13)', () => {
+    const w = want('Лист х/к 1 мм 1 т');
+    const r = M.compare(w, mc({ key: 'sheet-cold:1 мм', grade: 'Ст08пс5', cut: '1,25×2,5' }));
+    assert.deepEqual([r.level, r.assumedGrade], ['match', '08пс']);
+    assert.equal(M.compare(w, mc({ key: 'sheet-cold:1 мм', grade: 'Ст3', cut: '1,25×2,5' })).level, 'similar');
+    const f = M.findFor(w, [], [mc({ key: 'sheet-cold:1 мм', grade: 'Ст08пс6', cut: '1,25×2,5' })]);
+    assert.equal(f.hint, 'Марка в заявке не указана — уточните у клиента; взята 08пс');
+  });
+  test('08пс = Ст08пс = Ст08пс5', () => {
+    ['08пс', 'Ст08пс', 'Ст08пс5', 'ст 08 пс'].forEach((g) => assert.equal(M.gradeGroup(g), '08ps', g));
+  });
+  test('бесшовная труба без марки — рядовая Ст20 (решение Андрея 2026-12-13)', () => {
+    const w = want('Труба бесшовная 57х3 1 т');
+    const r = M.compare(w, mc({ key: 'pipe:57×3', variant: 'seamless', grade: 'Ст20' }));
+    assert.deepEqual([r.level, r.assumedGrade], ['match', 'Ст20']);
+    assert.equal(M.compare(w, mc({ key: 'pipe:57×3', variant: 'seamless', grade: '09Г2С' })).level, 'similar');
+    assert.equal(M.gradeGroup('сталь 20'), M.gradeGroup('Ст20'));
+  });
+  test('«кл А1 Ст3» = А240 (решение Андрея 2026-12-13)', () => {
+    assert.equal(M.gradeGroup('кл А1 Ст3'), 'a240');
+    assert.equal(M.compare(want('Арматура 8 А240 1 т'), mc({ key: 'rebar:8', grade: 'кл А1 Ст3' })).level, 'match');
+  });
   test('марка указана — assumedGrade null', () => {
     assert.equal(M.compare(want('Лист 10 мм Ст3 2 т'), mc({ key: 'sheet:10 мм', grade: 'Ст3' })).assumedGrade, null);
   });
