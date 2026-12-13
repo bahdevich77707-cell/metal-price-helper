@@ -1,0 +1,52 @@
+import { test, describe, beforeEach } from 'node:test';
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+const D = createRequire(import.meta.url)('../drive.js');
+
+// Сеть подменяется: проверяем, какие запросы уходят в Drive API и как разбираются ответы
+let calls;
+function stubFetch(responses) {
+  calls = [];
+  globalThis.fetch = async (url, opts) => {
+    calls.push({ url, auth: opts.headers.Authorization });
+    const r = responses.shift();
+    return { ok: r.status === 200, status: r.status, json: async () => r.json, arrayBuffer: async () => new Uint8Array(r.bytes || []).buffer };
+  };
+}
+
+describe('Drive: список и скачивание', () => {
+  beforeEach(() => { calls = []; });
+
+  test('list идёт по страницам, Таблица Google получает .xlsx и пометку выгрузки', async () => {
+    stubFetch([
+      { status: 200, json: { nextPageToken: 'p2', files: [{ id: '1', name: 'metserv.zip', modifiedTime: 't1', mimeType: 'application/zip' }] } },
+      { status: 200, json: { files: [{ id: '2', name: 'СП ОВЧМ', modifiedTime: 't2', mimeType: 'application/vnd.google-apps.spreadsheet' }] } }
+    ]);
+    const files = await D.list("abc'1", 'TOK');
+    assert.deepEqual(files.map((f) => [f.id, f.name, f.exportXlsx]), [['1', 'metserv.zip', false], ['2', 'СП ОВЧМ.xlsx', true]]);
+    assert.equal(calls.length, 2);
+    assert.equal(calls[0].auth, 'Bearer TOK');
+    const q = decodeURIComponent(new URL(calls[0].url).searchParams.get('q'));
+    assert.match(q, /'abc\\'1' in parents and trashed = false/);
+    assert.match(calls[1].url, /pageToken=p2/);
+  });
+
+  test('download: обычный файл — alt=media, Таблица Google — export в xlsx', async () => {
+    stubFetch([{ status: 200, bytes: [1, 2, 3] }, { status: 200, bytes: [9] }]);
+    assert.deepEqual([...await D.download('f1', 'TOK')], [1, 2, 3]);
+    assert.deepEqual([...await D.download('f2', 'TOK', true)], [9]);
+    assert.match(calls[0].url, /files\/f1\?alt=media/);
+    assert.match(calls[1].url, /files\/f2\/export\?mimeType=application%2Fvnd\.openxmlformats/);
+  });
+
+  test('ошибки Диска — понятным текстом для менеджера', async () => {
+    stubFetch([{ status: 401 }, { status: 403 }, { status: 404 }]);
+    await assert.rejects(D.list('x', 'T'), /вход устарел/);
+    await assert.rejects(D.list('x', 'T'), /нет доступа к папке/);
+    await assert.rejects(D.download('x', 'T'), /не найдены/);
+  });
+
+  test('signIn без clientId — отказ с подсказкой про настройки', async () => {
+    await assert.rejects(D.signIn(''), /googleClientId/);
+  });
+});

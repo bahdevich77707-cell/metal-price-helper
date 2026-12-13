@@ -21,7 +21,14 @@
     // позиции копируется в буфер. Шаблон — ссылка поиска mc.ru, где вместо запроса
     // стоит {query}: тогда кнопка сразу ищет позицию. Формат пришлёт менеджер из Беларуси
     mcUrl: 'https://mc.ru/',
-    mcSearchUrl: ''
+    mcSearchUrl: '',
+    // Общая папка Google Диска со спецпредложениями и прайсом МС — как настроить,
+    // в docs/google-drive-setup.md. ID папки — часть ссылки после /folders/.
+    // Client ID не секретный, его можно держать здесь
+    driveFolderId: '',
+    googleClientId: '',
+    // СП старше стольких дней помечается «старое» и в расчёт цены не идёт (видно подсказкой)
+    offerStaleDays: 7
   };
 
   if (typeof module !== 'undefined' && module.exports) module.exports = settings;

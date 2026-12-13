@@ -1,0 +1,150 @@
+/* Источники цен из общей папки Google Диска — решения без сети: какие файлы качать заново,
+   как разобрать файл (прайс МС, спецпредложение или «не разобран») и что из разобранного идёт
+   в подбор. Сеть — в drive.js, хранение кеша — на странице. Позиции получают поле
+   source: { type: 'offer'|'mc', label, date, stale } — его ждёт MatchCore.findFor.
+   Работает в браузере (window.SourcesCore, рядом xls-core.js, zip-core.js, parse-core.js,
+   mc-price-core.js, offer-core.js) и в Node. */
+(function (root) {
+  'use strict';
+
+  var isNode = typeof module !== 'undefined' && module.exports;
+  var Zip = isNode ? require('./zip-core.js') : root.ZipCore;
+  var Mc = isNode ? require('./mc-price-core.js') : root.McPriceCore;
+  var Offer = isNode ? require('./offer-core.js') : root.OfferCore;
+
+  var NOT_PARSED = 'не разобран, пришлите образец';
+  var DAY = 24 * 3600 * 1000;
+
+  /** Список файлов папки и кеш { id: { name, modifiedTime, result } } → { download, keep, drop }:
+      новый или изменённый файл качается заново, неизменный берётся из кеша, исчезнувший удаляется */
+  function plan(driveFiles, cache) {
+    cache = cache || {};
+    var out = { download: [], keep: [], drop: [] }, seen = {};
+    (driveFiles || []).forEach(function (f) {
+      seen[f.id] = true;
+      var c = cache[f.id];
+      (c && c.modifiedTime === f.modifiedTime ? out.keep : out.download).push(f.id);
+    });
+    Object.keys(cache).forEach(function (id) { if (!seen[id]) out.drop.push(id); });
+    return out;
+  }
+
+  function baseName(path) { return String(path).split('/').pop(); }
+  function extOf(name) { var m = /\.([^.]+)$/.exec(name); return m ? m[1].toLowerCase() : ''; }
+  // «listovojprokat.xls», «listovojprokat (1).xlsx» → 'listovojprokat'; не часть прайса МС → null
+  function mcPart(name) {
+    var stem = baseName(name).replace(/\.[^.]+$/, '').replace(/\s*\(\d+\)$/, '').trim().toLowerCase();
+    return Mc.FILES.indexOf(stem) >= 0 ? stem : null;
+  }
+  function isExcel(name) { var e = extOf(name); return e === 'xls' || e === 'xlsx'; }
+
+  function errorText(e) {
+    return NOT_PARSED + (e && e.message ? ' (' + e.message + ')' : '');
+  }
+
+  function mergeMc(parts) {
+    var out = { date: null, items: [], skipped: 0 };
+    parts.forEach(function (p) {
+      if (p.date && (!out.date || p.date > out.date)) out.date = p.date;
+      out.items = out.items.concat(p.items);
+      out.skipped += p.skipped;
+    });
+    return out;
+  }
+
+  /** Файл папки → Promise<{ kind: 'mc'|'offer'|'skip', result, error }>. Никогда не отклоняется:
+      битый или чужой файл — error с текстом для списка источников */
+  function parseFile(name, u8) {
+    name = String(name || '');
+    var ext = extOf(name);
+    if (ext === 'zip') {
+      return Zip.readZip(u8).then(function (files) {
+        var paths = Object.keys(files).filter(function (p) { return isExcel(p) && mcPart(p); });
+        if (!paths.length) return { kind: 'skip', result: null, error: NOT_PARSED };
+        return Promise.all(paths.map(function (p) {
+          return Zip.readWorkbook(files[p], baseName(p)).then(function (book) { return Mc.parseMcPrice(book, baseName(p)); });
+        })).then(function (parts) { return { kind: 'mc', result: mergeMc(parts), error: null }; });
+      }).catch(function (e) { return { kind: 'mc', result: null, error: errorText(e) }; });
+    }
+    if (!isExcel(name)) return Promise.resolve({ kind: 'skip', result: null, error: NOT_PARSED });
+    var kind = mcPart(name) ? 'mc' : 'offer';
+    return Promise.resolve().then(function () { return Zip.readWorkbook(u8, name); }).then(function (book) {
+      if (kind === 'mc') return { kind: kind, result: Mc.parseMcPrice(book, name), error: null };
+      var r = Offer.parseOffer(book, name);
+      return { kind: kind, result: r, error: r.parsed ? null : r.reason };
+    }).catch(function (e) { return { kind: kind, result: null, error: errorText(e) }; });
+  }
+
+  function dayOf(iso) { return iso ? String(iso).slice(0, 10) : null; }
+  function daysBetween(from, to) { return Math.round((Date.parse(to) - Date.parse(from)) / DAY); }
+
+  function withSource(items, source) {
+    return items.map(function (it) {
+      var copy = {};
+      for (var k in it) if (Object.prototype.hasOwnProperty.call(it, k)) copy[k] = it[k];
+      copy.source = source;
+      return copy;
+    });
+  }
+
+  /** Кеш, сегодня ('ГГГГ-ММ-ДД') и настройки { offerStaleDays, priceStaleDays } →
+      { offers, mc, list }. СП: дата — из файла (шапка, начало периода), иначе дата изменения на Диске;
+      конец периода прошёл — в список с пометкой, в подбор не идёт; старше offerStaleDays — stale.
+      Прайс МС: в подбор — только самый новый по дате прайса (части одной даты — все) */
+  function summary(cache, today, cfg) {
+    cfg = cfg || {};
+    var offerDays = cfg.offerStaleDays == null ? 7 : cfg.offerStaleDays;
+    var priceDays = cfg.priceStaleDays == null ? offerDays : cfg.priceStaleDays;
+    var out = { offers: [], mc: [], list: [] };
+    var ids = Object.keys(cache || {}).sort(function (a, b) {
+      var x = cache[a].name || '', y = cache[b].name || '';
+      return x < y ? -1 : x > y ? 1 : 0;
+    });
+    var mcEntries = [], offerList = [], otherList = [];
+
+    ids.forEach(function (id) {
+      var c = cache[id], p = c.result || {}, r = p.result, name = c.name || id;
+      var row = { id: id, name: name, label: name, date: dayOf(c.modifiedTime), stale: false, note: null, error: p.error || null };
+      if (p.kind === 'mc' && r && !p.error) {
+        row.label = 'Прайс МС';
+        row.date = r.date || row.date;
+        row.stale = !!row.date && daysBetween(row.date, today) > priceDays;
+        mcEntries.push({ row: row, items: r.items });
+        return;
+      }
+      if (p.kind === 'offer' && r && r.parsed) {
+        row.label = 'СП ' + (r.supplier || name);
+        row.date = r.date || row.date;
+        if (r.period && r.period.to && r.period.to < today) {
+          row.note = 'срок закончился';
+        } else {
+          row.stale = !!row.date && daysBetween(row.date, today) > offerDays;
+          if (row.stale) row.note = 'старое';
+          out.offers = out.offers.concat(withSource(r.items, { type: 'offer', label: row.label, date: row.date, stale: row.stale }));
+        }
+        offerList.push(row);
+        return;
+      }
+      if (p.kind === 'mc') row.label = 'Прайс МС';
+      if (!row.error) row.error = NOT_PARSED;
+      otherList.push(row);
+    });
+
+    var newest = mcEntries.reduce(function (d, e) { return e.row.date && e.row.date > d ? e.row.date : d; }, '');
+    mcEntries.forEach(function (e) {
+      if ((e.row.date || '') === newest) {
+        out.mc = out.mc.concat(withSource(e.items, { type: 'mc', label: e.row.label, date: e.row.date, stale: e.row.stale }));
+        if (e.row.stale) e.row.note = 'старый прайс';
+      } else {
+        e.row.note = 'есть прайс новее — не используется';
+      }
+    });
+
+    out.list = mcEntries.map(function (e) { return e.row; }).concat(offerList, otherList);
+    return out;
+  }
+
+  var api = { plan: plan, parseFile: parseFile, summary: summary, NOT_PARSED: NOT_PARSED };
+  if (isNode) module.exports = api;
+  else root.SourcesCore = api;
+})(this);
