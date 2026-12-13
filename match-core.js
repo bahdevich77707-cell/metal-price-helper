@@ -1,0 +1,233 @@
+/* Сопоставление строки заявки с позициями спецпредложений (СП, OfferCore) и прайса Металл Сервиса
+   (McPriceCore). Два уровня: «совпадение» — цена идёт в расчёт; «похожее» — тот же сортамент
+   и размер, но марка, раскрой, вид или металл другие: подсказка без цены с объяснением, чем
+   отличается. Ложное совпадение хуже «не найдено»: при сомнении — «похожее».
+
+   Строка заявки — позиция ParseCore.parseLine плюс text (сама строка: по ней узнаются нержавейка,
+   бесшовная, оцинковка — ключ их не различает). У позиций СП и МС вызывающий добавляет
+   source: { type: 'offer'|'mc', label, date, stale }. Работает в браузере (window.MatchCore) и в Node. */
+(function (root) {
+  'use strict';
+
+  var isNode = typeof module !== 'undefined' && module.exports;
+
+  // Равенство марок (подтверждено Андреем 2026-12-13). Сравнивается марка целиком после
+  // нормализации, не по началу: «Ст3сп5 полимер», «Ст3 ГОСТ 14637» — не рядовая Ст3.
+  // Новые равенства — сюда.
+  var GRADE_GROUPS = [
+    // Категория — после сп/пс/кп или через дефис: «Ст3сп5», «Ст3-5»; «Ст35» — сталь 35, не Ст3
+    ['st3', /^(?:ст|сталь)\.?3(?:(?:сп|пс|кп)(?:\/(?:сп|пс|кп))?-?\d?|-\d)?$|^с2[45]5(?:-?\d)?$/],
+    ['09g2s', /^09г2с(?:-?\d{1,2})?$|^с345(?:-?\d)?$/],
+    ['a500', /^(?:с-?500|а-?500с?|а-?400с?|а-?iii|а-?3|кл\.?а-?3а400;?500)$/],
+    ['a240', /^(?:с-?240|а-?240с?|а-?i|а-?1|кл\.?а-?1а240с?)$/]
+  ];
+  // Рядовая марка, если в заявке марки нет: группа и как её назвать менеджеру
+  var ORDINARY = { st3: 'Ст3', a500: 'А500' };
+  var NO_GRADE_HINT = 'Марка в заявке не указана — уточните у клиента; взята ';
+  var NO_PIPE_KIND_HINT = 'Вид трубы в заявке не указан — взята электросварная';
+
+  // Латиница, похожая на кириллицу, — в кириллицу: «C255» = «С255», «10XCHД» = «10ХСНД»
+  var LAT = { a: 'а', b: 'в', c: 'с', e: 'е', h: 'н', k: 'к', m: 'м', o: 'о', p: 'р', t: 'т', x: 'х', y: 'у' };
+
+  // Как в offer-core.js: металл и вид проката, которых ключ не различает
+  var METALS = [
+    [/нерж|AISI|\d{2}Х1[378]Н/i, 'stainless'], [/алюмин|АМг|АД31|АД0/i, 'aluminium'], [/дюрал|Д16/i, 'duralumin'],
+    [/латун/i, 'brass'], [/медн|медь/i, 'copper'], [/бронз/i, 'bronze']
+  ];
+  var SEAMLESS = /бесшов|г\/д|х\/д|873[24]/i;
+  var ZINC = /оцинк|(?:^|[^А-ЯЁа-яё])ГЦ(?![А-ЯЁа-яё])|Zn\d|Z\d{3}/i;
+  var RIFLED = /рифл|ромб|чечевиц/i;
+
+  var METAL_NAME = { steel: ['сталь', 'стали'], stainless: ['нержавейка', 'нержавейки'],
+    aluminium: ['алюминий', 'алюминия'], duralumin: ['дюраль', 'дюраля'], brass: ['латунь', 'латуни'],
+    copper: ['медь', 'меди'], bronze: ['бронза', 'бронзы'] };
+  var PIPE_NAME = { es: ['электросварная', 'электросварной'], seamless: ['бесшовная', 'бесшовной'] };
+  var VARIANT_NAME = { zinc: 'оцинкованный', rifled: 'рифлёный', vgp: 'ВГП', profile: 'профильная',
+    es: 'электросварная', seamless: 'бесшовная' };
+
+  var SHEET_KEY = /^(\S+:\S+ мм)(?: (.+))?$/;
+
+  function normGrade(g) {
+    return String(g).toLowerCase().replace(/\s+/g, '').replace(/[a-z]/g, function (c) {
+      return c === 'i' || c === 's' ? (c === 's' ? 'с' : c) : LAT[c] || c;
+    });
+  }
+
+  /** Марка → группа ('st3', '09g2s', 'a500', 'a240') или нормализованное написание; нет марки — null */
+  function gradeGroup(grade) {
+    if (grade === null || grade === undefined || !String(grade).trim()) return null;
+    var g = normGrade(grade);
+    for (var i = 0; i < GRADE_GROUPS.length; i++) if (GRADE_GROUPS[i][1].test(g)) return GRADE_GROUPS[i][0];
+    return g;
+  }
+
+  function commaNum(x) { return String(Math.round(x * 1000) / 1000).replace('.', ','); }
+  function numOf(s) { return parseFloat(String(s).replace(',', '.')); }
+
+  /** Стандартный раскрой чёрного листа по толщине (задан Андреем): '1,25×2,5' | '1,5×6' | null */
+  function standardCut(t) {
+    if (t >= 0.45 && t <= 3) return '1,25×2,5';
+    if (t >= 4 && t <= 120) return '1,5×6';
+    return null;
+  }
+
+  // Раскрой в одном виде: меньшая сторона первой, без «,0»
+  function normCut(cut) {
+    if (!cut) return null;
+    var n = String(cut).split(/[×xх*]/).map(numOf);
+    if (n.length !== 2 || isNaN(n[0]) || isNaN(n[1])) return String(cut);
+    return n.sort(function (a, b) { return a - b; }).map(commaNum).join('×');
+  }
+
+  /** Ключ без раскроя листа, стороны профильной трубы — большая первой; и раскрой отдельно */
+  function splitKey(key, cut) {
+    var m = SHEET_KEY.exec(key);
+    if (m && /^sheet/.test(key)) return { base: m[1], cut: normCut(m[2] || cut || null) };
+    var p = /^(pipe-prof[^:]*):([^×]+)×([^×]+)×(.+)$/.exec(key);
+    if (p && numOf(p[2]) < numOf(p[3])) key = p[1] + ':' + p[3] + '×' + p[2] + '×' + p[4];
+    return { base: key, cut: normCut(cut || null) };
+  }
+
+  function firstOf(list, text) {
+    var hit = list.filter(function (x) { return x[0].test(text); })[0];
+    return hit ? hit[1] : null;
+  }
+
+  /** Что известно о строке заявки сверх ключа: металл, вид, раскрой, марка */
+  function wantFacts(want) {
+    var text = String(want.text || want.name || '');
+    var k = splitKey(want.key);
+    var variant = null, assumedVariant = false;
+    if (ZINC.test(text) && want.key.indexOf('-zinc:') < 0) variant = 'zinc';
+    else if (want.kind === 'pipe') {
+      variant = SEAMLESS.test(text) ? 'seamless' : 'es';
+      assumedVariant = variant === 'es' && !/э\/?св?(?![а-яё])|электросвар|1070[45]|20295/i.test(text);
+    }
+    else if (want.kind === 'pipe-prof') variant = 'profile';
+    else if (want.kind === 'vgp') variant = 'vgp';
+    else if (want.kind === 'sheet' && RIFLED.test(text)) variant = 'rifled';
+    return { base: k.base, cut: k.cut, metal: firstOf(METALS, text) || 'steel', variant: variant,
+      assumedVariant: assumedVariant };
+  }
+
+  function isOffer(item) { return !!(item.source && item.source.type === 'offer'); }
+
+  function variantDiff(kind, wv, iv, offer) {
+    if (kind === 'pipe' && PIPE_NAME[wv] && PIPE_NAME[iv]) return PIPE_NAME[iv][0] + ' вместо ' + PIPE_NAME[wv][1];
+    if (iv === null || iv === undefined) {
+      if (kind === 'pipe') return 'вид трубы ' + (offer ? 'в СП' : 'в прайсе') + ' не указан';
+      return 'не ' + (VARIANT_NAME[wv] || wv);
+    }
+    return VARIANT_NAME[iv] || iv;
+  }
+
+  // Швеллер: серия (П/У) в заявке и в прайсе — «channel:10П» ↔ «channel:10»
+  function channelDiff(a, b) {
+    var x = /^channel:([\d,]+)([А-ЯЁ]*)$/.exec(a), y = /^channel:([\d,]+)([А-ЯЁ]*)$/.exec(b);
+    if (!x || !y || x[1] !== y[1] || (x[2] && y[2])) return null;
+    return x[2] ? 'серия швеллера в прайсе не указана' : 'швеллер ' + y[1] + y[2] + ' — в заявке серия не указана';
+  }
+
+  function cutDiffs(w, item, offer) {
+    var black = w.metal === 'steel' && !/^sheet-zinc/.test(w.base);
+    var t = numOf((/:(\S+) мм/.exec(w.base) || [])[1]);
+    var std = black ? standardCut(t) : null;
+    var want = w.cut || std;
+    var have = normCut(item.cut);
+    if (!have) {
+      if (offer) return ['раскрой в СП не указан'];
+      have = std; // в прайсе МС формат пишут в марке, только если он не стандартный
+      if (!have) return w.cut ? ['раскрой в прайсе не указан'] : [];
+    }
+    if (want === have) return [];
+    if (!w.cut) return black ? ['лист ' + have + ' — нестандарт'] : ['лист ' + have + ' — в заявке раскрой не указан'];
+    return ['лист ' + have + ' вместо ' + w.cut];
+  }
+
+  function gradeDiffs(w, want, item, offer, out) {
+    var steel = w.metal === 'steel';
+    var ordinary = want.kind === 'rebar' ? 'a500' : 'st3';
+    var wg = gradeGroup(want.grade), wantName = want.grade;
+    if (wg === null) {
+      if (!steel) return ['марка в заявке не указана'];
+      wg = ordinary;
+      wantName = out.assumedGrade = ORDINARY[ordinary];
+    }
+    var ig = gradeGroup(item.grade);
+    if (ig === null) {
+      if (offer) return ['марка в СП не указана'];
+      if (!steel || (item.metal || 'steel') !== 'steel') return ['марка в прайсе не указана'];
+      ig = ordinary; // у э/с труб, балок, уголков МС марку не пишут — рядовая
+    }
+    return ig === wg ? [] : ['марка ' + (item.grade || ORDINARY[ig]) + ' вместо ' + wantName];
+  }
+
+  /** Строка заявки ↔ позиция СП или прайса → { level: 'match'|'similar'|null, diffs, assumedGrade } */
+  function compare(want, item) {
+    var none = { level: null, diffs: [], assumedGrade: null };
+    if (!want || want.nonMetal || !want.key || want.kind === 'other' || !item || !item.key) return none;
+    var w = wantFacts(want), offer = isOffer(item);
+    var it = splitKey(item.key, item.cut);
+    var diffs = [];
+    if (it.base !== w.base) {
+      var ch = channelDiff(w.base, it.base);
+      if (!ch) return none;
+      diffs.push(ch);
+    }
+    var im = item.metal || 'steel';
+    if (im !== w.metal) diffs.push(METAL_NAME[im][0] + ' вместо ' + METAL_NAME[w.metal][1]);
+    var iv = item.variant || null;
+    if (iv !== w.variant) diffs.push(variantDiff(want.kind, w.variant, iv, offer));
+    var out = { assumedGrade: null };
+    diffs = diffs.concat(gradeDiffs(w, want, item, offer, out));
+    if (/^sheet/.test(w.base)) diffs = diffs.concat(cutDiffs(w, item, offer));
+    if (item.special) diffs.push(item.special);
+    if (item.price === null || item.price === undefined) diffs.push(item.priceNote || 'нет цены за тонну');
+    return { level: diffs.length ? 'similar' : 'match', diffs: diffs, assumedGrade: out.assumedGrade };
+  }
+
+  function byPrice(a, b) {
+    var x = a.price === null || a.price === undefined ? Infinity : a.price;
+    var y = b.price === null || b.price === undefined ? Infinity : b.price;
+    return x - y;
+  }
+
+  /** Строка заявки → { offer, offerOthers, mc, similar: [{ item, diffs }], hint }. offer — самое дешёвое
+      совпадение среди не устаревших СП, остальные совпадения СП — в offerOthers; mc — самое дешёвое
+      совпадение в прайсе (неконд и т. п. совпадением не бывают). Похожие — сначала СП, по цене. */
+  function findFor(want, offers, mc) {
+    var res = { offer: null, offerOthers: [], mc: null, similar: [], hint: null };
+    if (!want || want.nonMetal || !want.key || want.kind === 'other') return res;
+    var offerMatches = [], mcMatches = [], simOffer = [], simMc = [], assumed = null;
+    (offers || []).forEach(function (item) {
+      var r = compare(want, item);
+      if (r.assumedGrade) assumed = r.assumedGrade;
+      if (!r.level) return;
+      var stale = item.source && item.source.stale;
+      if (r.level === 'match' && !stale) offerMatches.push(item);
+      else simOffer.push({ item: item, diffs: stale ? r.diffs.concat('СП устарело') : r.diffs });
+    });
+    (mc || []).forEach(function (item) {
+      var r = compare(want, item);
+      if (r.assumedGrade) assumed = r.assumedGrade;
+      if (r.level === 'match') mcMatches.push(item);
+      else if (r.level === 'similar') simMc.push({ item: item, diffs: r.diffs });
+    });
+    offerMatches.sort(byPrice);
+    mcMatches.sort(byPrice);
+    var bySimPrice = function (a, b) { return byPrice(a.item, b.item); };
+    res.offer = offerMatches[0] || null;
+    res.offerOthers = offerMatches.slice(1);
+    res.mc = mcMatches[0] || null;
+    res.similar = simOffer.sort(bySimPrice).concat(simMc.sort(bySimPrice));
+    var hints = [];
+    if (assumed) hints.push(NO_GRADE_HINT + assumed);
+    if (want.kind === 'pipe' && wantFacts(want).assumedVariant) hints.push(NO_PIPE_KIND_HINT);
+    res.hint = hints.length ? hints.join('. ') : null;
+    return res;
+  }
+
+  var api = { gradeGroup: gradeGroup, standardCut: standardCut, compare: compare, findFor: findFor };
+  if (isNode) module.exports = api;
+  else root.MatchCore = api;
+})(this);

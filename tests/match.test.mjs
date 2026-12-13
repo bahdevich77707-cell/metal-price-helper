@@ -1,0 +1,255 @@
+import { test, describe } from 'node:test';
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+const require = createRequire(import.meta.url);
+const M = require('../match-core.js');
+const P = require('../parse-core.js');
+
+// Строка заявки: позиция parseLine + сам текст строки (по нему узнаются нержавейка, бесшовная и т. п.)
+const want = (line) => Object.assign(P.parseLine(line), { text: line });
+// Позиции прайса МС и СП — синтетические, в форме McItem / OfferItem
+const base = (o) => Object.assign({ kind: o.key.split(/[-:]/)[0], name: o.key, grade: null, variant: null,
+  metal: 'steel', cut: null, special: null, price: 50000, text: o.key }, o);
+const mc = (o) => base(Object.assign({ unit: 'т', source: { type: 'mc', label: 'Металл Сервис', date: '2026-12-10', stale: false } }, o));
+const offer = (o) => base(Object.assign({ tons: 5, priceNote: null, row: 7,
+  source: { type: 'offer', label: o.label || 'ММК', date: '2026-12-03', stale: !!o.stale } }, o));
+
+describe('gradeGroup — равенство марок', () => {
+  test('группа Ст3: Ст3, Ст3сп5, ст3пс, Ст3сп-5, СТ3СП, «Ст 3», С245, С255', () => {
+    ['Ст3', 'Ст3сп5', 'ст3пс', 'Ст3сп-5', 'СТ3СП', 'Ст 3', 'ст3сп/пс5', 'С245', 'С255', 'C255'].forEach((g) =>
+      assert.equal(M.gradeGroup(g), 'st3', g));
+  });
+  test('С345 = 09Г2С (и с категорией), со Ст3 не совпадает', () => {
+    ['09Г2С', '09г2с', '09Г2С-15', 'С345', 'C345'].forEach((g) => assert.equal(M.gradeGroup(g), '09g2s', g));
+  });
+  test('арматура: S500 = А500С = А400 = А-III = «кл А3 А400;500»; S240 = А240 = А1 = «кл А1 А240»', () => {
+    ['S500', 'А500С', 'A500C', 'А400', 'А-III', 'кл А3 А400;500'].forEach((g) => assert.equal(M.gradeGroup(g), 'a500', g));
+    ['S240', 'А240', 'А1', 'A-I', 'кл А1 А240', 'кл А1 А240С'].forEach((g) => assert.equal(M.gradeGroup(g), 'a240', g));
+  });
+  test('по префиксу не равняем: «Ст3сп5 полимер», «Ст3 ГОСТ 14637», «Ст3 К» — не Ст3', () => {
+    ['Ст3сп5 полимер', 'Ст3 ГОСТ 14637', 'Ст3 К', 'Ст35', 'Ст20'].forEach((g) => assert.notEqual(M.gradeGroup(g), 'st3', g));
+  });
+  test('остальные — одинаковое написание после нормализации регистра, пробелов и латиницы', () => {
+    assert.equal(M.gradeGroup('AISI 304'), M.gradeGroup('aisi304'));
+    assert.equal(M.gradeGroup('10ХСНД'), M.gradeGroup('10XCHД'));
+    assert.notEqual(M.gradeGroup('Ст20'), M.gradeGroup('Ст45'));
+    assert.equal(M.gradeGroup(null), null);
+  });
+});
+
+describe('standardCut — раскрой чёрного листа по толщине', () => {
+  test('0,45–3 мм → 1,25×2,5; 4–120 мм → 1,5×6; иначе null', () => {
+    assert.equal(M.standardCut(0.45), '1,25×2,5');
+    assert.equal(M.standardCut(3), '1,25×2,5');
+    assert.equal(M.standardCut(4), '1,5×6');
+    assert.equal(M.standardCut(120), '1,5×6');
+    assert.equal(M.standardCut(3.5), null);
+    assert.equal(M.standardCut(0.4), null);
+    assert.equal(M.standardCut(130), null);
+  });
+});
+
+describe('compare — марка', () => {
+  test('Ст3 в заявке ↔ Ст3сп5 и С255 → совпадение', () => {
+    const w = want('Лист 10 мм Ст3 2 т');
+    assert.equal(M.compare(w, mc({ key: 'sheet:10 мм', grade: 'Ст3сп5' })).level, 'match');
+    assert.equal(M.compare(w, mc({ key: 'sheet:10 мм', grade: 'С255' })).level, 'match');
+  });
+  test('Ст3 ↔ 09Г2С → похожее «марка 09Г2С вместо Ст3»', () => {
+    const r = M.compare(want('Лист 10 мм Ст3 2 т'), mc({ key: 'sheet:10 мм', grade: '09Г2С' }));
+    assert.equal(r.level, 'similar');
+    assert.deepEqual(r.diffs, ['марка 09Г2С вместо Ст3']);
+  });
+  test('С345 ↔ 09Г2С-15 → совпадение', () => {
+    assert.equal(M.compare(want('Лист 10 мм С345 2 т'), mc({ key: 'sheet:10 мм', grade: '09Г2С-15' })).level, 'match');
+  });
+  test('арматура S500 ↔ «кл А3 А400;500» → совпадение', () => {
+    assert.equal(M.compare(want('Арматура 16 S500 3 т'), mc({ key: 'rebar:16', grade: 'кл А3 А400;500' })).level, 'match');
+  });
+  test('марка не указана ↔ Ст3 → совпадение, assumedGrade Ст3', () => {
+    const r = M.compare(want('Лист 10 мм 2 т'), mc({ key: 'sheet:10 мм', grade: 'Ст3' }));
+    assert.deepEqual([r.level, r.assumedGrade], ['match', 'Ст3']);
+  });
+  test('арматура без марки ↔ А500 → совпадение, assumedGrade А500; ↔ А240 → похожее', () => {
+    const w = want('Арматура 12 2 т');
+    const r = M.compare(w, mc({ key: 'rebar:12', grade: 'кл А3 А400;500' }));
+    assert.deepEqual([r.level, r.assumedGrade], ['match', 'А500']);
+    assert.equal(M.compare(w, mc({ key: 'rebar:12', grade: 'кл А1 А240' })).level, 'similar');
+  });
+  test('марка указана — assumedGrade null', () => {
+    assert.equal(M.compare(want('Лист 10 мм Ст3 2 т'), mc({ key: 'sheet:10 мм', grade: 'Ст3' })).assumedGrade, null);
+  });
+  test('марки нет у позиции МС (уголок, балка, э/с труба) — рядовая: совпадение', () => {
+    assert.equal(M.compare(want('Уголок 50х5 2 т'), mc({ key: 'angle:50×5' })).level, 'match');
+    assert.equal(M.compare(want('Уголок 50х5 Ст3сп 2 т'), mc({ key: 'angle:50×5' })).level, 'match');
+    assert.equal(M.compare(want('Уголок 50х5 09Г2С 2 т'), mc({ key: 'angle:50×5' })).level, 'similar');
+  });
+  test('марки нет у позиции СП — только похожее', () => {
+    const r = M.compare(want('Уголок 50х5 2 т'), offer({ key: 'angle:50×5' }));
+    assert.equal(r.level, 'similar');
+    assert.deepEqual(r.diffs, ['марка в СП не указана']);
+  });
+});
+
+describe('compare — раскрой листа', () => {
+  test('лист 4 мм без раскроя ↔ 4 мм 1,5×6 → совпадение; ↔ 1,5×3 → похожее «нестандарт»', () => {
+    const w = want('Лист 4 мм Ст3 2 т');
+    assert.equal(M.compare(w, mc({ key: 'sheet:4 мм', grade: 'Ст3', cut: '1,5×6' })).level, 'match');
+    const r = M.compare(w, mc({ key: 'sheet:4 мм', grade: 'Ст3', cut: '1,5×3' }));
+    assert.equal(r.level, 'similar');
+    assert.deepEqual(r.diffs, ['лист 1,5×3 — нестандарт']);
+  });
+  test('раскрой в заявке ↔ такой же → совпадение; ↔ другой → похожее', () => {
+    const w = want('Лист 4х1500х3000 Ст3 2 т');
+    assert.equal(w.key, 'sheet:4 мм 1,5×3');
+    assert.equal(M.compare(w, mc({ key: 'sheet:4 мм', grade: 'Ст3', cut: '1,5×3' })).level, 'match');
+    const r = M.compare(w, mc({ key: 'sheet:4 мм', grade: 'Ст3', cut: '1,5×6' }));
+    assert.deepEqual([r.level, r.diffs], ['similar', ['лист 1,5×6 вместо 1,5×3']]);
+  });
+  test('стандартный раскрой в заявке ↔ лист МС без раскроя (МС — стандартный формат) → совпадение', () => {
+    assert.equal(M.compare(want('Лист 2х1250х2500 Ст3 1 т'), mc({ key: 'sheet:2 мм', grade: 'Ст3' })).level, 'match');
+    assert.equal(M.compare(want('Лист 2 мм Ст3 1 т'), mc({ key: 'sheet:2 мм', grade: 'Ст3' })).level, 'match');
+  });
+  test('раскрой у СП не указан (null) — не стандартный молча: похожее', () => {
+    const r = M.compare(want('Лист 2 мм Ст3 1 т'), offer({ key: 'sheet:2 мм', grade: 'Ст3' }));
+    assert.deepEqual([r.level, r.diffs], ['similar', ['раскрой в СП не указан']]);
+  });
+  test('оцинковка: раскрой только на равенство, правило чёрного листа не применяется', () => {
+    const z = { key: 'sheet-zinc:0,7 мм', cut: '1,25×2,5' };
+    assert.equal(M.compare(want('Лист оцинкованный 0,7х1250х2500 1 т'), mc(z)).level, 'match');
+    assert.equal(M.compare(want('Лист оцинкованный 0,7 мм 1 т'), mc(z)).level, 'similar');
+  });
+});
+
+describe('compare — вид проката и металл', () => {
+  test('оцинк 0,7 ↔ г/к 0,7 → null; х/к ↔ г/к → null', () => {
+    assert.equal(M.compare(want('Лист оцинкованный 0,7 мм 1 т'), mc({ key: 'sheet:0,7 мм', grade: 'Ст3' })).level, null);
+    assert.equal(M.compare(want('Лист х/к 1 мм 1 т'), mc({ key: 'sheet:1 мм', grade: 'Ст3' })).level, null);
+    assert.equal(M.compare(want('Лист 1 мм 1 т'), mc({ key: 'sheet-cold:1 мм', grade: 'Ст3' })).level, null);
+  });
+  test('другой размер → null', () => {
+    assert.equal(M.compare(want('Труба 57х3 1 т'), mc({ key: 'pipe:57×3,5', variant: 'es' })).level, null);
+  });
+  test('бесшовная 57×3 ↔ э/с 57×3 → похожее; г/д и х/д — тоже бесшовные', () => {
+    const es = mc({ key: 'pipe:57×3', variant: 'es' });
+    const r = M.compare(want('Труба бесшовная 57х3 1 т'), es);
+    assert.equal(r.level, 'similar');
+    assert.deepEqual(r.diffs, ['электросварная вместо бесшовной']);
+    assert.equal(M.compare(want('Труба г/д 57х3 1 т'), es).level, 'similar');
+    assert.equal(M.compare(want('Труба х/д 57х3 1 т'), es).level, 'similar');
+  });
+  test('«Труба 57×3» (вид не указан) ↔ э/с → совпадение; ↔ бесшовная → похожее', () => {
+    assert.equal(M.compare(want('Труба 57х3 1 т'), mc({ key: 'pipe:57×3', variant: 'es' })).level, 'match');
+    assert.equal(M.compare(want('Труба 57х3 1 т'), mc({ key: 'pipe:57×3', variant: 'seamless', grade: 'Ст20' })).level, 'similar');
+  });
+  test('бесшовная ↔ бесшовная той же марки → совпадение', () => {
+    assert.equal(M.compare(want('Труба бесшовная 57х3 Ст20 1 т'), mc({ key: 'pipe:57×3', variant: 'seamless', grade: 'Ст20' })).level, 'match');
+  });
+  test('оцинкованный уголок (variant zinc) ↔ чёрный → похожее в обе стороны', () => {
+    const zinc = mc({ key: 'angle:50×5', variant: 'zinc' });
+    assert.equal(M.compare(want('Уголок 50х5 2 т'), zinc).level, 'similar');
+    assert.equal(M.compare(want('Уголок 50х5 оцинк 2 т'), zinc).level, 'match');
+    assert.equal(M.compare(want('Уголок 50х5 оцинк 2 т'), mc({ key: 'angle:50×5' })).level, 'similar');
+  });
+  test('рифлёный лист ↔ гладкий → похожее', () => {
+    assert.equal(M.compare(want('Лист 4 мм Ст3 1 т'), mc({ key: 'sheet:4 мм', grade: 'Ст3', variant: 'rifled' })).level, 'similar');
+    assert.equal(M.compare(want('Лист рифленый 4 мм Ст3 1 т'), mc({ key: 'sheet:4 мм', grade: 'Ст3', variant: 'rifled' })).level, 'match');
+  });
+  test('нержавейка: сталь ↔ нерж и нерж ↔ сталь → похожее с пометкой', () => {
+    const st = mc({ key: 'sheet:2 мм', metal: 'stainless', grade: 'AISI 304', cut: '1,25×2,5' });
+    const r = M.compare(want('Лист 2 мм 1 т'), st);
+    assert.equal(r.level, 'similar');
+    assert.ok(r.diffs.includes('нержавейка вместо стали'), r.diffs.join('; '));
+    assert.equal(M.compare(want('Лист нерж 2 мм 1 т'), mc({ key: 'sheet:2 мм', grade: 'Ст3' })).level, 'similar');
+  });
+  test('нержавейка: марка не указана в заявке или в прайсе → только похожее, без assumedGrade', () => {
+    const st = mc({ key: 'sheet:2 мм', metal: 'stainless', grade: 'AISI 304', cut: '1,25×2,5' });
+    const r = M.compare(want('Лист нерж 2х1250х2500 1 т'), st);
+    assert.deepEqual([r.level, r.diffs, r.assumedGrade], ['similar', ['марка в заявке не указана'], null]);
+    const w = Object.assign(want('Лист нерж 2х1250х2500 1 т'), { grade: 'AISI 304' });
+    assert.equal(M.compare(w, st).level, 'match');
+    assert.equal(M.compare(w, mc({ key: 'sheet:2 мм', metal: 'stainless', cut: '1,25×2,5' })).level, 'similar');
+  });
+  test('профильная труба: стороны в любом порядке', () => {
+    const p = mc({ key: 'pipe-prof:60×40×2', variant: 'profile' });
+    assert.equal(M.compare(want('Труба профильная 40х60х2 1 т'), p).level, 'match');
+    assert.equal(M.compare(want('Труба профильная 60х40х2 1 т'), mc({ key: 'pipe-prof:40×60×2', variant: 'profile' })).level, 'match');
+  });
+  test('швеллер: серия в заявке, в прайсе нет → похожее; без серии в заявке ↔ 10П → похожее', () => {
+    const r = M.compare(want('Швеллер 10П 2 т'), mc({ key: 'channel:10' }));
+    assert.deepEqual([r.level, r.diffs], ['similar', ['серия швеллера в прайсе не указана']]);
+    assert.equal(M.compare(want('Швеллер 10 2 т'), mc({ key: 'channel:10П' })).level, 'similar');
+    assert.equal(M.compare(want('Швеллер 10П 2 т'), mc({ key: 'channel:10У' })).level, null);
+    assert.equal(M.compare(want('Швеллер 10П 2 т'), mc({ key: 'channel:10П' })).level, 'match');
+  });
+});
+
+describe('compare — пометки позиции', () => {
+  test('неконд и т. п. — похожее с пометкой', () => {
+    const r = M.compare(want('Лист 2,5 мм Ст3 1 т'), mc({ key: 'sheet:2,5 мм', grade: 'Ст3', special: 'неконд', price: 9000 }));
+    assert.deepEqual([r.level, r.diffs], ['similar', ['неконд']]);
+  });
+  test('цена СП не за тонну (price null) — похожее с пометкой из priceNote', () => {
+    const r = M.compare(want('Уголок 50х5 Ст3 1 т'), offer({ key: 'angle:50×5', grade: 'Ст3', price: null, priceNote: 'цена за кг — в расчёт не берём, нужна цена за тонну' }));
+    assert.deepEqual([r.level, r.diffs], ['similar', ['цена за кг — в расчёт не берём, нужна цена за тонну']]);
+  });
+  test('не позиция (null, не металл, other) — null', () => {
+    assert.equal(M.compare(null, mc({ key: 'angle:50×5' })).level, null);
+    assert.equal(M.compare({ nonMetal: true }, mc({ key: 'angle:50×5' })).level, null);
+  });
+});
+
+describe('findFor — выбор цены', () => {
+  test('неконд дешевле — в mc не он, а самая дешёвая обычная; неконд в similar', () => {
+    const w = want('Лист 2,5 мм Ст3 1 т');
+    const cheap = mc({ key: 'sheet:2,5 мм', grade: 'Ст3', special: 'неконд', price: 9000 });
+    const a = mc({ key: 'sheet:2,5 мм', grade: 'Ст3', price: 59990 });
+    const b = mc({ key: 'sheet:2,5 мм', grade: 'Ст3сп5', price: 57990 });
+    const r = M.findFor(w, [], [cheap, a, b]);
+    assert.equal(r.mc, b);
+    assert.equal(r.offer, null);
+    assert.deepEqual(r.similar.map((s) => [s.item, s.diffs]), [[cheap, ['неконд']]]);
+    assert.equal(r.hint, null);
+  });
+  test('два СП — offer дешевле, второй в offerOthers', () => {
+    const w = want('Лист 4 мм Ст3 2 т');
+    const o1 = offer({ key: 'sheet:4 мм', grade: 'Ст3', cut: '1,5×6', price: 63000, label: 'ММК' });
+    const o2 = offer({ key: 'sheet:4 мм', grade: 'Ст3сп', cut: '1,5×6', price: 61000, label: 'ОВЧМ' });
+    const r = M.findFor(w, [o1, o2], [mc({ key: 'sheet:4 мм', grade: 'Ст3', price: 58490 })]);
+    assert.equal(r.offer, o2);
+    assert.deepEqual(r.offerOthers, [o1]);
+    assert.equal(r.mc.price, 58490);
+  });
+  test('просроченное СП в offer не попадает, видно в similar с пометкой', () => {
+    const w = want('Лист 4 мм Ст3 2 т');
+    const old = offer({ key: 'sheet:4 мм', grade: 'Ст3', cut: '1,5×6', price: 50000, stale: true });
+    const r = M.findFor(w, [old], []);
+    assert.equal(r.offer, null);
+    assert.deepEqual(r.offerOthers, []);
+    assert.deepEqual(r.similar.map((s) => [s.item, s.diffs]), [[old, ['СП устарело']]]);
+  });
+  test('марка не указана — подсказка из Global Constraints', () => {
+    const r = M.findFor(want('Лист 4 мм 2 т'), [], [mc({ key: 'sheet:4 мм', grade: 'Ст3' })]);
+    assert.ok(r.mc);
+    assert.equal(r.hint, 'Марка в заявке не указана — уточните у клиента; взята Ст3');
+  });
+  test('вид трубы не указан — э/с с подсказкой', () => {
+    const r = M.findFor(want('Труба 57х3 Ст3 1 т'), [], [mc({ key: 'pipe:57×3', variant: 'es' }),
+      mc({ key: 'pipe:57×3', variant: 'seamless', grade: 'Ст20', price: 40000 })]);
+    assert.equal(r.mc.variant, 'es');
+    assert.equal(r.similar.length, 1);
+    assert.equal(r.hint, 'Вид трубы в заявке не указан — взята электросварная');
+  });
+  test('похожие — по цене, сначала СП', () => {
+    const w = want('Лист 10 мм Ст3 2 т');
+    const m1 = mc({ key: 'sheet:10 мм', grade: '09Г2С', price: 70000 });
+    const m2 = mc({ key: 'sheet:10 мм', grade: 'Ст20', price: 65000 });
+    const o1 = offer({ key: 'sheet:10 мм', grade: '09Г2С', cut: '1,5×6', price: 68000 });
+    const r = M.findFor(w, [o1], [m1, m2]);
+    assert.deepEqual(r.similar.map((s) => s.item), [o1, m2, m1]);
+    assert.equal(r.mc, null);
+  });
+  test('не распознанная строка — пустой результат', () => {
+    assert.deepEqual(M.findFor(null, [], []), { offer: null, offerOthers: [], mc: null, similar: [], hint: null });
+  });
+});
