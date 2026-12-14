@@ -25,8 +25,8 @@
     // Общая папка Google Диска со спецпредложениями и прайсом МС — как настроить,
     // в docs/google-drive-setup.md. ID папки — часть ссылки после /folders/.
     // Client ID не секретный, его можно держать здесь
-    driveFolderId: '',
-    googleClientId: '',
+    driveFolderId: '1EqS4FAxWBpeNeFwuiTPEGbNmidlog_EZ',
+    googleClientId: '688524205342-5lnjvjfr2r8dimgnmvb42g81ovlogjfr.apps.googleusercontent.com',
     // СП старше стольких дней помечается «старое» и в расчёт цены не идёт (видно подсказкой)
     offerStaleDays: 7
   };
