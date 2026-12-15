@@ -166,6 +166,7 @@
   var COATING = /(?:^|[^A-Za-zА-Яа-яЁё])(?:zn|z|ц)\s?-?(\d{2,3})(?!\d)|(\d{2,3})\s?г\/м/i;
   var COATING_UNKNOWN = 'покрытие в заявке не указано';
   var TU = /(?:^|[^А-Яа-яЁё])ТУ(?![А-Яа-яЁё])/;
+  var TU_KINDS = /^(?:sheet-zinc|pipe-prof)/;
 
   function coatingOf(text) {
     var m = COATING.exec(String(text || ''));
@@ -175,15 +176,18 @@
   /** Оцинкованный лист: цена — только при совпавшем покрытии. Покрытия в заявке нет → «похожее» со всеми
       позициями прайса, менеджер уточняет у клиента. given — «заявкой» служит позиция СП (раздел «Выгодные СП») */
   function coatingDiffs(want, item, offer, given) {
-    var wantText = want.text || want.name, itemText = item.text || item.name;
-    var wc = coatingOf(wantText), ic = coatingOf(itemText);
-    var diffs = !wc ? [given ? 'покрытие в СП не указано' : COATING_UNKNOWN]
-      : !ic ? [offer ? 'покрытие в СП не указано' : 'покрытие в прайсе не указано']
-      : wc === ic ? [] : ['покрытие Zn' + ic + ' вместо Zn' + wc];
-    // «н/обр ТУ Zn 140» в прайсе МС на ~40% дешевле такого же листа по ГОСТ: другой товар, цена в заявку не идёт,
-    // пока ТУ не названо в самой заявке (решение Андрея 2026-12-15)
-    if (TU.test(itemText) && !TU.test(wantText)) diffs.push('по ТУ, а не по ГОСТ');
-    return diffs;
+    var wc = coatingOf(want.text || want.name), ic = coatingOf(item.text || item.name);
+    if (!wc) return [given ? 'покрытие в СП не указано' : COATING_UNKNOWN];
+    if (!ic) return [offer ? 'покрытие в СП не указано' : 'покрытие в прайсе не указано'];
+    return wc === ic ? [] : ['покрытие Zn' + ic + ' вместо Zn' + wc];
+  }
+
+  /** «н/обр ТУ Zn 140» в прайсе МС на ~40% дешевле такого же листа по ГОСТ — другой товар: цена в заявку не идёт,
+      пока ТУ не названо в самой заявке (решение Андрея 2026-12-15, оцинкованный лист и профильная труба). Только
+      позиции прайса: в СП «ТУ 24.10.31-…» — ссылка на норматив рядом с ГОСТ, а не отметка другого товара */
+  function tuDiffs(base, want, item, offer) {
+    if (offer || !TU_KINDS.test(base)) return [];
+    return TU.test(item.text || item.name || '') && !TU.test(want.text || want.name || '') ? ['по ТУ, а не по ГОСТ'] : [];
   }
 
   function gradeDiffs(w, want, item, offer, out) {
@@ -224,6 +228,7 @@
     diffs = diffs.concat(gradeDiffs(w, want, item, offer, out));
     if (/^sheet/.test(w.base)) diffs = diffs.concat(cutDiffs(w, item, offer, out));
     if (/^sheet-zinc/.test(w.base)) diffs = diffs.concat(coatingDiffs(want, item, offer, !!given));
+    diffs = diffs.concat(tuDiffs(w.base, want, item, offer));
     if (item.special) diffs.push(item.special);
     if (item.price === null || item.price === undefined) diffs.push(item.priceNote || 'нет цены за тонну');
     return { level: diffs.length ? 'similar' : 'match', diffs: diffs, assumedGrade: out.assumedGrade,

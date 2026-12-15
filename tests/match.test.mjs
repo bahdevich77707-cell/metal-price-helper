@@ -384,6 +384,12 @@ describe('оцинкованный лист — покрытие цинка', ()
     assert.equal(M.compare(want('Лист оцинкованный 1 мм Zn140 ТУ 5 т'), PRICE[0]).level, 'match');
   });
 
+  test('в СП «ТУ» — ссылка на норматив рядом с ГОСТ (ММК), а не признак другого товара: позиция СП не понижается', () => {
+    const sp = offer({ key: 'sheet-zinc:1 мм', cut: '1,25×2,5', grade: 'Ст3', price: 70000,
+      text: 'Лист оцинк. ТУ 14-11-123, ГОСТ 14918 Zn140 1х1250х2500' });
+    assert.equal(M.compare(want('Лист оцинкованный 1х1250х2500 Zn140 5 т'), sp).level, 'match');
+  });
+
   test('без покрытия в заявке вилка цен в подсказке не включает позицию «по ТУ»', () => {
     assert.match(M.findFor(want('Лист оцинкованный 1 мм 5 т'), [], PRICE).hint, /цены от 78 090 до 95 790/);
   });
@@ -391,5 +397,24 @@ describe('оцинкованный лист — покрытие цинка', ()
   test('чёрный лист и другие позиции правило не затрагивает', () => {
     assert.equal(M.compare(want('Лист 3 мм 5 т'), mc({ key: 'sheet:3 мм', grade: 'Ст3', text: 'Ст3 н/обр 3' })).level, 'match');
     assert.equal(M.findFor(want('Лист 3 мм 5 т'), [], [mc({ key: 'sheet:3 мм', grade: 'Ст3' })]).hint, 'Марка в заявке не указана — уточните у клиента; взята Ст3');
+  });
+});
+
+// Профильная труба в прайсе МС: «ТУ» в названии — отметка другого товара, как у оцинкованного листа
+describe('профильная труба — позиции «по ТУ»', () => {
+  const pipe = (text, price) => mc({ key: 'pipe-prof:60×30×3,5', kind: 'pipe-prof', variant: 'profile', unit: 'теор.т',
+    text: 'ТРУБЫ ЭЛЕКТРОСВАРНЫЕ ПРЯМОУГ: ' + text + ' 3,5', price });
+  const TU_ITEM = pipe('60x30 ТУ', 50590), GOST_ITEM = pipe('60x30', 56090);
+
+  test('в заявке ТУ не названо → позиция по ТУ только похожая, цены нет; есть по ГОСТ — берётся она', () => {
+    const w = want('Труба профильная 60*30*3,5 5 т');
+    assert.equal(M.compare(w, TU_ITEM).level, 'similar');
+    assert.ok(M.compare(w, TU_ITEM).diffs.includes('по ТУ, а не по ГОСТ'));
+    assert.equal(M.findFor(w, [], [TU_ITEM]).mc, null);
+    assert.equal(M.findFor(w, [], [TU_ITEM, GOST_ITEM]).mc.price, 56090);
+  });
+
+  test('ТУ названо в заявке → позиция по ТУ совпадает', () => {
+    assert.equal(M.compare(want('Труба профильная 60*30*3,5 ТУ 5 т'), TU_ITEM).level, 'match');
   });
 });
