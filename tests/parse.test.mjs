@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 const H = createRequire(import.meta.url)('../helper-core.js');
+const P = createRequire(import.meta.url)('../parse-core.js');
 
 // Реальные письма клиентов (2026-11/12), перепечатаны со скринов: колонки таблиц — табуляцией,
 // как их отдаёт буфер при копировании из Word или письма. Реквизиты клиентов убраны.
@@ -301,6 +302,13 @@ describe('сопоставление с калькулятором — точн�
     const tons = one('швеллер 16 5т');
     assert.deepEqual([tons.name, tons.status, tons.tons], ['Швеллер 16П', 'ok', 5]);
     assert.equal(one('Швеллер 16У — 100 м').name, 'Швеллер 16У');
+  });
+
+  test('«Швеллер 16а», «18а» без серии — У: «аП» не бывает (Андрей, 2026-12-15)', () => {
+    const r = one('Швеллер 16а — 100 м');
+    assert.deepEqual([r.name, r.status, r.tons], ['Швеллер 16аУ', 'ok', 1.53]);
+    assert.equal(one('Швеллер 18А — 2 т').name, 'Швеллер 18аУ');
+    assert.equal(P.parseLine('Швеллер 16а — 1 т').seriesAssumed, undefined, 'выбора нет — подсказка «взят П» не нужна');
   });
 
   test('«равнополочный 100×63×8» — размер и вид уголка спорят: не выбираем за клиента', () => {
