@@ -85,6 +85,10 @@ tfoot td { font-weight: 700; border-bottom: 0; }
 .deal-filters { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: flex-end; }
 .deal-filters label { margin: 0; }
 .deal-filters input[type=text] { width: 110px; }
+.history > summary { cursor: pointer; font-weight: 600; font-size: 1.25rem; min-height: 44px; }
+.history .now { font-size: .8125rem; font-weight: 600; color: var(--brand); margin-left: 6px; }
+.history td { vertical-align: middle; }
+.history td .link-btn + .link-btn { margin-left: 16px; }
 .deal-filters .check { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; font-weight: 400; cursor: pointer; }
 .deal-filters .check input { width: 20px; height: 20px; min-height: 0; margin: 0; accent-color: var(--brand); }
 tr.off td { color: var(--muted); }
@@ -158,9 +162,11 @@ footer { padding: 24px 0 40px; }
     Доставка в Беларусь входит во вход и считается по общему тоннажу заявки.
     Любую ячейку можно поправить — строка и итог пересчитаются; вес можно вписать вручную, лишнюю строку — удалить.
     «Скопировать» кладёт в буфер таблицу для Excel или письма и сводку под ней.
-    Заявка сохраняется на этом устройстве и переживёт обновление страницы; «Новая заявка» очищает её, память цен остаётся.</p>
+    Заявка сохраняется на этом устройстве и переживёт обновление страницы; «Новая заявка» убирает её в историю — последние заявки этого браузера, — память цен остаётся.</p>
 
   <section class="card" id="order-card">
+    <label for="client">Клиент <span class="muted">— для истории заявок, можно не заполнять</span></label>
+    <input id="client" type="text" autocomplete="off" placeholder="например, Стройтрест">
     <label for="text">Заявка клиента</label>
     <textarea id="text" placeholder="Двутавр 30Б2 (12м) С245 — 24 м&#10;Профиль 20×20×2 (6 м.п.) — 5 шт&#10;Лист 16 мм 1,5×3 — 4 листа"></textarea>
     <p class="muted">Заявку в Excel (.xlsx, .xls) можно перетащить сюда или загрузить кнопкой — она станет текстом заявки. PDF и сканы пока не читаем: скопируйте из них текст.</p>
@@ -172,6 +178,23 @@ footer { padding: 24px 0 40px; }
     </div>
     <p class="muted" id="file-status" role="status"></p>
   </section>
+
+  <details class="card history" id="history-card">
+    <summary>История заявок <span class="muted" id="history-count"></span></summary>
+    <p class="muted">Последние заявки этого браузера: у каждого менеджера своя история, никуда она не отправляется.
+      «Открыть» возвращает заявку с правками, вписанными ценами и своим курсом; цены СП и МС и курс НБРБ — сегодняшние, поэтому итог может отличаться от записанного.
+      Текущая заявка перед этим уходит в историю.</p>
+    <div class="actions">
+      <button class="btn secondary" type="button" id="history-export">Выгрузить в Excel</button>
+      <button class="btn secondary" type="button" id="history-clear">Очистить историю</button>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Дата</th><th>Клиент / заявка</th><th class="num">Тоннаж, т</th><th class="num">Итог, BYN</th><th></th></tr></thead>
+        <tbody id="history"></tbody>
+      </table>
+    </div>
+  </details>
 
   <section class="card" id="sources-card">
     <h2>Источники цен</h2>
@@ -257,6 +280,7 @@ footer { padding: 24px 0 40px; }
 <script src="drive.js"></script>
 <script src="helper-core.js"></script>
 <script src="deals-core.js"></script>
+<script src="history-core.js"></script>
 <script>
 (function () {
   'use strict';
@@ -284,8 +308,9 @@ footer { padding: 24px 0 40px; }
     });
     try { localStorage.setItem(MEMORY_KEY, JSON.stringify(memory)); } catch (e) { /* приватный режим — без памяти */ }
   }
-  // Текущая заявка на этом устройстве — одна, без истории: draft — что в поле заявки (может быть
-  // ещё не разобрано), text — разобранный текст; цены — с датой, когда вписаны (orderPrices ядра)
+  // Текущая заявка на этом устройстве: draft — что в поле заявки (может быть ещё не разобрано),
+  // text — разобранный текст; цены — с датой, когда вписаны (orderPrices ядра); client — для истории,
+  // historyId — какая запись истории открыта (закрыли снова — она же и обновится)
   var ORDER_KEY = 'metal-price-helper.order.v1';
   var isPlain = function (x) { return !!x && typeof x === 'object' && !Array.isArray(x); };
   var stringOrEmpty = function (x) { return typeof x === 'string' ? x : ''; };
@@ -294,6 +319,9 @@ footer { padding: 24px 0 40px; }
   function loadOrder() {
     var o;
     try { o = JSON.parse(localStorage.getItem(ORDER_KEY)); } catch (e) { o = null; }
+    return cleanOrder(o);
+  }
+  function cleanOrder(o) {
     if (!isPlain(o)) o = {};
     var edits = {};
     if (isPlain(o.edits)) {
@@ -307,19 +335,22 @@ footer { padding: 24px 0 40px; }
       });
     }
     return { draft: stringOrEmpty(o.draft), text: stringOrEmpty(o.text), prices: isPlain(o.prices) ? o.prices : {}, edits: edits,
-      rate: stringOrEmpty(o.rate), region: o.region === 'other' ? 'other' : 'moscow' };
+      rate: stringOrEmpty(o.rate), region: o.region === 'other' ? 'other' : 'moscow',
+      client: stringOrEmpty(o.client), historyId: stringOrEmpty(o.historyId) };
+  }
+  function currentOrder(r) {
+    return { draft: $('text').value, text: state.text, client: $('client').value, prices: r.orderPrices, edits: state.edits,
+      rate: state.rate, region: state.region, historyId: state.historyId };
   }
   function saveOrder(r) {
-    r = r || H.evaluate(state);
-    var order = { draft: $('text').value, text: state.text, prices: r.orderPrices, edits: state.edits,
-      rate: state.rate, region: state.region };
+    var order = currentOrder(r || H.evaluate(state));
     try { localStorage.setItem(ORDER_KEY, JSON.stringify(order)); } catch (e) { /* приватный режим — без сохранения */ }
   }
   var saved = loadOrder();
   // Цена позиции в state.prices: строка — то, что вписал менеджер, объект — цена с датой (из памяти
   // или сохранённой заявки). Правки менеджера в state.edits: по id строки — поля, которые он поменял (см. evaluate в ядре)
   var state = { text: saved.text, prices: saved.prices, edits: saved.edits, rate: saved.rate, region: saved.region,
-    nbrb: 'loading', memory: loadMemory(), sources: { offers: [], mc: [], list: [] } };
+    historyId: saved.historyId, nbrb: 'loading', memory: loadMemory(), sources: { offers: [], mc: [], list: [] } };
 
   var fmt = function (x, d) { return x.toLocaleString('ru-RU', { maximumFractionDigits: d }); };
   var esc = function (s) {
@@ -585,6 +616,7 @@ footer { padding: 24px 0 40px; }
   $('parse').addEventListener('click', function () { state.text = $('text').value; state.edits = {}; renderRows(); });
   // Неразобранный текст заявки тоже переживает обновление страницы
   $('text').addEventListener('input', function () { saveOrder(); });
+  $('client').addEventListener('input', function () { saveOrder(); });
 
   // Таблица и сводка в буфер — свежие, по тому, что сейчас на экране
   $('copy').addEventListener('click', function () {
@@ -596,19 +628,84 @@ footer { padding: 24px 0 40px; }
     });
   });
 
-  // «Новая заявка»: форма пустая, курс — НБРБ, регион — Москва. Память цен остаётся: подсказки
-  // берём с устройства заново — в них и цены только что закрытой заявки
-  $('new-order').addEventListener('click', function () {
-    if (($('text').value.trim() || state.text) && !window.confirm('Очистить заявку? Цены останутся в памяти и подскажутся в новой.')) return;
-    $('text').value = '';
-    $('rate').value = '';
-    setRegion('moscow');
-    state.text = ''; state.prices = {}; state.edits = {}; state.memory = loadMemory();
+  // Заявку — на место: поле заявки, клиент, свой курс (или НБРБ), регион, таблица с правками и ценами.
+  // Память цен берём с устройства заново — в ней и цены только что закрытой заявки
+  function applyOrder(o) {
+    $('text').value = o.draft;
+    $('client').value = o.client;
+    $('rate').value = o.rate;
+    setRegion(o.region);
+    state.text = o.text; state.prices = o.prices; state.edits = o.edits; state.rate = o.rate; state.historyId = o.historyId;
+    state.memory = loadMemory();
     showSteps(false);
     renderRows();
-    useNbrbRate();
+    if (!o.rate) useNbrbRate();
+  }
+  // «Новая заявка»: текущая уходит в историю, форма пустая, курс — НБРБ, регион — Москва
+  $('new-order').addEventListener('click', function () {
+    if (!archiveCurrent() && !window.confirm('Заявка не поместилась в историю на этом устройстве. Очистить её всё равно?')) return;
+    applyOrder(cleanOrder({}));
+    renderHistory();
     $('text').focus();
   });
+
+  // История заявок — в localStorage этого браузера, своя у каждого менеджера; что хранить и что делать
+  // при переполнении, решает HistoryCore. Список берём с устройства заново: его меняют и другие вкладки
+  var HI = window.HistoryCore, HISTORY_KEY = 'metal-price-helper.history.v1';
+  function loadHistory() {
+    try { return HI.clean(JSON.parse(localStorage.getItem(HISTORY_KEY))); } catch (e) { return []; }
+  }
+  var saveHistory = function (list) { return HI.store(list, function (s) { localStorage.setItem(HISTORY_KEY, s); }); };
+  var newId = function () { return Date.now().toString(36) + Math.random().toString(36).slice(2, 6); };
+  // Текущая заявка — в историю, если не пустая. false — не поместилась даже одна
+  function archiveCurrent() {
+    var r = H.evaluate(state), o = currentOrder(r);
+    if (HI.isEmpty(o)) return true;
+    var rec = HI.record(o, r, new Date().toISOString(), state.historyId || newId());
+    return saveHistory(HI.put(loadHistory(), rec, window.HelperSettings.historyMax)).some(function (h) { return h.id === rec.id; });
+  }
+  function renderHistory() {
+    var list = loadHistory(), num = function (x, d) { return typeof x === 'number' ? fmt(x, d) : '—'; };
+    $('history-count').textContent = list.length ? '(' + list.length + ')' : '— пока пусто';
+    $('history-export').disabled = $('history-clear').disabled = !list.length;
+    $('history').innerHTML = list.length ? list.map(function (h) {
+      var title = h.title || 'без названия', id = esc(h.id);
+      return '<tr><td>' + esc(HI.dateText(h.savedAt)) + '</td><td class="pos">' + esc(title) +
+        (h.id === state.historyId ? '<span class="now">открыта сейчас</span>' : '') + '</td>' +
+        '<td class="num" data-label="Тоннаж, т">' + num(h.tons, 3) + '</td><td class="num" data-label="Итог, BYN">' + num(h.sum, 0) + '</td>' +
+        '<td><button class="link-btn" type="button" data-open="' + id + '" aria-label="Открыть заявку: ' + esc(title) + '">Открыть</button>' +
+        '<button class="link-btn" type="button" data-remove="' + id + '" aria-label="Удалить из истории: ' + esc(title) + '">Удалить</button></td></tr>';
+    }).join('') : '<tr><td colspan="5" class="empty">Пока пусто — заявка попадает сюда по «Новая заявка».</td></tr>';
+  }
+  $('history').addEventListener('click', function (e) {
+    var open = e.target.closest('[data-open]'), del = e.target.closest('[data-remove]');
+    if (del) { saveHistory(HI.remove(loadHistory(), del.getAttribute('data-remove'))); renderHistory(); return; }
+    if (!open) return;
+    var id = open.getAttribute('data-open');
+    if (!archiveCurrent() && !window.confirm('Текущая заявка не поместилась в историю. Открыть другую всё равно?')) return;
+    var rec = loadHistory().filter(function (h) { return h.id === id; })[0];
+    if (!rec) { renderHistory(); return; }
+    var o = cleanOrder(rec.order);
+    o.historyId = rec.id;
+    applyOrder(o);
+    renderHistory();
+    $('order-card').scrollIntoView();
+    $('text').focus();
+  });
+  $('history-clear').addEventListener('click', function () {
+    if (!window.confirm('Удалить всю историю заявок на этом устройстве? Текущая заявка останется.')) return;
+    saveHistory([]);
+    renderHistory();
+  });
+  // Выгрузка: CSV с «;» — русский Excel открывает его двойным щелчком
+  $('history-export').addEventListener('click', function () {
+    var a = document.createElement('a'), d = new Date(), two = function (n) { return (n < 10 ? '0' : '') + n; };
+    a.href = URL.createObjectURL(new Blob([HI.toCsv(loadHistory())], { type: 'text/csv;charset=utf-8' }));
+    a.download = 'История заявок ' + d.getFullYear() + '-' + two(d.getMonth() + 1) + '-' + two(d.getDate()) + '.csv';
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+  });
+  window.addEventListener('storage', function (e) { if (e.key === HISTORY_KEY) renderHistory(); });
   // Поле курса показывает курс НБРБ, пока менеджер не вписал свой; свой курс — всё, что он ввёл
   function useNbrbRate() {
     state.rate = '';
@@ -847,7 +944,9 @@ footer { padding: 24px 0 40px; }
 
   // Сохранённая заявка — на место: поле заявки, свой курс, регион, таблица с правками и ценами
   $('text').value = saved.draft;
+  $('client').value = saved.client;
   $('rate').value = state.rate;
+  renderHistory();
   setRegion(state.region);
   if (state.text) renderRows(); else renderNumbers();
 

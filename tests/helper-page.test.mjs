@@ -14,7 +14,7 @@ describe('страница помощника', () => {
   test('только свои скрипты по порядку зависимостей и существуют: ядра читают друг друга из window', () => {
     const srcs = [...html.matchAll(/<script[^>]*src="([^"]*)"/g)].map((m) => m[1]);
     assert.deepEqual(srcs, ['calc-core.js', 'helper-settings.js', 'parse-core.js', 'xls-core.js', 'zip-core.js',
-      'mc-price-core.js', 'offer-core.js', 'match-core.js', 'sources-core.js', 'drive.js', 'helper-core.js', 'deals-core.js']);
+      'mc-price-core.js', 'offer-core.js', 'match-core.js', 'sources-core.js', 'drive.js', 'helper-core.js', 'deals-core.js', 'history-core.js']);
     for (const s of srcs) assert.ok(existsSync(new URL('../' + s, import.meta.url)), `нет файла ${s}`);
   });
 
@@ -68,6 +68,14 @@ describe('страница помощника', () => {
   test('кнопки «Скопировать» у итога и «Новая заявка» у заявки', () => {
     assert.match(html, /<button[^>]*id="copy"[^>]*>Скопировать<\/button>/);
     assert.match(html, /<button[^>]*id="new-order"[^>]*>Новая заявка<\/button>/);
+  });
+
+  test('история заявок: поле клиента, список, выгрузка для Excel, очистка; хранится в своём ключе', () => {
+    assert.match(html, /<input[^>]*id="client"/);
+    assert.match(html, /<details[^>]*id="history-card"/);
+    for (const id of ['history', 'history-count', 'history-export', 'history-clear']) assert.ok(html.includes('id="' + id + '"'), id);
+    assert.ok(html.includes("HISTORY_KEY = 'metal-price-helper.history.v1'"));
+    assert.ok(html.includes('HI.store('), 'переполнение — через HistoryCore.store');
   });
 
   test('переключатель «Откуда везём: Москва и МО / другой регион», по умолчанию Москва', () => {

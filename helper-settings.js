@@ -37,7 +37,9 @@
     dealsPriorityTons: 3,
     dealsMinBenefitPct: 10,
     // Доставка во входе на этом экране — процент от входа (в среднем на 20 т), у СП и у МС одинаковый
-    dealsDeliveryPct: 5
+    dealsDeliveryPct: 5,
+    // История заявок на устройстве менеджера (решено Андреем 2026-12-15): столько последних заявок хранится
+    historyMax: 50
   };
 
   if (typeof module !== 'undefined' && module.exports) module.exports = settings;
