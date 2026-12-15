@@ -148,9 +148,9 @@ describe('compare — раскрой листа', () => {
     assert.match(r.hint, /В СП раскрой не указан — уточните у поставщика; взят стандартный 1,25×2,5/);
   });
   test('оцинковка: раскрой только на равенство, правило чёрного листа не применяется', () => {
-    const z = { key: 'sheet-zinc:0,7 мм', cut: '1,25×2,5' };
-    assert.equal(M.compare(want('Лист оцинкованный 0,7х1250х2500 1 т'), mc(z)).level, 'match');
-    assert.equal(M.compare(want('Лист оцинкованный 0,7 мм 1 т'), mc(z)).level, 'similar');
+    const z = { key: 'sheet-zinc:0,7 мм', cut: '1,25×2,5', text: 'СТАЛЬ ЛИСТОВАЯ ОЦИНКОВАННАЯ Х/К: н/обр Zn140 М пас 0.7' };
+    assert.equal(M.compare(want('Лист оцинкованный 0,7х1250х2500 Zn140 1 т'), mc(z)).level, 'match');
+    assert.equal(M.compare(want('Лист оцинкованный 0,7 мм Zn140 1 т'), mc(z)).level, 'similar');
   });
 });
 
@@ -324,5 +324,48 @@ describe('findFor — выбор цены', () => {
   });
   test('не распознанная строка — пустой результат', () => {
     assert.deepEqual(M.findFor(null, [], []), { offer: null, offerOthers: [], mc: null, mcRange: null, similar: [], hint: null });
+  });
+});
+
+// Оцинкованный лист в прайсе МС: цены одного размера отличаются на десятки процентов — покрытием (Zn100, Zn140,
+// Zn275), классом и ТУ, а ключ позиции этого не различает. Цена — только при совпавшем покрытии
+describe('оцинкованный лист — покрытие цинка', () => {
+  const zn = (text, price) => mc({ key: 'sheet-zinc:1 мм', text: 'СТАЛЬ ЛИСТОВАЯ ОЦИНКОВАННАЯ Х/К: ' + text + ' 1', price });
+  const PRICE = [zn('н/обр ТУ Zn 140 М пас', 60690), zn('2 кл КР пром_пас', 78090), zn('ц100 М пром_пас', 79490),
+    zn('н/обр Zn140 М пас', 86790), zn('н/обр М пас Zn275', 95790)];
+
+  test('покрытия в заявке нет → все позиции прайса только «похожие», цены нет, подсказка с вилкой цен', () => {
+    const w = want('Лист оцинкованный 1 мм 5 т');
+    assert.equal(M.compare(w, PRICE[0]).level, 'similar');
+    assert.ok(M.compare(w, PRICE[0]).diffs.includes('покрытие в заявке не указано'));
+    const r = M.findFor(w, [], PRICE);
+    assert.equal(r.mc, null);
+    assert.equal(r.similar.length, 5);
+    assert.match(r.hint, /Покрытие цинка в заявке не указано — уточните у клиента; в прайсе МС цены от 60 690 до 95 790 ₽\/т/);
+  });
+
+  test('покрытие в заявке есть → совпадает только такое же: Zn275 ↔ Zn275; Zn140 вместо Zn275 — похожее', () => {
+    const w = want('Лист оцинкованный 1 мм Zn275 5 т');
+    assert.equal(M.compare(w, PRICE[4]).level, 'match');
+    assert.equal(M.compare(w, PRICE[3]).level, 'similar');
+    assert.ok(M.compare(w, PRICE[3]).diffs.includes('покрытие Zn140 вместо Zn275'));
+    assert.equal(M.findFor(w, [], PRICE).mc.price, 95790);
+  });
+
+  test('«ц100» в прайсе — то же, что Zn100 в заявке; позиция без покрытия в названии — только похожее', () => {
+    const w = want('Лист оцинкованный 1 мм Zn100 5 т');
+    assert.equal(M.compare(w, PRICE[2]).level, 'match');
+    assert.equal(M.compare(w, PRICE[1]).level, 'similar');
+    assert.ok(M.compare(w, PRICE[1]).diffs.includes('покрытие в прайсе не указано'));
+  });
+
+  test('покрытие в заявке в других записях: Z140, «140 г/м2», «ц140»', () => {
+    ['Лист оцинкованный 1 мм Z140 5 т', 'Лист оцинкованный 1 мм 140 г/м2 5 т', 'Лист оцинкованный 1 мм ц140 5 т'].forEach((line) =>
+      assert.equal(M.compare(want(line), PRICE[3]).level, 'match', line));
+  });
+
+  test('чёрный лист и другие позиции правило не затрагивает', () => {
+    assert.equal(M.compare(want('Лист 3 мм 5 т'), mc({ key: 'sheet:3 мм', grade: 'Ст3', text: 'Ст3 н/обр 3' })).level, 'match');
+    assert.equal(M.findFor(want('Лист 3 мм 5 т'), [], [mc({ key: 'sheet:3 мм', grade: 'Ст3' })]).hint, 'Марка в заявке не указана — уточните у клиента; взята Ст3');
   });
 });

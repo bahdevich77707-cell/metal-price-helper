@@ -161,6 +161,25 @@
     return ['лист ' + have + ' вместо ' + w.cut];
   }
 
+  // Покрытие цинка, г/м²: «Zn140», «Z140», «ц100», «140 г/м2». В прайсе МС одного размера оцинкованного листа цены
+  // отличаются на десятки процентов — покрытием, классом и ТУ, а ключ позиции этого не различает
+  var COATING = /(?:zn|z|ц)\s?-?(\d{2,3})(?!\d)|(\d{2,3})\s?г\/м/i;
+  var COATING_UNKNOWN = 'покрытие в заявке не указано';
+
+  function coatingOf(text) {
+    var m = COATING.exec(String(text || ''));
+    return m ? m[1] || m[2] : null;
+  }
+
+  /** Оцинкованный лист: цена — только при совпавшем покрытии. Покрытия в заявке нет → «похожее» со всеми
+      позициями прайса, менеджер уточняет у клиента. given — «заявкой» служит позиция СП (раздел «Выгодные СП») */
+  function coatingDiffs(want, item, offer, given) {
+    var wc = coatingOf(want.text || want.name), ic = coatingOf(item.text || item.name);
+    if (!wc) return [given ? 'покрытие в СП не указано' : COATING_UNKNOWN];
+    if (!ic) return [offer ? 'покрытие в СП не указано' : 'покрытие в прайсе не указано'];
+    return wc === ic ? [] : ['покрытие Zn' + ic + ' вместо Zn' + wc];
+  }
+
   function gradeDiffs(w, want, item, offer, out) {
     var steel = w.metal === 'steel';
     var ordinary = ordinaryFor(want, w);
@@ -198,6 +217,7 @@
     var out = { assumedGrade: null, cutAssumed: null };
     diffs = diffs.concat(gradeDiffs(w, want, item, offer, out));
     if (/^sheet/.test(w.base)) diffs = diffs.concat(cutDiffs(w, item, offer, out));
+    if (/^sheet-zinc/.test(w.base)) diffs = diffs.concat(coatingDiffs(want, item, offer, !!given));
     if (item.special) diffs.push(item.special);
     if (item.price === null || item.price === undefined) diffs.push(item.priceNote || 'нет цены за тонну');
     return { level: diffs.length ? 'similar' : 'match', diffs: diffs, assumedGrade: out.assumedGrade,
@@ -211,6 +231,20 @@
     var x = a.price === null || a.price === undefined ? Infinity : a.price;
     var y = b.price === null || b.price === undefined ? Infinity : b.price;
     return x - y;
+  }
+
+  function spaced(x) { return String(Math.round(x)).replace(/\B(?=(\d{3})+$)/g, ' '); }
+
+  /** Подсказка, когда у оцинкованного листа в заявке нет покрытия: вилка цен по позициям, у которых
+      отличается только оно (неконд и т. п. в вилку не входят) */
+  function coatingHint(similar) {
+    var text = 'Покрытие цинка в заявке не указано — уточните у клиента';
+    var only = similar.filter(function (s) { return s.diffs.length === 1 && s.item.price !== null && s.item.price !== undefined; });
+    if (!only.length) return text;
+    var prices = only.map(function (s) { return s.item.price; });
+    var offers = only.map(function (s) { return isOffer(s.item); });
+    var where = offers.every(Boolean) ? 'в СП' : offers.some(Boolean) ? 'в СП и прайсе МС' : 'в прайсе МС';
+    return text + '; ' + where + ' цены от ' + spaced(Math.min.apply(null, prices)) + ' до ' + spaced(Math.max.apply(null, prices)) + ' ₽/т';
   }
 
   /** Строка заявки → { offer, offerOthers, mc, mcRange, similar: [{ item, diffs }], hint }. offer — самое дешёвое
@@ -253,6 +287,8 @@
       dropped: priced.length - group.length } : null;
     res.similar = simOffer.sort(bySimPrice).concat(simMc.sort(bySimPrice));
     var hints = [];
+    var noCoating = res.similar.filter(function (s) { return s.diffs.indexOf(COATING_UNKNOWN) >= 0; });
+    if (noCoating.length) hints.push(coatingHint(noCoating));
     if (assumed) hints.push(NO_GRADE_HINT + assumed);
     if (want.kind === 'pipe' && wantFacts(want).assumedVariant) hints.push(NO_PIPE_KIND_HINT);
     var cut = cutAssumed.filter(function (x) { return x[0] === res.offer; })[0];
