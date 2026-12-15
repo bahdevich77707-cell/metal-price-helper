@@ -163,7 +163,7 @@
 
   // Покрытие цинка, г/м²: «Zn140», «Z140», «ц100», «140 г/м2». В прайсе МС одного размера оцинкованного листа цены
   // отличаются на десятки процентов — покрытием, классом и ТУ, а ключ позиции этого не различает
-  var COATING = /(?:zn|z|ц)\s?-?(\d{2,3})(?!\d)|(\d{2,3})\s?г\/м/i;
+  var COATING = /(?:^|[^A-Za-zА-Яа-яЁё])(?:zn|z|ц)\s?-?(\d{2,3})(?!\d)|(\d{2,3})\s?г\/м/i;
   var COATING_UNKNOWN = 'покрытие в заявке не указано';
 
   function coatingOf(text) {
@@ -244,7 +244,8 @@
     var prices = only.map(function (s) { return s.item.price; });
     var offers = only.map(function (s) { return isOffer(s.item); });
     var where = offers.every(Boolean) ? 'в СП' : offers.some(Boolean) ? 'в СП и прайсе МС' : 'в прайсе МС';
-    return text + '; ' + where + ' цены от ' + spaced(Math.min.apply(null, prices)) + ' до ' + spaced(Math.max.apply(null, prices)) + ' ₽/т';
+    var low = Math.min.apply(null, prices), high = Math.max.apply(null, prices);
+    return text + '; ' + where + (low === high ? ' цена ' + spaced(low) : ' цены от ' + spaced(low) + ' до ' + spaced(high)) + ' ₽/т';
   }
 
   /** Строка заявки → { offer, offerOthers, mc, mcRange, similar: [{ item, diffs }], hint }. offer — самое дешёвое

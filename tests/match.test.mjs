@@ -364,6 +364,17 @@ describe('оцинкованный лист — покрытие цинка', ()
       assert.equal(M.compare(want(line), PRICE[3]).level, 'match', line));
   });
 
+  test('«ц» и «Z» внутри слова — не покрытие: «Пц140» не равно Zn140', () => {
+    const w = want('Лист оцинкованный 1 мм Пц140 5 т');
+    assert.ok(M.compare(w, PRICE[3]).diffs.includes('покрытие в заявке не указано'));
+  });
+
+  test('единственная цена в подсказке — без «от … до …»', () => {
+    const r = M.findFor(want('Лист оцинкованный 1 мм 5 т'), [], [PRICE[4]]);
+    assert.ok(r.hint.includes('в прайсе МС цена 95 790 ₽/т'), r.hint);
+    assert.ok(!r.hint.includes(' от '), r.hint);
+  });
+
   test('чёрный лист и другие позиции правило не затрагивает', () => {
     assert.equal(M.compare(want('Лист 3 мм 5 т'), mc({ key: 'sheet:3 мм', grade: 'Ст3', text: 'Ст3 н/обр 3' })).level, 'match');
     assert.equal(M.findFor(want('Лист 3 мм 5 т'), [], [mc({ key: 'sheet:3 мм', grade: 'Ст3' })]).hint, 'Марка в заявке не указана — уточните у клиента; взята Ст3');
