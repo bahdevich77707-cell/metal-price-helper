@@ -16,7 +16,7 @@ describe('заявка: оцинкованный лист и покрытие ц
     assert.equal(row.priceFrom, null);
     assert.equal(row.price, null);
     assert.equal(row.similar.length, 3);
-    assert.match(row.matchHint, /Покрытие цинка в заявке не указано — уточните у клиента; в прайсе МС цены от 60 690 до 95 790 ₽\/т/);
+    assert.match(row.matchHint, /Покрытие цинка в заявке не указано — уточните у клиента; в прайсе МС цены от 86 790 до 95 790 ₽\/т/);
   });
 
   test('покрытие названо — цена той позиции, у которой оно такое же', () => {

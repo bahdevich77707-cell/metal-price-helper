@@ -165,6 +165,7 @@
   // отличаются на десятки процентов — покрытием, классом и ТУ, а ключ позиции этого не различает
   var COATING = /(?:^|[^A-Za-zА-Яа-яЁё])(?:zn|z|ц)\s?-?(\d{2,3})(?!\d)|(\d{2,3})\s?г\/м/i;
   var COATING_UNKNOWN = 'покрытие в заявке не указано';
+  var TU = /(?:^|[^А-Яа-яЁё])ТУ(?![А-Яа-яЁё])/;
 
   function coatingOf(text) {
     var m = COATING.exec(String(text || ''));
@@ -174,10 +175,15 @@
   /** Оцинкованный лист: цена — только при совпавшем покрытии. Покрытия в заявке нет → «похожее» со всеми
       позициями прайса, менеджер уточняет у клиента. given — «заявкой» служит позиция СП (раздел «Выгодные СП») */
   function coatingDiffs(want, item, offer, given) {
-    var wc = coatingOf(want.text || want.name), ic = coatingOf(item.text || item.name);
-    if (!wc) return [given ? 'покрытие в СП не указано' : COATING_UNKNOWN];
-    if (!ic) return [offer ? 'покрытие в СП не указано' : 'покрытие в прайсе не указано'];
-    return wc === ic ? [] : ['покрытие Zn' + ic + ' вместо Zn' + wc];
+    var wantText = want.text || want.name, itemText = item.text || item.name;
+    var wc = coatingOf(wantText), ic = coatingOf(itemText);
+    var diffs = !wc ? [given ? 'покрытие в СП не указано' : COATING_UNKNOWN]
+      : !ic ? [offer ? 'покрытие в СП не указано' : 'покрытие в прайсе не указано']
+      : wc === ic ? [] : ['покрытие Zn' + ic + ' вместо Zn' + wc];
+    // «н/обр ТУ Zn 140» в прайсе МС на ~40% дешевле такого же листа по ГОСТ: другой товар, цена в заявку не идёт,
+    // пока ТУ не названо в самой заявке (решение Андрея 2026-12-15)
+    if (TU.test(itemText) && !TU.test(wantText)) diffs.push('по ТУ, а не по ГОСТ');
+    return diffs;
   }
 
   function gradeDiffs(w, want, item, offer, out) {
