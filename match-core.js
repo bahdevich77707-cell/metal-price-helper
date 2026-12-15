@@ -139,14 +139,20 @@
     return x[2] ? 'серия швеллера в прайсе не указана' : 'швеллер ' + y[1] + y[2] + ' — в заявке серия не указана';
   }
 
-  function cutDiffs(w, item, offer) {
+  function cutDiffs(w, item, offer, out) {
     var black = w.metal === 'steel' && !/^sheet-zinc/.test(w.base);
     var t = numOf((/:(\S+) мм/.exec(w.base) || [])[1]);
     var std = black ? standardCut(t) : null;
     var want = w.cut || std;
     var have = normCut(item.cut);
     if (!have) {
-      if (offer) return ['раскрой в СП не указан'];
+      // СП без раскроя — стандартный чёрный лист (решено Андреем 2026-12-15), если заявке нужен стандарт;
+      // подсказка «уточните у поставщика» — в findFor
+      if (offer) {
+        if (!std || (w.cut && w.cut !== std)) return ['раскрой в СП не указан'];
+        out.cutAssumed = std;
+        return [];
+      }
       have = std; // в прайсе МС формат пишут в марке, только если он не стандартный
       if (!have) return w.cut ? ['раскрой в прайсе не указан'] : [];
     }
@@ -175,7 +181,7 @@
 
   /** Строка заявки ↔ позиция СП или прайса → { level: 'match'|'similar'|null, diffs, assumedGrade } */
   function compare(want, item, given) {
-    var none = { level: null, diffs: [], assumedGrade: null };
+    var none = { level: null, diffs: [], assumedGrade: null, cutAssumed: null };
     if (!want || want.nonMetal || !want.key || want.kind === 'other' || !item || !item.key) return none;
     var w = wantFacts(want, given), offer = isOffer(item);
     var it = splitKey(item.key, item.cut);
@@ -189,12 +195,13 @@
     if (im !== w.metal) diffs.push(METAL_NAME[im][0] + ' вместо ' + METAL_NAME[w.metal][1]);
     var iv = item.variant || null;
     if (iv !== w.variant) diffs.push(variantDiff(want.kind, w.variant, iv, offer));
-    var out = { assumedGrade: null };
+    var out = { assumedGrade: null, cutAssumed: null };
     diffs = diffs.concat(gradeDiffs(w, want, item, offer, out));
-    if (/^sheet/.test(w.base)) diffs = diffs.concat(cutDiffs(w, item, offer));
+    if (/^sheet/.test(w.base)) diffs = diffs.concat(cutDiffs(w, item, offer, out));
     if (item.special) diffs.push(item.special);
     if (item.price === null || item.price === undefined) diffs.push(item.priceNote || 'нет цены за тонну');
-    return { level: diffs.length ? 'similar' : 'match', diffs: diffs, assumedGrade: out.assumedGrade };
+    return { level: diffs.length ? 'similar' : 'match', diffs: diffs, assumedGrade: out.assumedGrade,
+      cutAssumed: diffs.length ? null : out.cutAssumed };
   }
 
   function byPrice(a, b) {
@@ -209,13 +216,13 @@
   function findFor(want, offers, mc) {
     var res = { offer: null, offerOthers: [], mc: null, similar: [], hint: null };
     if (!want || want.nonMetal || !want.key || want.kind === 'other') return res;
-    var offerMatches = [], mcMatches = [], simOffer = [], simMc = [], assumed = null;
+    var offerMatches = [], mcMatches = [], simOffer = [], simMc = [], assumed = null, cutAssumed = [];
     (offers || []).forEach(function (item) {
       var r = compare(want, item);
       if (r.assumedGrade) assumed = r.assumedGrade;
       if (!r.level) return;
       var stale = item.source && item.source.stale;
-      if (r.level === 'match' && !stale) offerMatches.push(item);
+      if (r.level === 'match' && !stale) { offerMatches.push(item); if (r.cutAssumed) cutAssumed.push([item, r.cutAssumed]); }
       else simOffer.push({ item: item, diffs: stale ? r.diffs.concat('СП устарело') : r.diffs });
     });
     (mc || []).forEach(function (item) {
@@ -234,6 +241,8 @@
     var hints = [];
     if (assumed) hints.push(NO_GRADE_HINT + assumed);
     if (want.kind === 'pipe' && wantFacts(want).assumedVariant) hints.push(NO_PIPE_KIND_HINT);
+    var cut = cutAssumed.filter(function (x) { return x[0] === res.offer; })[0];
+    if (cut) hints.push('В СП раскрой не указан — уточните у поставщика; взят стандартный ' + cut[1]);
     res.hint = hints.length ? hints.join('. ') : null;
     return res;
   }

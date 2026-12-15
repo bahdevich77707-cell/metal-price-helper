@@ -132,9 +132,20 @@ describe('compare — раскрой листа', () => {
     assert.equal(M.compare(want('Лист 2х1250х2500 Ст3 1 т'), mc({ key: 'sheet:2 мм', grade: 'Ст3' })).level, 'match');
     assert.equal(M.compare(want('Лист 2 мм Ст3 1 т'), mc({ key: 'sheet:2 мм', grade: 'Ст3' })).level, 'match');
   });
-  test('раскрой у СП не указан (null) — не стандартный молча: похожее', () => {
-    const r = M.compare(want('Лист 2 мм Ст3 1 т'), offer({ key: 'sheet:2 мм', grade: 'Ст3' }));
+  test('раскрой у СП не указан, в заявке раскроя нет или стандартный — считается стандартным (решено Андреем 2026-12-15)', () => {
+    for (const line of ['Лист 2 мм Ст3 1 т', 'Лист 2х1250х2500 Ст3 1 т']) {
+      const r = M.compare(want(line), offer({ key: 'sheet:2 мм', grade: 'Ст3' }));
+      assert.deepEqual([r.level, r.diffs, r.cutAssumed], ['match', [], '1,25×2,5'], line);
+    }
+  });
+  test('раскрой у СП не указан, а в заявке нестандартный — похожее', () => {
+    const r = M.compare(want('Лист 2х1500х3000 Ст3 1 т'), offer({ key: 'sheet:2 мм', grade: 'Ст3' }));
     assert.deepEqual([r.level, r.diffs], ['similar', ['раскрой в СП не указан']]);
+  });
+  test('findFor: СП без раскроя в расчёте — подсказка «уточните у поставщика»', () => {
+    const r = M.findFor(want('Лист 2 мм Ст3 1 т'), [offer({ key: 'sheet:2 мм', grade: 'Ст3', price: 50000 })], []);
+    assert.equal(r.offer.price, 50000);
+    assert.match(r.hint, /В СП раскрой не указан — уточните у поставщика; взят стандартный 1,25×2,5/);
   });
   test('оцинковка: раскрой только на равенство, правило чёрного листа не применяется', () => {
     const z = { key: 'sheet-zinc:0,7 мм', cut: '1,25×2,5' };
