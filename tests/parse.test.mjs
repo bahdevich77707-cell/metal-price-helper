@@ -304,11 +304,14 @@ describe('сопоставление с калькулятором — точн�
     assert.equal(one('Швеллер 16У — 100 м').name, 'Швеллер 16У');
   });
 
-  test('«Швеллер 16а», «18а» без серии — У: «аП» не бывает (Андрей, 2026-12-15)', () => {
-    const r = one('Швеллер 16а — 100 м');
-    assert.deepEqual([r.name, r.status, r.tons], ['Швеллер 16аУ', 'ok', 1.53]);
-    assert.equal(one('Швеллер 18А — 2 т').name, 'Швеллер 18аУ');
-    assert.equal(P.parseLine('Швеллер 16а — 1 т').seriesAssumed, undefined, 'выбора нет — подсказка «взят П» не нужна');
+  test('«Швеллер 16а», «16аУ», «18аП» — таких нет (только П или У, Андрей 2026-12-15): не угадываем, помечаем', () => {
+    const NOTE = 'такого швеллера нет (бывает только П или У) — уточните у клиента';
+    const m = one('Швеллер 16а — 100 м');
+    assert.deepEqual([m.name, m.status, m.tons, m.note], ['Швеллер 16а', 'noWeight', null, NOTE]);
+    assert.deepEqual([one('Швеллер 16аУ — 100 м').name, one('Швеллер 16аУ — 100 м').note], ['Швеллер 16аУ', NOTE]);
+    const t = one('Швеллер 18аП — 2 т');
+    assert.deepEqual([t.name, t.status, t.tons, t.note], ['Швеллер 18аП', 'unsure', 2, NOTE]);
+    assert.equal(P.parseLine('Швеллер 16а — 1 т').seriesAssumed, undefined, 'подсказки «взят П» нет');
   });
 
   test('«равнополочный 100×63×8» — размер и вид уголка спорят: не выбираем за клиента', () => {

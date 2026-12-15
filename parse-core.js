@@ -234,10 +234,13 @@
       if (!m) return null;
       // «Швеллер 16» без серии — П (решение Андрея 2026-12-15): так и в заявке, и в прайсе МС, где серию
       // не пишут вовсе; подсказку «взят П» даёт MatchCore.findFor по seriesAssumed.
-      // «16а», «18а» бывают только с уклоном (У) — «аП» нет, тут выбора нет и подсказка не нужна
-      var series = m[3] ? m[3].toUpperCase() : m[2] ? 'У' : 'П';
-      var size = m[1].replace(',', '.') + (m[2] ? 'а' : '') + series;
-      return { size: commaText(size), key: size, used: [m[0]], seriesAssumed: !m[3] && !m[2] };
+      // Швеллер бывает только П или У: «16а», «16аУ», «18аП» нет — не угадываем, помечаем
+      if (m[2]) {
+        var odd = m[1].replace(',', '.') + 'а' + (m[3] ? m[3].toUpperCase() : '');
+        return { size: commaText(odd), key: odd, used: [m[0]], note: 'такого швеллера нет (бывает только П или У) — уточните у клиента' };
+      }
+      var size = m[1].replace(',', '.') + (m[3] ? m[3].toUpperCase() : 'П');
+      return { size: commaText(size), key: size, used: [m[0]], seriesAssumed: !m[3] };
     },
     // Три размера — это профильная труба, у круглой их два: размер меняет и сортамент
     pipe: function (area) {

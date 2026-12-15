@@ -125,7 +125,7 @@
   // Швеллер того же номера другой серии (П/У) — похожее: «channel:16У» ↔ «channel:16П».
   // Без серии и в заявке, и в прайсе МС — уже П (ParseCore), так что пометка — только при настоящем расхождении
   function channelDiff(a, b) {
-    var x = /^channel:([\d,]+а?)([ПУ])$/.exec(a), y = /^channel:([\d,]+а?)([ПУ])$/.exec(b);
+    var x = /^channel:([\d,]+)([ПУ])$/.exec(a), y = /^channel:([\d,]+)([ПУ])$/.exec(b);
     if (!x || !y || x[1] !== y[1]) return null;
     return 'швеллер ' + y[1] + y[2] + ' вместо ' + x[1] + x[2];
   }
@@ -314,7 +314,7 @@
 
   // Корзина индекса: ключ без раскроя; у швеллера — без серии (П/У), её сверяет channelDiff
   function bucketOf(key, cut) {
-    var base = splitKey(key, cut).base, c = /^channel:([\d,]+а?)/.exec(base);
+    var base = splitKey(key, cut).base, c = /^channel:([\d,]+)(?=[ПУ]$)/.exec(base);
     return c ? 'channel:' + c[1] : base;
   }
 
