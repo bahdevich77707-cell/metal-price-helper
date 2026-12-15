@@ -118,19 +118,21 @@ describe('HelperCore.entryByn: вход за тонну без доставки 
   });
 });
 
-const CFG = { ...S, dealsMinTons: 1, dealsPriorityTons: 3, dealsMinBenefitPct: 10 };
+const CFG = { ...S, dealsMinTons: 1, dealsPriorityTons: 3, dealsMinBenefitPct: 10, dealsDeliveryPct: 5 };
+const withDelivery = (x) => Math.round(x * 1.05 * 100) / 100;
 const build = (offers, mcItems, opts) => D.build({ offers, mc: mcItems }, 3.65, CFG, opts);
 const MC_REBAR = mc('Арматура 12 А500', 60000);
 
 describe('DealsCore.build: СП дешевле прайса МС', () => {
-  test('выгода в ₽ и % от цены МС, вход в BYN у обеих цен и разница', () => {
+  test('выгода в ₽ и % от цены МС, вход в BYN с доставкой 5% у обеих цен и разница', () => {
     const r = build([offer('Арматура 12 А500С', 50000, { tons: 5 })], [MC_REBAR]);
     const row = r.rows[0];
     assert.equal(row.mcPrice, 60000);
     assert.equal(row.diffRub, 10000);
     assert.equal(row.pct, 16.7);
-    assert.equal(row.entryOffer, H.entryByn(50000, 3.65, S));
-    assert.equal(row.entryMc, H.entryByn(60000, 3.65, S));
+    // 50 000 / 1,22 = 40 983,61; × 3,65 / 100 = 1 495,90; × 1,05 = 1 570,70
+    assert.equal(row.entryOffer, 1570.7);
+    assert.equal(row.entryMc, withDelivery(H.entryByn(60000, 3.65, S)));
     assert.equal(row.diffByn, Math.round((row.entryMc - row.entryOffer) * 100) / 100);
     assert.equal(row.shown, true);
     assert.equal(row.priority, true);
@@ -161,14 +163,44 @@ describe('DealsCore.build: СП дешевле прайса МС', () => {
     assert.match(row.notes.join(), /остаток не указан/);
   });
 
-  test('неходовая толщина и нестандартный раскрой — скрыты', () => {
+  test('неходовая толщина и раскрой меньше 1,5×3 — скрыты', () => {
     const r = build([
       offer('Лист г/к 8,5 мм Ст3 1500х6000', 40000, { tons: 5 }),
       offer('Лист г/к 4 мм Ст3 1250х2500', 40000, { tons: 5 })
     ], [mc('Лист г/к 8,5 мм Ст3', 60000), mc('Лист г/к 4 мм Ст3 1250х2500', 60000)]);
     assert.match(r.rows[0].hidden.join(), /неходовая толщина 8,5/);
-    assert.match(r.rows[1].hidden.join(), /нестандартный раскрой 1,25×2,5/);
+    assert.match(r.rows[1].hidden.join(), /раскрой 1,25×2,5 меньше 1,5×3/);
     assert.equal(r.rows.filter((x) => x.shown).length, 0);
+  });
+
+  test('раскрой от 1,5×3 и больше, но не стандарт — сравнивается со стандартным листом МС, раскрой подсвечен', () => {
+    const r = build([
+      offer('Лист г/к 4 мм Ст3 2000х6000', 45000, { tons: 5 }),
+      offer('Лист г/к 4 мм Ст3 1500х3000', 46000, { tons: 5 })
+    ], [mc('Лист г/к 4 мм Ст3', 60000)]);
+    for (const row of r.rows) {
+      assert.equal(row.mcPrice, 60000, row.text);
+      assert.equal(row.shown, true, row.text);
+      assert.equal(row.cutStd, '1,5×6');
+      assert.match(row.notes.join(), /раскрой отличается от стандарта/);
+    }
+    assert.deepEqual(r.rows.map((x) => x.cutOffer).sort(), ['1,5×3', '2×6']);
+  });
+
+  test('есть в МС лист ровно такого раскроя — сравнивается с ним', () => {
+    const row = build([offer('Лист г/к 4 мм Ст3 1500х3000', 46000, { tons: 5 })],
+      [mc('Лист г/к 4 мм Ст3', 60000), mc('Лист г/к 4 мм Ст3 1500х3000', 62000)]).rows[0];
+    assert.equal(row.mcPrice, 62000);
+    assert.match(row.notes.join(), /раскрой отличается от стандарта/);
+  });
+
+  test('лист без раскроя в СП — считается стандартным, с пометкой «уточните у поставщика»', () => {
+    const row = build([offer('Лист г/к 4 мм Ст3', 45000, { tons: 5 })], [mc('Лист г/к 4 мм Ст3', 60000)]).rows[0];
+    assert.equal(row.mcPrice, 60000);
+    assert.equal(row.shown, true);
+    assert.equal(row.cutStd, '1,5×6');
+    assert.equal(row.cutOffer, null);
+    assert.match(row.notes.join(), /в СП раскрой не указан — уточните у поставщика/);
   });
 
   test('нет аналога в МС — «не с чем сравнить», без дельты, скрыта', () => {
@@ -220,7 +252,8 @@ describe('DealsCore.build: СП дешевле прайса МС', () => {
     assert.deepEqual(r.counts, { total: 2, shown: 1, compared: 1 });
   });
 
-  test('настройки по умолчанию: 1 т, приоритет от 3 т, выгода от 10%', () => {
+  test('настройки по умолчанию: 1 т, приоритет от 3 т, выгода от 10%, доставка 5%', () => {
+    assert.equal(S.dealsDeliveryPct, 5);
     assert.equal(S.dealsMinTons, 1);
     assert.equal(S.dealsPriorityTons, 3);
     assert.equal(S.dealsMinBenefitPct, 10);

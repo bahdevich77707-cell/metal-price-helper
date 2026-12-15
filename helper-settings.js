@@ -33,7 +33,9 @@
     // от dealsPriorityTons — первыми в списке; выгода — от dealsMinBenefitPct % от цены Металл Сервиса
     dealsMinTons: 1,
     dealsPriorityTons: 3,
-    dealsMinBenefitPct: 10
+    dealsMinBenefitPct: 10,
+    // Доставка во входе на этом экране — процент от входа (в среднем на 20 т), у СП и у МС одинаковый
+    dealsDeliveryPct: 5
   };
 
   if (typeof module !== 'undefined' && module.exports) module.exports = settings;

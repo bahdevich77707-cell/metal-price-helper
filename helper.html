@@ -89,6 +89,7 @@ tfoot td { font-weight: 700; border-bottom: 0; }
 .deal-filters .check input { width: 20px; height: 20px; min-height: 0; margin: 0; accent-color: var(--brand); }
 tr.off td { color: var(--muted); }
 .good { color: #1B6E3A; font-weight: 700; }
+.cut { display: inline-block; margin-top: 4px; padding: 2px 8px; border-radius: 6px; font-size: .875rem; color: #5C4300; background: #FFF4D6; }
 .prio { display: inline-block; padding: 0 6px; border-radius: 999px; font-size: .75rem; font-weight: 600; color: #fff; background: #1B6E3A; }
 select {
   min-height: 44px; padding: 8px; font: inherit; color: var(--ink); background: var(--bg);
@@ -185,8 +186,9 @@ footer { padding: 24px 0 40px; }
   <section class="card" id="deals-card">
     <h2>Выгодные СП — дешевле прайса МС</h2>
     <p class="muted">Каждая позиция спецпредложений сравнивается с той же позицией прайса Металл Сервиса — по тому же правилу, что в заявке: марка, раскрой листа, вид трубы.
-      Выгода — насколько СП дешевле МС, в % от цены МС. Вход — без НДС России, по курсу ниже, без доставки (у обеих цен она одна и та же).
-      Скрыты: остаток меньше минимума, неходовая толщина и нестандартный раскрой листа, выгода меньше порога, позиции без аналога в МС. Объём от <span id="deal-prio"></span> т — первым списком.</p>
+      Выгода — насколько СП дешевле МС, в % от цены МС. Вход — без НДС России, по курсу ниже, с доставкой <span id="deal-delivery"></span>% (в среднем на 20 т).
+      Лист нестандартного раскроя от 1,5×3 сравнивается со стандартным листом МС — раскрой подсвечен; лист без раскроя в СП считается стандартным.
+      Скрыты: остаток меньше минимума, неходовая толщина, раскрой меньше 1,5×3, выгода меньше порога, позиции без аналога в МС. Объём от <span id="deal-prio"></span> т — первым списком.</p>
     <div class="deal-filters">
       <div><label for="deal-tons">Остаток от, т</label><input id="deal-tons" type="text" inputmode="decimal" autocomplete="off"></div>
       <div><label for="deal-pct">Выгода от, %</label><input id="deal-pct" type="text" inputmode="decimal" autocomplete="off"></div>
@@ -805,6 +807,7 @@ footer { padding: 24px 0 40px; }
       var notes = x.notes.concat(x.shown ? [] : x.hidden);
       return '<tr' + (x.shown ? '' : ' class="off"') + '><td class="pos">' + (x.priority ? '<span class="prio">объём</span> ' : '') + esc(x.text) +
         '<span class="src">' + esc(x.supplier) + ' · ' + dayText(x.date) + (x.mcText ? ' · МС: ' + esc(x.mcText) : '') + '</span>' +
+        (x.cutStd ? '<span class="cut">раскрой в СП: <strong>' + esc(x.cutOffer || 'не указан') + '</strong> · стандарт: <strong>' + esc(x.cutStd) + '</strong></span>' : '') +
         (notes.length ? '<span class="why">' + esc(notes.join(' · ')) + '</span>' : '') + '</td>' +
         '<td class="num" data-label="Остаток, т">' + (x.tons === null || x.tons === undefined ? '—' : fmt(x.tons, 3)) + '</td>' +
         '<td class="num" data-label="СП, ₽/т">' + money0(x.price) + '</td>' +
@@ -817,6 +820,7 @@ footer { padding: 24px 0 40px; }
   $('deal-tons').value = fmt(S.dealsMinTons, 3);
   $('deal-pct').value = fmt(S.dealsMinBenefitPct, 1);
   $('deal-prio').textContent = fmt(S.dealsPriorityTons, 3);
+  $('deal-delivery').textContent = fmt(S.dealsDeliveryPct, 1);
   ['deal-tons', 'deal-pct'].forEach(function (id) { $(id).addEventListener('input', function () { renderDeals(); }); });
   ['deal-supplier', 'deal-all'].forEach(function (id) { $(id).addEventListener('change', function () { renderDeals(); }); });
 

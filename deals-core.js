@@ -15,6 +15,8 @@
   // Ходовые толщины листа меньше 1 мм и дробные — остальные ходовые целые от 1 до 120 мм
   var COMMON_THIN = [0.5, 0.8, 1.2, 1.5, 1.8];
   var MAX_THICKNESS = 120;
+  // Нестандартный раскрой от 1,5×3 и больше — предлагаем с пометкой; меньше — скрыт
+  var MIN_CUT = [1.5, 3];
 
   function round1(x) { return Math.round(x * 10) / 10; }
   function round2(x) { return Math.round(x * 100) / 100; }
@@ -27,17 +29,51 @@
     return t >= 1 && t <= MAX_THICKNESS && Math.abs(t - Math.round(t)) < 1e-9;
   }
 
-  /** Чёрный лист: толщина и раскрой стандартны? → причины скрыть */
-  function sheetFlags(sp) {
-    var out = [];
+  // Раскрой в одном виде: меньшая сторона первой — «6×1,5» = «1,5×6»
+  function sides(cut) {
+    var n = String(cut).split(/[×xх*]/).map(numOf);
+    return n.length === 2 && !isNaN(n[0]) && !isNaN(n[1]) ? n.sort(function (a, b) { return a - b; }) : null;
+  }
+  function cutText(n) { return n.map(function (x) { return commaNum(Math.round(x * 1000) / 1000); }).join('×'); }
+
+  /** Лист СП: толщина и раскрой (правила Андрея 2026-12-15) → { hidden, notes, cutOffer, cutStd, asStd }.
+      Чёрный лист без раскроя — как стандартный, с пометкой; раскрой от 1,5×3 — сравнивается и со
+      стандартным листом МС (asStd — позиция с раскроем стандарта), раскрой меньше — скрыт */
+  function sheetInfo(sp) {
+    var out = { hidden: [], notes: [], cutOffer: null, cutStd: null, asStd: null };
     var m = /^sheet[^:]*:(\S+) мм$/.exec(sp.key || '');
     if (!m) return out;
     var t = numOf(m[1]);
-    if (!commonThickness(t)) out.push('неходовая толщина ' + commaNum(t) + ' мм');
+    if (!commonThickness(t)) out.hidden.push('неходовая толщина ' + commaNum(t) + ' мм');
     var black = !/^sheet-zinc/.test(sp.key) && (sp.metal || 'steel') === 'steel' && sp.variant !== 'zinc';
     var std = black ? Match.standardCut(t) : null;
-    if (std && sp.cut && sp.cut !== std) out.push('нестандартный раскрой ' + sp.cut);
+    if (!std) return out;
+    var asStd = {};
+    for (var k in sp) if (Object.prototype.hasOwnProperty.call(sp, k)) asStd[k] = sp[k];
+    asStd.cut = std;
+    if (!sp.cut) {
+      out.cutStd = std;
+      out.asStd = asStd;
+      out.notes.push('в СП раскрой не указан — уточните у поставщика; сравнили со стандартным ' + std);
+      return out;
+    }
+    var n = sides(sp.cut), have = n ? cutText(n) : String(sp.cut);
+    if (have === std) return out;
+    out.cutOffer = have;
+    out.cutStd = std;
+    if (n && n[0] >= MIN_CUT[0] && n[1] >= MIN_CUT[1]) {
+      out.asStd = asStd;
+      out.notes.push('раскрой отличается от стандарта: в СП ' + have + ', стандарт ' + std);
+    } else {
+      out.hidden.push('раскрой ' + have + ' меньше ' + cutText(MIN_CUT));
+    }
     return out;
+  }
+
+  /** Вход за тонну, BYN, с доставкой: процент от входа (в среднем на 20 т) — dealsDeliveryPct */
+  function entryOf(price, rate, cfg) {
+    var e = Helper.entryByn(price, rate, cfg);
+    return e === null ? null : round2(e * (1 + (cfg.dealsDeliveryPct || 0) / 100));
   }
 
   function setting(opts, name, cfgName, cfg) {
@@ -59,19 +95,23 @@
       var src = sp.source || {};
       var label = src.label || 'СП';
       if (suppliers.indexOf(label) < 0) suppliers.push(label);
-      var found = Match.mcFor(sp, mc);
+      var sheet = sheetInfo(sp);
+      // Лист без раскроя — только как стандартный; нестандартный — сначала такой же в МС, иначе стандартный
+      var found = sheet.asStd && !sp.cut ? Match.mcFor(sheet.asStd, mc) : Match.mcFor(sp, mc);
+      if (!found.mc && sheet.asStd && sp.cut) found = Match.mcFor(sheet.asStd, mc);
       var row = {
         id: i, text: sp.text || sp.name || '', supplier: label, date: src.date || null, tons: sp.tons,
         price: sp.price, mcPrice: null, mcText: null, diffRub: null, pct: null,
-        entryOffer: Helper.entryByn(sp.price, rate, cfg), entryMc: null, diffByn: null,
-        priority: false, shown: true, hidden: [], notes: []
+        entryOffer: entryOf(sp.price, rate, cfg), entryMc: null, diffByn: null,
+        cutOffer: sheet.cutOffer, cutStd: sheet.cutStd,
+        priority: false, shown: true, hidden: [], notes: sheet.notes.slice()
       };
       if (found.mc) {
         row.mcPrice = found.mc.price;
         row.mcText = found.mc.text || found.mc.name || '';
         row.diffRub = round2(row.mcPrice - row.price);
         row.pct = round1(row.diffRub / row.mcPrice * 100);
-        row.entryMc = Helper.entryByn(row.mcPrice, rate, cfg);
+        row.entryMc = entryOf(row.mcPrice, rate, cfg);
         if (row.entryMc !== null && row.entryOffer !== null) row.diffByn = round2(row.entryMc - row.entryOffer);
         if (row.diffRub / row.mcPrice * 100 < minPct) row.hidden.push('выгода меньше ' + commaNum(minPct) + '%');
       } else {
@@ -80,7 +120,7 @@
       if (sp.tons === null || sp.tons === undefined) row.notes.push('остаток не указан');
       else if (sp.tons < minTons) row.hidden.push('меньше ' + commaNum(minTons) + ' т');
       else row.priority = sp.tons >= priorityTons;
-      row.hidden = row.hidden.concat(sheetFlags(sp));
+      row.hidden = row.hidden.concat(sheet.hidden);
       if (opts.supplier && opts.supplier !== label) row.hidden.push('другой поставщик');
       if (src.stale) row.notes.push('СП старое');
       if (sp.special) row.notes.push(sp.special);
