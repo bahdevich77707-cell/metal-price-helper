@@ -35,9 +35,17 @@ describe('страница помощника', () => {
   });
 
   test('раздел «Выгодные СП»: фильтры остатка, выгоды, поставщика, «показать скрытые» и таблица', () => {
-    assert.match(html, /<h2>Выгодные СП — дешевле прайса МС<\/h2>/);
+    assert.match(html, /<details[^>]*id="deals-card"[^>]*>\s*<summary>Выгодные СП — дешевле прайса МС <span[^>]*id="deals-badge"/);
     for (const id of ['deal-tons', 'deal-pct', 'deal-supplier', 'deal-all', 'deal-count', 'deals']) assert.ok(html.includes('id="' + id + '"'), id);
     assert.ok(html.includes('Разница входа, BYN/т'));
+  });
+
+  test('ответ сразу под заявкой: позиции, итог и КП выше истории, источников и свёрнутых «Выгодных СП»', () => {
+    const order = ['order-card', 'rows', 'total', 'quote-card', 'history-card', 'sources-card', 'deals-card'];
+    const at = order.map((id) => html.indexOf('id="' + id + '"'));
+    at.forEach((i, k) => assert.ok(i > 0, order[k]));
+    for (let k = 1; k < at.length; k++) assert.ok(at[k - 1] < at[k], order[k - 1] + ' выше ' + order[k]);
+    assert.doesNotMatch(html, /<details[^>]*id="deals-card"[^>]*\sopen/, 'СП свёрнуты по умолчанию');
   });
 
   test('свежесть источников: строка времени сверки и кеш с ID папки в ключе', () => {

@@ -215,56 +215,6 @@ footer { padding: 24px 0 40px; }
     <p class="muted" id="file-status" role="status"></p>
   </section>
 
-  <details class="card history" id="history-card">
-    <summary>История заявок <span class="muted" id="history-count"></span></summary>
-    <p class="muted">Последние заявки этого браузера: у каждого менеджера своя история, никуда она не отправляется.
-      «Открыть» возвращает заявку с правками, вписанными ценами и своим курсом; цены СП и МС и курс НБРБ — сегодняшние, поэтому итог может отличаться от записанного.
-      Текущая заявка перед этим уходит в историю.</p>
-    <div class="actions">
-      <button class="btn secondary" type="button" id="history-export">Выгрузить в Excel</button>
-      <button class="btn secondary" type="button" id="history-clear">Очистить историю</button>
-    </div>
-    <div class="table-wrap">
-      <table>
-        <thead><tr><th>Дата</th><th>Клиент / заявка</th><th class="num">Тоннаж, т</th><th class="num">Итог, BYN</th><th></th></tr></thead>
-        <tbody id="history"></tbody>
-      </table>
-    </div>
-  </details>
-
-  <section class="card" id="sources-card">
-    <h2>Источники цен</h2>
-    <p class="muted">Спецпредложения (СП) и прайс Металл Сервиса (МС) лежат в общей папке снабжения на Google Диске. У каждой позиции заявки помощник сначала ищет её в СП, потом в прайсе МС и считает вход по найденной цене. Совпадением считается только та же позиция: марка, раскрой листа, вид трубы. Похожее показывается подсказкой, без цены.</p>
-    <div class="actions">
-      <button class="btn secondary" type="button" id="drive-sign">Войти через Google и обновить</button>
-      <span class="copy-status muted" id="sources-status" role="status"></span>
-    </div>
-    <p class="muted" id="sources-fresh" role="status"></p>
-    <ul class="sources-list" id="sources-list"></ul>
-  </section>
-
-  <section class="card" id="deals-card">
-    <h2>Выгодные СП — дешевле прайса МС</h2>
-    <p class="muted">Каждая позиция спецпредложений сравнивается с той же позицией прайса Металл Сервиса — по тому же правилу, что в заявке: марка, раскрой листа, вид трубы.
-      Выгода — насколько СП дешевле МС, в % от цены МС. Вход — без НДС России, по курсу ниже, с доставкой <span id="deal-delivery"></span>% (в среднем на 20 т).
-      Лист нестандартного раскроя от 1,5×3 сравнивается со стандартным листом МС — раскрой подсвечен; лист без раскроя в СП считается стандартным.
-      Скрыты: остаток меньше минимума, неходовая толщина, раскрой меньше 1,5×3, выгода меньше порога, позиции без аналога в МС. Объём от <span id="deal-prio"></span> т — первым списком.</p>
-    <div class="deal-filters">
-      <div><label for="deal-tons">Остаток от, т</label><input id="deal-tons" type="text" inputmode="decimal" autocomplete="off"></div>
-      <div><label for="deal-pct">Выгода от, %</label><input id="deal-pct" type="text" inputmode="decimal" autocomplete="off"></div>
-      <div><label for="deal-supplier">Поставщик</label><select id="deal-supplier"><option value="">все</option></select></div>
-      <label class="check"><input type="checkbox" id="deal-all"> показать скрытые</label>
-    </div>
-    <p class="muted" id="deal-count" role="status"></p>
-    <div class="table-wrap">
-      <table>
-        <thead><tr><th>Позиция СП</th><th class="num">Остаток, т</th><th class="num">СП, ₽/т</th><th class="num">МС, ₽/т</th>
-          <th class="num">Выгода</th><th class="num">Вход СП / МС, BYN/т</th><th class="num">Разница входа, BYN/т</th></tr></thead>
-        <tbody id="deals"><tr><td colspan="7" class="empty">Загрузите источники цен — тогда здесь появятся позиции СП.</td></tr></tbody>
-      </table>
-    </div>
-  </section>
-
   <section class="card">
     <h2>Позиции</h2>
     <label for="rate">Курс НБРБ, BYN за 100 RUB</label>
@@ -327,6 +277,56 @@ footer { padding: 24px 0 40px; }
       <span class="muted copy-status">В окне печати выберите «Сохранить как PDF».</span>
     </div>
   </section>
+
+  <details class="card history" id="history-card">
+    <summary>История заявок <span class="muted" id="history-count"></span></summary>
+    <p class="muted">Последние заявки этого браузера: у каждого менеджера своя история, никуда она не отправляется.
+      «Открыть» возвращает заявку с правками, вписанными ценами и своим курсом; цены СП и МС и курс НБРБ — сегодняшние, поэтому итог может отличаться от записанного.
+      Текущая заявка перед этим уходит в историю.</p>
+    <div class="actions">
+      <button class="btn secondary" type="button" id="history-export">Выгрузить в Excel</button>
+      <button class="btn secondary" type="button" id="history-clear">Очистить историю</button>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Дата</th><th>Клиент / заявка</th><th class="num">Тоннаж, т</th><th class="num">Итог, BYN</th><th></th></tr></thead>
+        <tbody id="history"></tbody>
+      </table>
+    </div>
+  </details>
+
+  <section class="card" id="sources-card">
+    <h2>Источники цен</h2>
+    <p class="muted">Спецпредложения (СП) и прайс Металл Сервиса (МС) лежат в общей папке снабжения на Google Диске. У каждой позиции заявки помощник сначала ищет её в СП, потом в прайсе МС и считает вход по найденной цене. Совпадением считается только та же позиция: марка, раскрой листа, вид трубы. Похожее показывается подсказкой, без цены.</p>
+    <div class="actions">
+      <button class="btn secondary" type="button" id="drive-sign">Войти через Google и обновить</button>
+      <span class="copy-status muted" id="sources-status" role="status"></span>
+    </div>
+    <p class="muted" id="sources-fresh" role="status"></p>
+    <ul class="sources-list" id="sources-list"></ul>
+  </section>
+
+  <details class="card history" id="deals-card">
+    <summary>Выгодные СП — дешевле прайса МС <span class="muted" id="deals-badge"></span></summary>
+    <p class="muted">Каждая позиция спецпредложений сравнивается с той же позицией прайса Металл Сервиса — по тому же правилу, что в заявке: марка, раскрой листа, вид трубы.
+      Выгода — насколько СП дешевле МС, в % от цены МС. Вход — без НДС России, по курсу из блока «Позиции», с доставкой <span id="deal-delivery"></span>% (в среднем на 20 т).
+      Лист нестандартного раскроя от 1,5×3 сравнивается со стандартным листом МС — раскрой подсвечен; лист без раскроя в СП считается стандартным.
+      Скрыты: остаток меньше минимума, неходовая толщина, раскрой меньше 1,5×3, выгода меньше порога, позиции без аналога в МС. Объём от <span id="deal-prio"></span> т — первым списком.</p>
+    <div class="deal-filters">
+      <div><label for="deal-tons">Остаток от, т</label><input id="deal-tons" type="text" inputmode="decimal" autocomplete="off"></div>
+      <div><label for="deal-pct">Выгода от, %</label><input id="deal-pct" type="text" inputmode="decimal" autocomplete="off"></div>
+      <div><label for="deal-supplier">Поставщик</label><select id="deal-supplier"><option value="">все</option></select></div>
+      <label class="check"><input type="checkbox" id="deal-all"> показать скрытые</label>
+    </div>
+    <p class="muted" id="deal-count" role="status"></p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Позиция СП</th><th class="num">Остаток, т</th><th class="num">СП, ₽/т</th><th class="num">МС, ₽/т</th>
+          <th class="num">Выгода</th><th class="num">Вход СП / МС, BYN/т</th><th class="num">Разница входа, BYN/т</th></tr></thead>
+        <tbody id="deals"><tr><td colspan="7" class="empty">Загрузите источники цен — тогда здесь появятся позиции СП.</td></tr></tbody>
+      </table>
+    </div>
+  </details>
 </main>
 
 <footer class="container muted">БелСтальИмпорт · внутренний пилот.</footer>
@@ -1116,6 +1116,7 @@ footer { padding: 24px 0 40px; }
     var sel = $('deal-supplier'), cur = sel.value;
     sel.innerHTML = '<option value="">все</option>' + d.suppliers.map(function (x) { return '<option' + (x === cur ? ' selected' : '') + '>' + esc(x) + '</option>'; }).join('');
     var all = $('deal-all').checked, rows = d.rows.filter(function (x) { return all || x.shown; });
+    $('deals-badge').textContent = d.counts.total ? '(' + d.counts.shown + ')' : '';
     $('deal-count').textContent = d.counts.total ? 'Позиций в СП: ' + d.counts.total + ', с аналогом в МС: ' + d.counts.compared + ', выгодных: ' + d.counts.shown + '.' : '';
     var money0 = function (x) { return x === null ? '—' : fmt(x, 0); };
     $('deals').innerHTML = rows.length ? rows.map(function (x) {
