@@ -565,7 +565,15 @@
     return out.join('\n');
   }
 
-  var api = { evaluate: evaluate, bookToText: bookToText };
+  /** Вход за тонну без доставки, BYN: цена с НДС России → без НДС (до копейки) → в BYN по курсу (до копейки).
+      Те же шаги, что у строки заявки в evaluate; курса нет — null */
+  function entryByn(price, rate, cfg) {
+    cfg = cfg || DEFAULTS;
+    if (rate === null || rate === undefined || price === null || price === undefined) return null;
+    return round2(round2(price / cfg.vatDivisor) * rate / cfg.rateScale);
+  }
+
+  var api = { evaluate: evaluate, bookToText: bookToText, entryByn: entryByn };
   if (isNode) module.exports = api;
   else root.HelperCore = api;
 })(this);

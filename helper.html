@@ -82,6 +82,14 @@ tfoot td { font-weight: 700; border-bottom: 0; }
 .file-name { color: var(--muted); font-size: .875rem; }
 .empty { color: var(--muted); }
 .n { display: none; }
+.deal-filters { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: flex-end; }
+.deal-filters label { margin: 0; }
+.deal-filters input[type=text] { width: 110px; }
+.deal-filters .check { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; font-weight: 400; cursor: pointer; }
+.deal-filters .check input { width: 20px; height: 20px; min-height: 0; margin: 0; accent-color: var(--brand); }
+tr.off td { color: var(--muted); }
+.good { color: #1B6E3A; font-weight: 700; }
+.prio { display: inline-block; padding: 0 6px; border-radius: 999px; font-size: .75rem; font-weight: 600; color: #fff; background: #1B6E3A; }
 select {
   min-height: 44px; padding: 8px; font: inherit; color: var(--ink); background: var(--bg);
   border: 1px solid rgba(23,47,71,.35); border-radius: 8px;
@@ -174,6 +182,27 @@ footer { padding: 24px 0 40px; }
     <ul class="sources-list" id="sources-list"></ul>
   </section>
 
+  <section class="card" id="deals-card">
+    <h2>Выгодные СП — дешевле прайса МС</h2>
+    <p class="muted">Каждая позиция спецпредложений сравнивается с той же позицией прайса Металл Сервиса — по тому же правилу, что в заявке: марка, раскрой листа, вид трубы.
+      Выгода — насколько СП дешевле МС, в % от цены МС. Вход — без НДС России, по курсу ниже, без доставки (у обеих цен она одна и та же).
+      Скрыты: остаток меньше минимума, неходовая толщина и нестандартный раскрой листа, выгода меньше порога, позиции без аналога в МС. Объём от <span id="deal-prio"></span> т — первым списком.</p>
+    <div class="deal-filters">
+      <div><label for="deal-tons">Остаток от, т</label><input id="deal-tons" type="text" inputmode="decimal" autocomplete="off"></div>
+      <div><label for="deal-pct">Выгода от, %</label><input id="deal-pct" type="text" inputmode="decimal" autocomplete="off"></div>
+      <div><label for="deal-supplier">Поставщик</label><select id="deal-supplier"><option value="">все</option></select></div>
+      <label class="check"><input type="checkbox" id="deal-all"> показать скрытые</label>
+    </div>
+    <p class="muted" id="deal-count" role="status"></p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Позиция СП</th><th class="num">Остаток, т</th><th class="num">СП, ₽/т</th><th class="num">МС, ₽/т</th>
+          <th class="num">Выгода</th><th class="num">Вход СП / МС, BYN/т</th><th class="num">Разница входа, BYN/т</th></tr></thead>
+        <tbody id="deals"><tr><td colspan="7" class="empty">Загрузите источники цен — тогда здесь появятся позиции СП.</td></tr></tbody>
+      </table>
+    </div>
+  </section>
+
   <section class="card">
     <h2>Позиции</h2>
     <label for="rate">Курс НБРБ, BYN за 100 RUB</label>
@@ -224,6 +253,7 @@ footer { padding: 24px 0 40px; }
 <script src="sources-core.js"></script>
 <script src="drive.js"></script>
 <script src="helper-core.js"></script>
+<script src="deals-core.js"></script>
 <script>
 (function () {
   'use strict';
@@ -501,6 +531,7 @@ footer { padding: 24px 0 40px; }
     });
     saveMemory(r);
     saveOrder(r);
+    if (r.rate !== dealsRate) renderDeals(r.rate);
     // «Скопировано» относится к прежним цифрам — после любой правки его нет
     $('copy').hidden = !r.copy;
     $('copy-status').textContent = '';
@@ -719,6 +750,7 @@ footer { padding: 24px 0 40px; }
     state.sources = SC.summary(sourceCache, todayIso(), S);
     renderSources(state.sources.list);
     if (state.text) renderRows(); else renderNumbers();
+    renderDeals();
   }
   // Папка → скачать новое и изменённое, разобрать, убрать исчезнувшее
   function refreshSources() {
@@ -755,6 +787,38 @@ footer { padding: 24px 0 40px; }
   // То, что загружено раньше, видно сразу и без входа: вход нужен только чтобы обновить папку
   cacheLoad().then(function (c) { sourceCache = c; applySources(); });
   renderSources([]);
+
+  // Выгодные СП: ядро сравнивает каждую позицию СП с прайсом МС; страница только показывает и фильтрует.
+  // Пересчёт — при новых источниках, другом курсе и смене фильтров, не на каждую правку заявки
+  var dealsRate = null;
+  var dealNum = function (id) { var v = parseFloat($(id).value.replace(/\s/g, '').replace(',', '.')); return isNaN(v) ? null : v; };
+  function renderDeals(rate) {
+    if (rate === undefined) rate = H.evaluate(state).rate;
+    dealsRate = rate;
+    var d = window.DealsCore.build(state.sources, rate, S, { minTons: dealNum('deal-tons'), minPct: dealNum('deal-pct'), supplier: $('deal-supplier').value });
+    var sel = $('deal-supplier'), cur = sel.value;
+    sel.innerHTML = '<option value="">все</option>' + d.suppliers.map(function (x) { return '<option' + (x === cur ? ' selected' : '') + '>' + esc(x) + '</option>'; }).join('');
+    var all = $('deal-all').checked, rows = d.rows.filter(function (x) { return all || x.shown; });
+    $('deal-count').textContent = d.counts.total ? 'Позиций в СП: ' + d.counts.total + ', с аналогом в МС: ' + d.counts.compared + ', выгодных: ' + d.counts.shown + '.' : '';
+    var money0 = function (x) { return x === null ? '—' : fmt(x, 0); };
+    $('deals').innerHTML = rows.length ? rows.map(function (x) {
+      var notes = x.notes.concat(x.shown ? [] : x.hidden);
+      return '<tr' + (x.shown ? '' : ' class="off"') + '><td class="pos">' + (x.priority ? '<span class="prio">объём</span> ' : '') + esc(x.text) +
+        '<span class="src">' + esc(x.supplier) + ' · ' + dayText(x.date) + (x.mcText ? ' · МС: ' + esc(x.mcText) : '') + '</span>' +
+        (notes.length ? '<span class="why">' + esc(notes.join(' · ')) + '</span>' : '') + '</td>' +
+        '<td class="num" data-label="Остаток, т">' + (x.tons === null || x.tons === undefined ? '—' : fmt(x.tons, 3)) + '</td>' +
+        '<td class="num" data-label="СП, ₽/т">' + money0(x.price) + '</td>' +
+        '<td class="num" data-label="МС, ₽/т">' + money0(x.mcPrice) + '</td>' +
+        '<td class="num' + (x.shown ? ' good' : '') + '" data-label="Выгода">' + (x.pct === null ? '—' : fmt(x.pct, 1) + '% · ' + fmt(x.diffRub, 0) + ' ₽') + '</td>' +
+        '<td class="num" data-label="Вход СП / МС, BYN/т">' + (x.entryOffer === null ? '—' : fmt(x.entryOffer, 0) + ' / ' + money0(x.entryMc)) + '</td>' +
+        '<td class="num" data-label="Разница входа, BYN/т">' + money0(x.diffByn) + '</td></tr>';
+    }).join('') : '<tr><td colspan="7" class="empty">' + (d.counts.total ? 'Выгодных позиций нет при этих фильтрах — отметьте «показать скрытые», чтобы увидеть почему.' : 'Загрузите источники цен — тогда здесь появятся позиции СП.') + '</td></tr>';
+  }
+  $('deal-tons').value = fmt(S.dealsMinTons, 3);
+  $('deal-pct').value = fmt(S.dealsMinBenefitPct, 1);
+  $('deal-prio').textContent = fmt(S.dealsPriorityTons, 3);
+  ['deal-tons', 'deal-pct'].forEach(function (id) { $(id).addEventListener('input', function () { renderDeals(); }); });
+  ['deal-supplier', 'deal-all'].forEach(function (id) { $(id).addEventListener('change', function () { renderDeals(); }); });
 
   // Сохранённая заявка — на место: поле заявки, свой курс, регион, таблица с правками и ценами
   $('text').value = saved.draft;

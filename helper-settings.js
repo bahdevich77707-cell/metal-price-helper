@@ -28,7 +28,12 @@
     driveFolderId: '1yQMJHaXY56Np24u0ArqkvH0YWhYnSdO-',
     googleClientId: '688524205342-5lnjvjfr2r8dimgnmvb42g81ovlogjfr.apps.googleusercontent.com',
     // СП старше стольких дней помечается «старое» и в расчёт цены не идёт (видно подсказкой)
-    offerStaleDays: 7
+    offerStaleDays: 7,
+    // Экран «СП дешевле прайса МС» (решено Андреем 2026-12-15): позиции меньше dealsMinTons тонн скрыты,
+    // от dealsPriorityTons — первыми в списке; выгода — от dealsMinBenefitPct % от цены Металл Сервиса
+    dealsMinTons: 1,
+    dealsPriorityTons: 3,
+    dealsMinBenefitPct: 10
   };
 
   if (typeof module !== 'undefined' && module.exports) module.exports = settings;

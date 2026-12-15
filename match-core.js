@@ -102,10 +102,12 @@
     return hit ? hit[1] : null;
   }
 
-  /** Что известно о строке заявки сверх ключа: металл, вид, раскрой, марка */
-  function wantFacts(want) {
+  /** Что известно о строке заявки сверх ключа: металл, вид, раскрой, марка. given — металл и вид,
+      уже узнанные разборщиком (позиция СП): тогда они не угадываются по тексту */
+  function wantFacts(want, given) {
     var text = String(want.text || want.name || '');
     var k = splitKey(want.key);
+    if (given) return { base: k.base, cut: k.cut, metal: given.metal || 'steel', variant: given.variant || null, assumedVariant: false };
     var variant = null, assumedVariant = false;
     if (ZINC.test(text) && want.key.indexOf('-zinc:') < 0) variant = 'zinc';
     else if (want.kind === 'pipe') {
@@ -172,10 +174,10 @@
   }
 
   /** Строка заявки ↔ позиция СП или прайса → { level: 'match'|'similar'|null, diffs, assumedGrade } */
-  function compare(want, item) {
+  function compare(want, item, given) {
     var none = { level: null, diffs: [], assumedGrade: null };
     if (!want || want.nonMetal || !want.key || want.kind === 'other' || !item || !item.key) return none;
-    var w = wantFacts(want), offer = isOffer(item);
+    var w = wantFacts(want, given), offer = isOffer(item);
     var it = splitKey(item.key, item.cut);
     var diffs = [];
     if (it.base !== w.base) {
@@ -236,7 +238,51 @@
     return res;
   }
 
-  var api = { gradeGroup: gradeGroup, standardCut: standardCut, compare: compare, findFor: findFor };
+  // Корзина индекса: ключ без раскроя; у швеллера — без серии (П/У), её сверяет channelDiff
+  function bucketOf(key, cut) {
+    var base = splitKey(key, cut).base, c = /^channel:([\d,]+)/.exec(base);
+    return c ? 'channel:' + c[1] : base;
+  }
+
+  /** Прайс МС → индекс по ключу позиции: mcFor с ним сравнивает только позиции того же сортамента
+      и размера, а не все тысячи — ответ тот же, что у перебора */
+  function mcIndex(mc) {
+    var by = {};
+    (mc || []).forEach(function (item) {
+      if (!item || !item.key) return;
+      var b = bucketOf(item.key, item.cut);
+      (by[b] = by[b] || []).push(item);
+    });
+    return { byBucket: by };
+  }
+
+  /** Позиция СП → { mc, reason }: самый дешёвый аналог в прайсе МС по тому же правилу совпадения, что
+      у заявки. Чего в СП не хватает для честного сравнения (цены за тонну, марки, вида трубы, раскроя
+      чёрного листа), — причина без аналога: ложная выгода хуже, чем «не с чем сравнить» */
+  function mcFor(sp, mc) {
+    var res = { mc: null, reason: null };
+    var black = /^sheet/.test(sp.key) && !/^sheet-zinc/.test(sp.key) && (sp.metal || 'steel') === 'steel' && sp.variant !== 'zinc';
+    if (sp.price === null || sp.price === undefined) res.reason = sp.priceNote || 'нет цены за тонну';
+    else if (gradeGroup(sp.grade) === null) res.reason = 'марка в СП не указана';
+    else if (sp.kind === 'pipe' && !sp.variant) res.reason = 'вид трубы в СП не указан';
+    else if (black && !sp.cut) res.reason = 'раскрой в СП не указан';
+    if (res.reason) return res;
+    var want = { key: sp.cut && /^sheet/.test(sp.key) ? sp.key + ' ' + sp.cut : sp.key, kind: sp.kind, grade: sp.grade, text: sp.text, name: sp.name };
+    var given = { metal: sp.metal, variant: sp.variant };
+    var matches = [], similar = null;
+    var pool = mc && mc.byBucket ? mc.byBucket[bucketOf(want.key)] || [] : mc || [];
+    pool.forEach(function (item) {
+      var r = compare(want, item, given);
+      if (r.level === 'match') matches.push(item);
+      else if (r.level === 'similar' && (!similar || r.diffs.length < similar.length)) similar = r.diffs;
+    });
+    matches.sort(byPrice);
+    res.mc = matches[0] || null;
+    if (!res.mc) res.reason = similar ? 'в МС только похожее: ' + similar.join(', ') : 'в прайсе МС нет такой позиции';
+    return res;
+  }
+
+  var api = { gradeGroup: gradeGroup, standardCut: standardCut, compare: compare, findFor: findFor, mcFor: mcFor, mcIndex: mcIndex };
   if (isNode) module.exports = api;
   else root.MatchCore = api;
 })(this);

@@ -14,7 +14,7 @@ describe('страница помощника', () => {
   test('только свои скрипты по порядку зависимостей и существуют: ядра читают друг друга из window', () => {
     const srcs = [...html.matchAll(/<script[^>]*src="([^"]*)"/g)].map((m) => m[1]);
     assert.deepEqual(srcs, ['calc-core.js', 'helper-settings.js', 'parse-core.js', 'xls-core.js', 'zip-core.js',
-      'mc-price-core.js', 'offer-core.js', 'match-core.js', 'sources-core.js', 'drive.js', 'helper-core.js']);
+      'mc-price-core.js', 'offer-core.js', 'match-core.js', 'sources-core.js', 'drive.js', 'helper-core.js', 'deals-core.js']);
     for (const s of srcs) assert.ok(existsSync(new URL('../' + s, import.meta.url)), `нет файла ${s}`);
   });
 
@@ -32,6 +32,12 @@ describe('страница помощника', () => {
   test('у цены напоминание «берите цену Москвы» и кнопка «Найти на mc.ru»', () => {
     assert.ok(html.includes('берите цену Москвы'));
     assert.ok(html.includes('Найти на mc.ru'));
+  });
+
+  test('раздел «Выгодные СП»: фильтры остатка, выгоды, поставщика, «показать скрытые» и таблица', () => {
+    assert.match(html, /<h2>Выгодные СП — дешевле прайса МС<\/h2>/);
+    for (const id of ['deal-tons', 'deal-pct', 'deal-supplier', 'deal-all', 'deal-count', 'deals']) assert.ok(html.includes('id="' + id + '"'), id);
+    assert.ok(html.includes('Разница входа, BYN/т'));
   });
 
   test('блок «Источники цен»: вход через Google, статус, список файлов', () => {
