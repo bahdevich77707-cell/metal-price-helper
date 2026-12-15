@@ -34,6 +34,7 @@
   }
   var NO_GRADE_HINT = 'Марка в заявке не указана — уточните у клиента; взята ';
   var NO_PIPE_KIND_HINT = 'Вид трубы в заявке не указан — взята электросварная';
+  var NO_CHANNEL_SERIES_HINT = 'Серия швеллера в заявке не указана — взят П';
 
   // Латиница, похожая на кириллицу, — в кириллицу: «C255» = «С255», «10XCHД» = «10ХСНД»
   var LAT = { a: 'а', b: 'в', c: 'с', e: 'е', h: 'н', k: 'к', m: 'м', o: 'о', p: 'р', t: 'т', x: 'х', y: 'у' };
@@ -121,6 +122,14 @@
       assumedVariant: assumedVariant };
   }
 
+  // Швеллер того же номера другой серии (П/У) — похожее: «channel:16У» ↔ «channel:16П».
+  // Без серии и в заявке, и в прайсе МС — уже П (ParseCore), так что пометка — только при настоящем расхождении
+  function channelDiff(a, b) {
+    var x = /^channel:([\d,]+а?)([ПУ])$/.exec(a), y = /^channel:([\d,]+а?)([ПУ])$/.exec(b);
+    if (!x || !y || x[1] !== y[1]) return null;
+    return 'швеллер ' + y[1] + y[2] + ' вместо ' + x[1] + x[2];
+  }
+
   function isOffer(item) { return !!(item.source && item.source.type === 'offer'); }
 
   function variantDiff(kind, wv, iv, offer) {
@@ -130,13 +139,6 @@
       return 'не ' + (VARIANT_NAME[wv] || wv);
     }
     return VARIANT_NAME[iv] || iv;
-  }
-
-  // Швеллер: серия (П/У) в заявке и в прайсе — «channel:10П» ↔ «channel:10»
-  function channelDiff(a, b) {
-    var x = /^channel:([\d,]+)([А-ЯЁ]*)$/.exec(a), y = /^channel:([\d,]+)([А-ЯЁ]*)$/.exec(b);
-    if (!x || !y || x[1] !== y[1] || (x[2] && y[2])) return null;
-    return x[2] ? 'серия швеллера в прайсе не указана' : 'швеллер ' + y[1] + y[2] + ' — в заявке серия не указана';
   }
 
   function cutDiffs(w, item, offer, out) {
@@ -303,6 +305,7 @@
     if (noCoating.length) hints.push(coatingHint(noCoating));
     if (assumed) hints.push(NO_GRADE_HINT + assumed);
     if (want.kind === 'pipe' && wantFacts(want).assumedVariant) hints.push(NO_PIPE_KIND_HINT);
+    if (want.seriesAssumed) hints.push(NO_CHANNEL_SERIES_HINT);
     var cut = cutAssumed.filter(function (x) { return x[0] === res.offer; })[0];
     if (cut) hints.push('В СП раскрой не указан — уточните у поставщика; взят стандартный ' + cut[1]);
     res.hint = hints.length ? hints.join('. ') : null;
@@ -311,7 +314,7 @@
 
   // Корзина индекса: ключ без раскроя; у швеллера — без серии (П/У), её сверяет channelDiff
   function bucketOf(key, cut) {
-    var base = splitKey(key, cut).base, c = /^channel:([\d,]+)/.exec(base);
+    var base = splitKey(key, cut).base, c = /^channel:([\d,]+а?)/.exec(base);
     return c ? 'channel:' + c[1] : base;
   }
 

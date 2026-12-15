@@ -80,7 +80,7 @@ describe('MatchCore.mcFor: позиция СП → аналог в прайсе 
     for (const sp of [offer('Арматура 12 А500С', 50000), offer('Швеллер 10П Ст3', 50000), offer('Арматура 16 А500', 50000)]) {
       assert.deepEqual(M.mcFor(sp, idx), M.mcFor(sp, list), sp.text);
     }
-    assert.match(M.mcFor(offer('Швеллер 10П Ст3', 50000), idx).reason, /серия швеллера/);
+    assert.equal(M.mcFor(offer('Швеллер 10П Ст3', 50000), idx).mc.price, 70000, 'швеллер МС без серии — П');
   });
 
   test('в МС нет такой позиции', () => {

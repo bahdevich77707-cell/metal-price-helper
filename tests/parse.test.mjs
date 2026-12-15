@@ -295,14 +295,12 @@ describe('сопоставление с калькулятором — точн�
     assert.equal(row.note, 'размера нет в калькуляторе веса');
   });
 
-  test('«Швеллер 12» без серии: в метрах — вес не определён, в тоннах — тонны есть, но помечено', () => {
-    const NOTE = 'не указана серия швеллера (У или П)';
-    const meters = one('Швеллер 12 — 100 м');
-    assert.equal(meters.status, 'noWeight');
-    assert.equal(meters.note, NOTE);
-    const tons = one('Швеллер 12 — 10 т');
-    assert.equal(tons.tons, 10);
-    assert.equal(tons.note, NOTE);
+  test('«Швеллер 16» без серии — П (решение Андрея 2026-12-15): вес считается, строка не помечена', () => {
+    const meters = one('Швеллер 16 — 100 м');
+    assert.deepEqual([meters.name, meters.status, meters.note, meters.tons], ['Швеллер 16П', 'ok', null, 1.42]);
+    const tons = one('швеллер 16 5т');
+    assert.deepEqual([tons.name, tons.status, tons.tons], ['Швеллер 16П', 'ok', 5]);
+    assert.equal(one('Швеллер 16У — 100 м').name, 'Швеллер 16У');
   });
 
   test('«равнополочный 100×63×8» — размер и вид уголка спорят: не выбираем за клиента', () => {

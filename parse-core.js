@@ -232,9 +232,10 @@
     channel: function (area) {
       var m = /(\d{1,2}(?:[.,]5)?)\s?([аА])?\s?([УуПп])?(?![А-ЯЁа-яё\d])/.exec(area);
       if (!m) return null;
-      var size = m[1].replace(',', '.') + (m[2] ? 'а' : '') + (m[3] ? m[3].toUpperCase() : '');
-      // «Швеллер 16» — с уклоном (У) или параллельными гранями (П)? Не угадываем
-      return { size: commaText(size), key: size, used: [m[0]], note: m[3] ? null : 'не указана серия швеллера (У или П)' };
+      // «Швеллер 16» без серии — П (решение Андрея 2026-12-15): так и в заявке, и в прайсе МС, где серию
+      // не пишут вовсе; подсказку «взят П» даёт MatchCore.findFor по seriesAssumed
+      var size = m[1].replace(',', '.') + (m[2] ? 'а' : '') + (m[3] ? m[3].toUpperCase() : 'П');
+      return { size: commaText(size), key: size, used: [m[0]], seriesAssumed: !m[3] };
     },
     // Три размера — это профильная труба, у круглой их два: размер меняет и сортамент
     pipe: function (area) {
@@ -499,6 +500,7 @@
     pos.tons = w.tons;
     pos.note = w.note;
     pos.kg = w.kg || null;
+    if (s.seriesAssumed) pos.seriesAssumed = true;
     return pos;
   }
 

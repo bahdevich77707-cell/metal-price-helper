@@ -208,12 +208,30 @@ describe('compare — вид проката и металл', () => {
     assert.equal(M.compare(want('Труба профильная 40х60х2 1 т'), p).level, 'match');
     assert.equal(M.compare(want('Труба профильная 60х40х2 1 т'), mc({ key: 'pipe-prof:40×60×2', variant: 'profile' })).level, 'match');
   });
-  test('швеллер: серия в заявке, в прайсе нет → похожее; без серии в заявке ↔ 10П → похожее', () => {
-    const r = M.compare(want('Швеллер 10П 2 т'), mc({ key: 'channel:10' }));
-    assert.deepEqual([r.level, r.diffs], ['similar', ['серия швеллера в прайсе не указана']]);
-    assert.equal(M.compare(want('Швеллер 10 2 т'), mc({ key: 'channel:10П' })).level, 'similar');
-    assert.equal(M.compare(want('Швеллер 10П 2 т'), mc({ key: 'channel:10У' })).level, null);
-    assert.equal(M.compare(want('Швеллер 10П 2 т'), mc({ key: 'channel:10П' })).level, 'match');
+  test('швеллер: без серии — П и в заявке, и в прайсе (как его разбирает parseLine); У с П не совпадает', () => {
+    const mcCh = (line) => mc({ key: P.parseLine(line + ' — 1 т').key });
+    assert.equal(M.compare(want('Швеллер 10П 2 т'), mcCh('ШВЕЛЛЕР: 10')).level, 'match');
+    assert.equal(M.compare(want('Швеллер 10 2 т'), mcCh('ШВЕЛЛЕР: 10')).level, 'match');
+    assert.equal(M.compare(want('Швеллер 10 2 т'), mc({ key: 'channel:10П' })).level, 'match');
+    const r = M.compare(want('Швеллер 10У 2 т'), mcCh('ШВЕЛЛЕР: 10'));
+    assert.deepEqual([r.level, r.diffs], ['similar', ['швеллер 10П вместо 10У']]);
+    assert.equal(M.compare(want('Швеллер 10П 2 т'), mc({ key: 'channel:10У' })).level, 'similar');
+    assert.equal(M.compare(want('Швеллер 10П 2 т'), mc({ key: 'channel:12П' })).level, null);
+  });
+  test('швеллер 16У и прайс МС без серии: цены нет, строки МС — похожие', () => {
+    const list = [mc({ key: 'channel:16П', price: 71490 }), mc({ key: 'channel:18П', price: 90000 })];
+    const r = M.findFor(want('Швеллер 16У — 2 т'), [], list);
+    assert.equal(r.mc, null);
+    assert.deepEqual(r.similar.map((s) => s.diffs), [['швеллер 16П вместо 16У']]);
+  });
+  test('швеллер без серии и марки → цена МС (Ст3, средняя), подсказки «взят П» и «взята Ст3»', () => {
+    const list = [mc({ key: 'channel:16П', price: 71490 }), mc({ key: 'channel:16П', price: 72490 }),
+      mc({ key: 'channel:16П', price: 74990 }), mc({ key: 'channel:16П', price: 82490, grade: '09Г2С' })];
+    const r = M.findFor(want('Швеллер 16 — 3 т'), [], list);
+    assert.equal(r.mc.price, 72490);
+    assert.match(r.hint, /Серия швеллера в заявке не указана — взят П/);
+    assert.match(r.hint, /взята Ст3/);
+    assert.doesNotMatch(M.findFor(want('Швеллер 16П — 3 т'), [], list).hint || '', /Серия/);
   });
 });
 
