@@ -575,7 +575,8 @@
     return round2(round2(price / cfg.vatDivisor) * rate / cfg.rateScale);
   }
 
-  var api = { evaluate: evaluate, bookToText: bookToText, entryByn: entryByn };
+  // numText и copyName — для КП (quote-core.js): те же разряды и то же название позиции, что видит менеджер
+  var api = { evaluate: evaluate, bookToText: bookToText, entryByn: entryByn, numText: numText, positionName: copyName };
   if (isNode) module.exports = api;
   else root.HelperCore = api;
 })(this);

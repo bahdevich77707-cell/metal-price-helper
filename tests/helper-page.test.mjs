@@ -14,7 +14,7 @@ describe('страница помощника', () => {
   test('только свои скрипты по порядку зависимостей и существуют: ядра читают друг друга из window', () => {
     const srcs = [...html.matchAll(/<script[^>]*src="([^"]*)"/g)].map((m) => m[1]);
     assert.deepEqual(srcs, ['calc-core.js', 'helper-settings.js', 'parse-core.js', 'xls-core.js', 'zip-core.js',
-      'mc-price-core.js', 'offer-core.js', 'match-core.js', 'sources-core.js', 'drive.js', 'helper-core.js', 'deals-core.js', 'history-core.js']);
+      'mc-price-core.js', 'offer-core.js', 'match-core.js', 'sources-core.js', 'drive.js', 'helper-core.js', 'deals-core.js', 'history-core.js', 'quote-core.js']);
     for (const s of srcs) assert.ok(existsSync(new URL('../' + s, import.meta.url)), `нет файла ${s}`);
   });
 
@@ -82,5 +82,17 @@ describe('страница помощника', () => {
     assert.ok(html.includes('Откуда везём'));
     assert.match(html, /<input type="radio" name="region" value="moscow" checked>\s*Москва и МО/);
     assert.match(html, /<input type="radio" name="region" value="other">\s*другой регион/);
+  });
+  test('КП клиенту: кнопка у итога, наценка, срок, менеджер, таблица и печать; лист КП печатается один', () => {
+    assert.match(html, /<button[^>]*id="quote-open"[^>]*>КП клиенту<\/button>/);
+    for (const id of ['quote-card', 'quote-markup', 'quote-days', 'manager-name', 'manager-phone', 'quote-rows', 'quote-total', 'quote-warnings', 'quote-print'])
+      assert.ok(html.includes('id="' + id + '"'), id);
+    assert.match(html, /<div class="quote-sheet" id="quote-sheet"/);
+    assert.match(html, /@media print/);
+    assert.ok(html.includes('body.print-quote > *:not(.quote-sheet)'), 'при печати КП всё остальное скрыто');
+    assert.ok(html.includes('print-color-adjust: exact'), 'синяя плашка и тёмная шапка таблицы печатаются');
+    assert.ok(html.includes("MANAGER_KEY = 'metal-price-helper.manager.v1'"), 'имя и телефон менеджера — в его браузере');
+    assert.ok(html.includes('QuoteCore.clean('), 'КП из памяти и истории — через ядро');
+    assert.ok(html.includes('ниже минимальной наценки') || html.includes('lowText'));
   });
 });

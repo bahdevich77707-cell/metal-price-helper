@@ -124,6 +124,15 @@
   поставщика»; нестандартный раскрой от 1,5×3 — сначала такой же лист МС, иначе стандартный, раскрой подсвечен.
   Скрыто, но с причиной: меньше `dealsMinTons`, выгода меньше `dealsMinBenefitPct`, неходовая толщина
   (`commonThickness`: целые 1–120 мм и 0,5/0,8/1,2/1,5/1,8), раскрой меньше 1,5×3; от `dealsPriorityTons` — первыми.
+- `quote-core.js` — КП клиенту (шаг 4): `build(результат evaluate, order.quote, { client, today }) → { rows, items, totals,
+  date, validUntil, validText, company, note, warnings, ready }`. Цена клиенту = `entryPerTon` строки (вход уже с доставкой)
+  + наценка %, до `quoteRoundTo` BYN/т (ближайшее), без НДС; сумма — до копейки. Наценка — общая (`quoteMarkupPct`), у строки
+  своя; ниже `quoteMinMarkupPct` разрешена, но `low` («ниже минимальной наценки»). Без цены, курса или веса — в КП не идёт,
+  с причиной. Состояние `{ markup, days, rows: { id: { off, markup } } }` лежит в заявке (`order.quote`, чистит `clean`) —
+  поэтому сохраняется и в истории; новый разбор сбрасывает `rows`. Шапка компании — `company` в `helper-settings.js`.
+  Страница: кнопка «КП клиенту» у итога, блок `#quote-card`; имя и телефон менеджера — в `localStorage`
+  (`metal-price-helper.manager.v1`), в историю не идут. PDF — печатью браузера: «Печать / сохранить PDF» ставит
+  `body.print-quote`, и `@media print` печатает только `#quote-sheet` (обычный Ctrl+P печатает страницу как раньше).
 - `tools/measure-step2.mjs` — замер на настоящих образцах (`node tools/measure-step2.mjs C:\Users\boss\WORK\samples`):
   по каждому СП и прайсу — сколько позиций разобрано, по строкам `tests/letters/` — сколько получили цену из СП,
   из МС, только «похожее» или ничего, и список всех совпадений для ручной сверки. Файлы образцов в репо не лежат.

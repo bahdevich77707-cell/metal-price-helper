@@ -126,6 +126,42 @@ tr.deleted .src { text-decoration: line-through; }
 .steps li { margin: 2px 0; }
 .steps .total-step { margin: 16px 0 0; font-weight: 600; }
 footer { padding: 24px 0 40px; }
+/* КП клиенту: на экране — настройка, на печати — только лист КП (#quote-sheet) */
+.quote-fields { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: flex-end; }
+.quote-fields label { margin: 0; }
+.quote-fields input { width: 120px; }
+.quote-fields input.wide { width: 220px; }
+#quote-rows td { vertical-align: middle; }
+#quote-rows td.mk input { width: 72px; text-align: right; }
+#quote-rows input[type=checkbox] { width: 20px; height: 20px; min-height: 0; margin: 0; accent-color: var(--brand); }
+#quote-rows tr.low td { background: #FDECEA; }
+#quote-rows tr.na td { color: var(--muted); }
+.quote-sheet { display: none; }
+@media print {
+  @page { size: A4; margin: 12mm 12mm 14mm; }
+  body.print-quote { background: #fff; font-size: 10pt; }
+  body.print-quote > *:not(.quote-sheet) { display: none !important; }
+  body.print-quote .quote-sheet { display: block; }
+  .quote-sheet { color: #172F47; -webkit-print-color-adjust: exact; print-color-adjust: exact; font-size: 10pt; line-height: 1.35; }
+  .qs-head { display: flex; align-items: center; gap: 14px; padding-bottom: 8px; border-bottom: 2px solid #0271A1; }
+  .qs-head img { width: 64px; height: 64px; }
+  .qs-company { margin-left: auto; text-align: right; font-size: 9pt; }
+  .qs-company strong { display: block; font-size: 12pt; }
+  .qs-company span { display: block; }
+  .qs-band { margin: 14px 0 10px; padding: 10px 14px; background: #0271A1; color: #fff; border-radius: 4px; }
+  .qs-band h1 { margin: 0; font-size: 16pt; line-height: 1.2; }
+  .qs-band span { font-size: 10pt; }
+  .qs-to { margin: 0 0 10px; }
+  .qs-table { width: 100%; border-collapse: collapse; font-size: 9.5pt; }
+  .qs-table th { background: #172F47; color: #fff; font-weight: 600; padding: 6px; text-align: left; border: 0; }
+  .qs-table td { padding: 5px 6px; border: 0; border-bottom: 1px solid #D5DDE5; }
+  .qs-table tbody tr:nth-child(even) td { background: #F2F5F8; }
+  .qs-table .num { text-align: right; white-space: nowrap; }
+  .qs-table tfoot td { font-weight: 700; border-top: 2px solid #172F47; border-bottom: 0; }
+  .qs-table tr { page-break-inside: avoid; }
+  .qs-note { margin: 12px 0 4px; }
+  .qs-sign { margin-top: 18px; }
+}
 @media (max-width: 719px) {
   .site-header .container { gap: 8px 12px; }
   .nav { margin-left: 0; }
@@ -259,14 +295,44 @@ footer { padding: 24px 0 40px; }
     <p class="note">Цена ориентировочная — окончательную подтверждает снабжение.</p>
     <div class="actions">
       <button class="btn" type="button" id="copy" hidden>Скопировать</button>
+      <button class="btn secondary" type="button" id="quote-open" aria-expanded="false" aria-controls="quote-card" hidden>КП клиенту</button>
       <span class="copy-status muted" id="copy-status" role="status"></span>
     </div>
     <button class="link-btn" type="button" id="steps-toggle" aria-expanded="false" aria-controls="steps" hidden>Показать расчёт по шагам</button>
     <div class="steps" id="steps" hidden></div>
   </section>
+
+  <section class="card" id="quote-card" hidden>
+    <h2>КП клиенту</h2>
+    <p class="muted">Цена клиенту — вход в РБ (с доставкой) плюс наценка, без НДС, до 10 BYN за тонну. Наценка — на всю заявку; у позиции можно поставить свою.
+      Снимите галочку — позиция не войдёт в КП. Клиент видит только цену продажи: вход и наценка в КП не попадают.
+      Имя и телефон менеджера хранятся в этом браузере. КП сохраняется вместе с заявкой и в истории.</p>
+    <div class="quote-fields">
+      <div><label for="quote-markup">Наценка, %</label><input id="quote-markup" type="text" inputmode="decimal" autocomplete="off"></div>
+      <div><label for="quote-days">Действует, дней</label><input id="quote-days" type="text" inputmode="numeric" autocomplete="off"></div>
+      <div><label for="manager-name">Менеджер</label><input class="wide" id="manager-name" type="text" autocomplete="name" placeholder="Имя Фамилия"></div>
+      <div><label for="manager-phone">Телефон менеджера</label><input class="wide" id="manager-phone" type="tel" autocomplete="tel" placeholder="+375 29 …"></div>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>В КП</th><th>Позиция</th><th class="num">Тонны</th><th class="num">Вход, BYN/т</th><th>Наценка, %</th>
+          <th class="num">Цена клиенту, BYN/т</th><th class="num">Сумма, BYN</th></tr></thead>
+        <tbody id="quote-rows"></tbody>
+      </table>
+    </div>
+    <p class="note" id="quote-total" aria-live="polite"></p>
+    <ul class="bad" id="quote-warnings"></ul>
+    <div class="actions">
+      <button class="btn" type="button" id="quote-print">Печать / сохранить PDF</button>
+      <span class="muted copy-status">В окне печати выберите «Сохранить как PDF».</span>
+    </div>
+  </section>
 </main>
 
 <footer class="container muted">БелСтальИмпорт · внутренний пилот.</footer>
+
+<!-- Лист КП: на экране скрыт, печатается один (body.print-quote) — его заполняет renderQuote -->
+<div class="quote-sheet" id="quote-sheet"></div>
 
 <script src="calc-core.js"></script>
 <script src="helper-settings.js"></script>
@@ -281,6 +347,7 @@ footer { padding: 24px 0 40px; }
 <script src="helper-core.js"></script>
 <script src="deals-core.js"></script>
 <script src="history-core.js"></script>
+<script src="quote-core.js"></script>
 <script>
 (function () {
   'use strict';
@@ -336,11 +403,12 @@ footer { padding: 24px 0 40px; }
     }
     return { draft: stringOrEmpty(o.draft), text: stringOrEmpty(o.text), prices: isPlain(o.prices) ? o.prices : {}, edits: edits,
       rate: stringOrEmpty(o.rate), region: o.region === 'other' ? 'other' : 'moscow',
-      client: stringOrEmpty(o.client), historyId: stringOrEmpty(o.historyId) };
+      client: stringOrEmpty(o.client), historyId: stringOrEmpty(o.historyId), quote: window.QuoteCore.clean(o.quote) };
   }
+  // КП (наценка, срок, позиции) — часть заявки: сохраняется с ней и уходит в историю
   function currentOrder(r) {
     return { draft: $('text').value, text: state.text, client: $('client').value, prices: r.orderPrices, edits: state.edits,
-      rate: state.rate, region: state.region, historyId: state.historyId };
+      rate: state.rate, region: state.region, historyId: state.historyId, quote: state.quote };
   }
   function saveOrder(r) {
     var order = currentOrder(r || H.evaluate(state));
@@ -350,7 +418,7 @@ footer { padding: 24px 0 40px; }
   // Цена позиции в state.prices: строка — то, что вписал менеджер, объект — цена с датой (из памяти
   // или сохранённой заявки). Правки менеджера в state.edits: по id строки — поля, которые он поменял (см. evaluate в ядре)
   var state = { text: saved.text, prices: saved.prices, edits: saved.edits, rate: saved.rate, region: saved.region,
-    historyId: saved.historyId, nbrb: 'loading', memory: loadMemory(), sources: { offers: [], mc: [], list: [] } };
+    historyId: saved.historyId, quote: saved.quote, nbrb: 'loading', memory: loadMemory(), sources: { offers: [], mc: [], list: [] } };
 
   var fmt = function (x, d) { return x.toLocaleString('ru-RU', { maximumFractionDigits: d }); };
   var esc = function (s) {
@@ -591,7 +659,129 @@ footer { padding: 24px 0 40px; }
     $('steps-toggle').hidden = !metal;
     if (!metal) showSteps(false);
     if (!$('steps').hidden) $('steps').innerHTML = stepsHtml(r);
+    // КП — по кнопке, когда в заявке есть металл; открыт — обновляется вместе с итогом
+    $('quote-open').hidden = !metal;
+    if (!metal) showQuote(false);
+    if (!$('quote-card').hidden) renderQuote(r);
   }
+
+  // КП клиенту: что в КП и почём, решает QuoteCore; страница показывает настройку и заполняет лист для печати.
+  // Имя и телефон менеджера — в этом браузере, у каждого менеджера свои; в заявку и историю не идут
+  var Q = window.QuoteCore, MANAGER_KEY = 'metal-price-helper.manager.v1';
+  function loadManager() {
+    try { var m = JSON.parse(localStorage.getItem(MANAGER_KEY)); return isPlain(m) ? { name: stringOrEmpty(m.name), phone: stringOrEmpty(m.phone) } : { name: '', phone: '' }; }
+    catch (e) { return { name: '', phone: '' }; }
+  }
+  function saveManager() {
+    try { localStorage.setItem(MANAGER_KEY, JSON.stringify({ name: $('manager-name').value, phone: $('manager-phone').value })); } catch (e) { /* без памяти */ }
+  }
+  var money2 = function (x) { return x.toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
+  var quoteOf = function (r) { return Q.build(r, state.quote, { client: $('client').value }); };
+
+  function quoteRowHtml(x) {
+    var no = x.id + 1, cls = !x.available ? 'na' : x.included && x.low ? 'low' : '';
+    var check = '<input type="checkbox" data-qid="' + x.id + '" data-qfield="on"' + (x.included ? ' checked' : '') + (x.available ? '' : ' disabled') +
+      ' aria-label="В КП: ' + esc(x.name) + '">';
+    var mk = '<input type="text" inputmode="decimal" autocomplete="off" data-qid="' + x.id + '" data-qfield="markup" value="' + esc(x.markupInput) + '"' +
+      ' placeholder="' + fmt(x.markupPct, 2) + '" aria-label="Наценка, %: ' + esc(x.name) + '">';
+    var notes = [];
+    if (!x.available) notes.push('не идёт в КП: ' + x.reason);
+    if (x.markupBad) notes.push('<span class="bad">наценка не число — взята общая</span>');
+    if (x.included && x.low) notes.push('<span class="bad">' + esc(x.lowText) + '</span>');
+    return '<tr' + (cls ? ' class="' + cls + '"' : '') + '><td>' + check + '</td>' +
+      '<td class="pos">' + no + '. ' + esc(x.name) + '<span class="src">' + esc(x.qtyText) + '</span>' +
+      (notes.length ? '<span class="why">' + notes.join(' · ') + '</span>' : '') + '</td>' +
+      '<td class="num" data-label="Тонны">' + numberOrDash(x.tons, 3) + '</td>' +
+      '<td class="num" data-label="Вход, BYN/т">' + numberOrDash(x.entry, 0) + '</td>' +
+      '<td class="mk" data-label="Наценка, %">' + mk + '</td>' +
+      '<td class="num" data-label="Цена клиенту, BYN/т"' + (x.why ? ' title="' + esc(x.why) + '"' : '') + '>' + numberOrDash(x.price, 0) + '</td>' +
+      '<td class="num" data-label="Сумма, BYN">' + (x.sum === null ? '—' : money2(x.sum)) + '</td></tr>';
+  }
+
+  // Лист КП для печати: шапка с логотипом и контактами, синяя плашка, таблица с тёмной шапкой, оговорка, менеджер
+  function sheetHtml(q) {
+    var c = q.company, m = loadManager();
+    var rows = q.items.map(function (x) {
+      return '<tr><td>' + x.no + '</td><td>' + esc(x.name) + '</td><td class="num">' + esc(x.qtyText) + '</td><td class="num">' + fmt(x.tons, 3) +
+        '</td><td class="num">' + fmt(x.price, 0) + '</td><td class="num">' + money2(x.sum) + '</td></tr>';
+    }).join('');
+    var sign = [m.name.trim(), m.phone.trim() && 'тел. ' + m.phone.trim()].filter(Boolean).map(esc).join(', ');
+    return '<div class="qs-head"><img src="logo.png" alt="БелСтальИмпорт"><div class="qs-company"><strong>' + esc(c.name) + '</strong>' +
+      '<span>' + esc(c.address) + '</span><span>' + esc(c.phones.join(', ')) + '</span><span>E-mail: ' + esc(c.email) + '</span></div></div>' +
+      '<div class="qs-band"><h1>Коммерческое предложение</h1><span>от ' + esc(q.date) + ' · ' + esc(q.validText) + '</span></div>' +
+      (q.client ? '<p class="qs-to">Кому: <strong>' + esc(q.client) + '</strong></p>' : '') +
+      '<table class="qs-table"><thead><tr><th>№</th><th>Наименование</th><th class="num">Кол-во</th><th class="num">Вес, т</th>' +
+      '<th class="num">Цена, BYN/т без НДС</th><th class="num">Сумма, BYN без НДС</th></tr></thead><tbody>' + rows + '</tbody>' +
+      '<tfoot><tr><td></td><td>Итого</td><td></td><td class="num">' + fmt(q.totals.tons, 3) + '</td><td></td><td class="num">' + money2(q.totals.sum) + '</td></tr></tfoot></table>' +
+      '<p class="qs-note">' + esc(q.note) + '</p><p>Предложение ' + esc(q.validText) + '.</p>' +
+      (sign ? '<p class="qs-sign">Менеджер: ' + sign + '</p>' : '');
+  }
+
+  // Таблица КП перерисовывается целиком; поле, где менеджер пишет наценку, остаётся в фокусе
+  function renderQuote(r) {
+    var q = quoteOf(r || H.evaluate(state)), body = $('quote-rows');
+    var f = document.activeElement, fid = f && f.getAttribute && f.getAttribute('data-qid'), ffield = fid !== null && f.getAttribute('data-qfield');
+    var sel = fid !== null && f.type === 'text' ? [f.selectionStart, f.selectionEnd] : null;
+    body.innerHTML = q.rows.length ? q.rows.map(quoteRowHtml).join('') : '<tr><td colspan="7" class="empty">В заявке нет металла.</td></tr>';
+    var back = fid !== null && body.querySelector('[data-qid="' + fid + '"][data-qfield="' + ffield + '"]');
+    if (back) { back.focus(); if (sel) back.setSelectionRange(sel[0], sel[1]); }
+    if ($('quote-markup') !== document.activeElement) $('quote-markup').value = state.quote.markup;
+    if ($('quote-days') !== document.activeElement) $('quote-days').value = state.quote.days;
+    $('quote-markup').placeholder = fmt(window.HelperSettings.quoteMarkupPct, 2);
+    $('quote-days').placeholder = String(window.HelperSettings.quoteValidDays);
+    $('quote-total').textContent = q.ready ? 'В КП: ' + q.totals.count + ' поз., ' + fmt(q.totals.tons, 3) + ' т — ' + money2(q.totals.sum) +
+      ' BYN без НДС; ' + q.validText + '.' : 'В КП пока нет ни одной позиции.';
+    $('quote-warnings').innerHTML = q.warnings.map(function (w) { return '<li>' + esc(w) + '</li>'; }).join('');
+    $('quote-print').disabled = !q.ready;
+    $('quote-sheet').innerHTML = q.ready ? sheetHtml(q) : '';
+    return q;
+  }
+
+  function showQuote(open) {
+    $('quote-card').hidden = !open;
+    $('quote-open').setAttribute('aria-expanded', String(open));
+  }
+  $('quote-open').addEventListener('click', function () {
+    showQuote(true);
+    renderQuote();
+    $('quote-card').scrollIntoView();
+    $('quote-markup').focus();
+  });
+  $('quote-markup').addEventListener('input', function (e) { state.quote.markup = e.target.value; renderNumbers(); });
+  $('quote-days').addEventListener('input', function (e) { state.quote.days = e.target.value; renderNumbers(); });
+  ['manager-name', 'manager-phone'].forEach(function (id) { $(id).addEventListener('input', function () { saveManager(); renderQuote(); }); });
+  // Отметка и наценка строки: создаются при первой правке
+  var quoteRowOf = function (id) { return state.quote.rows[id] || (state.quote.rows[id] = {}); };
+  $('quote-rows').addEventListener('input', function (e) {
+    var id = e.target.getAttribute('data-qid');
+    if (id === null || e.target.getAttribute('data-qfield') !== 'markup') return;
+    quoteRowOf(id).markup = e.target.value;
+    renderNumbers();
+  });
+  $('quote-rows').addEventListener('change', function (e) {
+    var id = e.target.getAttribute('data-qid');
+    if (id === null || e.target.getAttribute('data-qfield') !== 'on') return;
+    if (e.target.checked) delete quoteRowOf(id).off; else quoteRowOf(id).off = true;
+    renderNumbers();
+  });
+  // Печать — только лист КП: свежий, по тому, что сейчас на экране. Обычная печать страницы (Ctrl+P) — как была
+  $('quote-print').addEventListener('click', function () {
+    if (!renderQuote().ready) return;
+    var title = document.title, q = quoteOf(H.evaluate(state));
+    // Имя файла PDF по умолчанию — из заголовка страницы
+    document.title = 'КП ' + (q.client || 'клиенту') + ' ' + q.date;
+    document.body.classList.add('print-quote');
+    // Не во всех браузерах print() ждёт закрытия окна печати — страница возвращается по afterprint
+    window.addEventListener('afterprint', function done() {
+      window.removeEventListener('afterprint', done);
+      document.body.classList.remove('print-quote');
+      document.title = title;
+    });
+    window.print();
+  });
+  var m0 = loadManager();
+  $('manager-name').value = m0.name;
+  $('manager-phone').value = m0.phone;
 
   // Расчёт по шагам из ядра: курс, тоннаж и доставка, шаги каждой позиции, итог, предупреждения
   function stepsHtml(r) {
@@ -612,11 +802,12 @@ footer { padding: 24px 0 40px; }
   }
   $('steps-toggle').addEventListener('click', function () { showSteps($('steps').hidden); renderNumbers(); });
 
-  // Новый разбор — правки прежнего текста к нему не относятся
-  $('parse').addEventListener('click', function () { state.text = $('text').value; state.edits = {}; renderRows(); });
+  // Новый разбор — правки прежнего текста к нему не относятся, отметки КП по строкам тоже
+  $('parse').addEventListener('click', function () { state.text = $('text').value; state.edits = {}; state.quote.rows = {}; renderRows(); });
   // Неразобранный текст заявки тоже переживает обновление страницы
   $('text').addEventListener('input', function () { saveOrder(); });
-  $('client').addEventListener('input', function () { saveOrder(); });
+  // Клиент — ещё и «Кому» в КП
+  $('client').addEventListener('input', function () { saveOrder(); if (!$('quote-card').hidden) renderQuote(); });
 
   // Таблица и сводка в буфер — свежие, по тому, что сейчас на экране
   $('copy').addEventListener('click', function () {
@@ -635,7 +826,7 @@ footer { padding: 24px 0 40px; }
     $('client').value = o.client;
     $('rate').value = o.rate;
     setRegion(o.region);
-    state.text = o.text; state.prices = o.prices; state.edits = o.edits; state.rate = o.rate; state.historyId = o.historyId;
+    state.text = o.text; state.prices = o.prices; state.edits = o.edits; state.rate = o.rate; state.historyId = o.historyId; state.quote = o.quote;
     state.memory = loadMemory();
     showSteps(false);
     renderRows();
