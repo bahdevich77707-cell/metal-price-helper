@@ -233,16 +233,31 @@ describe('compare — пометки позиции', () => {
 });
 
 describe('findFor — выбор цены', () => {
-  test('неконд дешевле — в mc не он, а самая дешёвая обычная; неконд в similar', () => {
+  test('заявка: в mc самая дорогая из совпавших (менеджер продаёт); неконд не в счёт, он в similar', () => {
     const w = want('Лист 2,5 мм Ст3 1 т');
     const cheap = mc({ key: 'sheet:2,5 мм', grade: 'Ст3', special: 'неконд', price: 9000 });
     const a = mc({ key: 'sheet:2,5 мм', grade: 'Ст3', price: 59990 });
     const b = mc({ key: 'sheet:2,5 мм', grade: 'Ст3сп5', price: 57990 });
-    const r = M.findFor(w, [], [cheap, a, b]);
-    assert.equal(r.mc, b);
+    const r = M.findFor(w, [], [cheap, b, a]);
+    assert.equal(r.mc, a);
     assert.equal(r.offer, null);
     assert.deepEqual(r.similar.map((s) => [s.item, s.diffs]), [[cheap, ['неконд']]]);
     assert.equal(r.hint, null);
+  });
+  test('заявка: марка не указана или С245 — только рядовая сталь, 09Г2С не в счёт; 09Г2С — самая дорогая из 09Г2С', () => {
+    const plain = mc({ key: 'angle:100×10', grade: null, price: 67490 });
+    const plain2 = mc({ key: 'angle:100×10', grade: null, price: 69990 });
+    const low = mc({ key: 'angle:100×10', grade: '09Г2С', price: 84990 });
+    const low2 = mc({ key: 'angle:100×10', grade: '09Г2С', price: 82990 });
+    const all = [plain, low, plain2, low2];
+    assert.equal(M.findFor(want('Уголок 100х10 1 т'), [], all).mc, plain2);
+    assert.equal(M.findFor(want('Уголок 100х10 С245 1 т'), [], all).mc, plain2);
+    assert.equal(M.findFor(want('Уголок 100х10 09Г2С 1 т'), [], all).mc, low);
+  });
+  test('заявка: совпадение МС без цены за тонну не побеждает как «самое дорогое»', () => {
+    const noPrice = mc({ key: 'sheet:2,5 мм', grade: 'Ст3', price: null });
+    const a = mc({ key: 'sheet:2,5 мм', grade: 'Ст3', price: 59990 });
+    assert.equal(M.findFor(want('Лист 2,5 мм Ст3 1 т'), [], [noPrice, a]).mc, a);
   });
   test('два СП — offer дешевле, второй в offerOthers', () => {
     const w = want('Лист 4 мм Ст3 2 т');

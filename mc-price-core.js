@@ -17,6 +17,7 @@
 
   // Файлы архива metserv.zip, из которых берутся цены для заявок; остальные игнорируются
   var FILES = ['sortovojprokat', 'listovojprokat', 'truby', 'nerzhaveika', 'cvetmet'];
+  var LOW_ALLOY = /НИЗКОЛЕГ/i;
 
   // Раздел → с какого слова начать строку для parseLine. Первое совпадение по названию раздела.
   // word: null — раздел знаем, но цены из него в подбор не берём: parseLine не отличит его от
@@ -241,6 +242,9 @@
         // Марки нержавейки и цветмета parseLine не знает («12Х18Н10Т», «AISI 304») — как в прайсе
         if (!grade && sec.metal !== 'steel' && lead.rest) grade = cleanGrade(lead.rest);
       }
+      // «УГОЛОК НИЗКОЛЕГИР», «ШВЕЛЛЕР НИЗКОЛЕГИР»: марку в строке не пишут, а без неё подбор принял бы
+      // их за рядовую сталь и дал бы С245 цену 09Г2С (Андрей, 2026-12-15)
+      if (!grade && LOW_ALLOY.test(st.title)) grade = '09Г2С';
       // Оцинковка, которую ключ не различает (у листа и ВГП она в ключе: sheet-zinc, vgp-zinc)
       var variant = zinc && pos.key.indexOf('-zinc:') < 0 ? 'zinc' : sec.variant;
       items.push({ key: pos.key, kind: pos.kind, name: pos.name, grade: grade, variant: variant,

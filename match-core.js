@@ -211,8 +211,10 @@
   }
 
   /** Строка заявки → { offer, offerOthers, mc, similar: [{ item, diffs }], hint }. offer — самое дешёвое
-      совпадение среди не устаревших СП, остальные совпадения СП — в offerOthers; mc — самое дешёвое
-      совпадение в прайсе (неконд и т. п. совпадением не бывают). Похожие — сначала СП, по цене. */
+      совпадение среди не устаревших СП (это закупка), остальные совпадения СП — в offerOthers; mc — самое
+      ДОРОГОЕ совпадение в прайсе: менеджер продаёт и отталкивается от верхней цены рынка (Андрей, 2026-12-15).
+      Неконд и т. п. совпадением не бывают; позиция без цены за тонну — тоже. Похожие — сначала СП, по цене.
+      Экран снабжения (mcFor) берёт, наоборот, самый дешёвый аналог МС. */
   function findFor(want, offers, mc) {
     var res = { offer: null, offerOthers: [], mc: null, similar: [], hint: null };
     if (!want || want.nonMetal || !want.key || want.kind === 'other') return res;
@@ -236,7 +238,7 @@
     var bySimPrice = function (a, b) { return byPrice(a.item, b.item); };
     res.offer = offerMatches[0] || null;
     res.offerOthers = offerMatches.slice(1);
-    res.mc = mcMatches[0] || null;
+    res.mc = mcMatches.filter(function (x) { return x.price !== null && x.price !== undefined; }).pop() || null;
     res.similar = simOffer.sort(bySimPrice).concat(simMc.sort(bySimPrice));
     var hints = [];
     if (assumed) hints.push(NO_GRADE_HINT + assumed);
