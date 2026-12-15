@@ -140,11 +140,43 @@
       }
     });
 
+    // Несколько файлов СП одного поставщика — снабжение забыло убрать старый: просим оставить один
+    var bySupplier = {};
+    offerList.forEach(function (row) { bySupplier[row.label] = (bySupplier[row.label] || 0) + 1; });
+    offerList.forEach(function (row) {
+      if (bySupplier[row.label] < 2) return;
+      var dup = 'несколько файлов ' + row.label + ' — оставьте один';
+      row.note = row.note ? row.note + ' · ' + dup : dup;
+    });
+
     out.list = mcEntries.map(function (e) { return e.row; }).concat(offerList, otherList);
     return out;
   }
 
-  var api = { plan: plan, parseFile: parseFile, summary: summary, NOT_PARSED: NOT_PARSED };
+  function two(n) { return (n < 10 ? '0' : '') + n; }
+  function localDay(d) { return d.getFullYear() + '-' + two(d.getMonth() + 1) + '-' + two(d.getDate()); }
+
+  /** Когда браузер последний раз сверялся с папкой: syncedAt и now — ISO-время, cfg.sourcesStaleHours,
+      hasFiles — загружено ли что-нибудь → { text, stale, warning }. Кеш у каждого менеджера свой и
+      обновляется по кнопке: без этой пометки двое могут считать по разным версиям прайса и не знать */
+  function freshness(syncedAt, now, cfg, hasFiles) {
+    var hours = (cfg && cfg.sourcesStaleHours) || 12;
+    var button = ' — нажмите «Войти через Google и обновить» перед расчётом';
+    if (!syncedAt) {
+      if (!hasFiles) return { text: null, stale: false, warning: null };
+      return { text: 'Время обновления неизвестно', stale: true, warning: 'Неизвестно, когда источники цен обновлялись' + button };
+    }
+    var s = new Date(syncedAt), n = new Date(now);
+    var yesterday = new Date(n.getFullYear(), n.getMonth(), n.getDate() - 1);
+    var day = localDay(s) === localDay(n) ? 'сегодня' : localDay(s) === localDay(yesterday) ? 'вчера'
+      : two(s.getDate()) + '.' + two(s.getMonth() + 1);
+    var when = day + ' в ' + two(s.getHours()) + ':' + two(s.getMinutes());
+    var stale = n - s > hours * 3600 * 1000;
+    return { text: 'Обновлено ' + when, stale: stale,
+      warning: stale ? 'Источники цен не обновлялись больше ' + hours + ' ч (обновлено ' + when + ')' + button : null };
+  }
+
+  var api = { plan: plan, parseFile: parseFile, summary: summary, freshness: freshness, NOT_PARSED: NOT_PARSED };
   if (isNode) module.exports = api;
   else root.SourcesCore = api;
 })(this);

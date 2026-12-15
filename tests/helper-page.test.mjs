@@ -40,6 +40,12 @@ describe('страница помощника', () => {
     assert.ok(html.includes('Разница входа, BYN/т'));
   });
 
+  test('свежесть источников: строка времени сверки и кеш с ID папки в ключе', () => {
+    assert.match(html, /<p[^>]*id="sources-fresh"[^>]*role="status"/);
+    assert.ok(html.includes("CACHE_KEY = 'cache.v2.' + S.driveFolderId"));
+    assert.ok(html.includes('SC.freshness('));
+  });
+
   test('блок «Источники цен»: вход через Google, статус, список файлов', () => {
     assert.match(html, /<button[^>]*id="drive-sign"[^>]*>Войти через Google и обновить<\/button>/);
     assert.match(html, /id="sources-status"[^>]*role="status"/);

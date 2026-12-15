@@ -107,6 +107,10 @@
   Google Cloud для Андрея — `docs/google-drive-setup.md`. Страница `helper.html` хранит разобранные
   файлы папки в IndexedDB (прайс МС — тысячи позиций, в `localStorage` не влезет), показывает блок «Источники цен»
   и без входа в Google работает с тем, что загружено раньше; вход нужен только чтобы обновить.
+  Кеш — `{ files, syncedAt }` под ключом `cache.v2.<driveFolderId>` (запись очищает кеши других папок).
+  `SourcesCore.freshness` по `syncedAt` пишет «Обновлено сегодня в 09:40», а дольше `sourcesStaleHours` —
+  предупреждение (`state.sources.warning` → предупреждения расчёта). Два файла СП одного поставщика —
+  пометка «оставьте один» в `summary`.
 - `deals-core.js` — раздел «Выгодные СП — дешевле прайса МС» в `helper.html` (экран снабжения, шаг 3):
   `build(sources, курс, настройки, { minTons, minPct, supplier }) → { rows, suppliers, counts }`. Аналог позиции СП
   в прайсе МС ищет `MatchCore.mcFor` по тому же правилу, что у заявки (`mcIndex` — индекс прайса по ключу, чтобы

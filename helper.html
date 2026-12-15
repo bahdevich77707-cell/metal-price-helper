@@ -180,6 +180,7 @@ footer { padding: 24px 0 40px; }
       <button class="btn secondary" type="button" id="drive-sign">Войти через Google и обновить</button>
       <span class="copy-status muted" id="sources-status" role="status"></span>
     </div>
+    <p class="muted" id="sources-fresh" role="status"></p>
     <ul class="sources-list" id="sources-list"></ul>
   </section>
 
@@ -718,8 +719,12 @@ footer { padding: 24px 0 40px; }
 
   // Источники цен: разобранные файлы общей папки Диска лежат в IndexedDB этого браузера (прайс МС — тысячи
   // позиций, в localStorage не поместится); что показывать и что качать заново, решает SourcesCore
-  var S = window.HelperSettings, SC = window.SourcesCore, DB_NAME = 'metal-price-helper', DB_STORE = 'sources', CACHE_KEY = 'cache.v1';
-  var sourceCache = {}, token = null;
+  var S = window.HelperSettings, SC = window.SourcesCore, DB_NAME = 'metal-price-helper', DB_STORE = 'sources';
+  // Кеш — свой у каждой папки: после смены driveFolderId файлы старой папки не показываются.
+  // Запись: { files: { id: { name, modifiedTime, result } }, syncedAt — когда сверялись с папкой }
+  var CACHE_KEY = 'cache.v2.' + S.driveFolderId;
+  var sourceCache = {}, syncedAt = null, token = null;
+  var FRESH_CHECK_MS = 15 * 60 * 1000;
   function withDb(mode, run) {
     return new Promise(function (resolve, reject) {
       if (!window.indexedDB) { reject(new Error('нет IndexedDB')); return; }
@@ -733,8 +738,16 @@ footer { padding: 24px 0 40px; }
       };
     });
   }
-  var cacheLoad = function () { return withDb('readonly', function (st) { return st.get(CACHE_KEY); }).then(function (c) { return isPlain(c) ? c : {}; }, function () { return {}; }); };
-  var cacheSave = function () { return withDb('readwrite', function (st) { return st.put(sourceCache, CACHE_KEY); }).catch(function () { /* без кеша — качаем каждый раз */ }); };
+  var cacheLoad = function () {
+    return withDb('readonly', function (st) { return st.get(CACHE_KEY); }).then(function (c) {
+      return isPlain(c) && isPlain(c.files) ? { files: c.files, syncedAt: typeof c.syncedAt === 'string' ? c.syncedAt : null } : { files: {}, syncedAt: null };
+    }, function () { return { files: {}, syncedAt: null }; });
+  };
+  // Перед записью хранилище очищается: кеши других папок и прежнего вида ('cache.v1') не копятся
+  var cacheSave = function () {
+    return withDb('readwrite', function (st) { st.clear(); return st.put({ files: sourceCache, syncedAt: syncedAt }, CACHE_KEY); })
+      .catch(function () { /* без кеша — качаем каждый раз */ });
+  };
   var srcStatus = function (text, bad) { $('sources-status').textContent = text; $('sources-status').className = 'copy-status ' + (bad ? 'bad' : 'muted'); };
   var todayIso = function () { var d = new Date(), p = function (n) { return (n < 10 ? '0' : '') + n; }; return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()); };
   var dayText = function (iso) { return iso ? iso.slice(8, 10) + '.' + iso.slice(5, 7) : '—'; };
@@ -750,6 +763,10 @@ footer { padding: 24px 0 40px; }
   }
   function applySources() {
     state.sources = SC.summary(sourceCache, todayIso(), S);
+    var fresh = SC.freshness(syncedAt, new Date().toISOString(), S, Object.keys(sourceCache).length > 0);
+    state.sources.warning = fresh.warning;
+    $('sources-fresh').textContent = fresh.stale ? fresh.warning : fresh.text || '';
+    $('sources-fresh').className = fresh.stale ? 'bad' : 'muted';
     renderSources(state.sources.list);
     if (state.text) renderRows(); else renderNumbers();
     renderDeals();
@@ -761,6 +778,8 @@ footer { padding: 24px 0 40px; }
       var plan = SC.plan(files, sourceCache), byId = {}, failed = [], done = 0;
       files.forEach(function (f) { byId[f.id] = f; });
       plan.drop.forEach(function (id) { delete sourceCache[id]; });
+      // Список папки прочитан — с ней сверились, даже если какой-то файл не скачается (он будет в статусе)
+      syncedAt = new Date().toISOString();
       return plan.download.reduce(function (chain, id) {
         return chain.then(function () {
           var f = byId[id];
@@ -787,8 +806,10 @@ footer { padding: 24px 0 40px; }
     srcStatus('Источники не настроены: нужны Client ID и ID папки в helper-settings.js — как их получить, в docs/google-drive-setup.md.', true);
   }
   // То, что загружено раньше, видно сразу и без входа: вход нужен только чтобы обновить папку
-  cacheLoad().then(function (c) { sourceCache = c; applySources(); });
+  cacheLoad().then(function (c) { sourceCache = c.files; syncedAt = c.syncedAt; applySources(); });
   renderSources([]);
+  // Страница бывает открыта весь день: свежесть источников проверяется заново, предупреждение появляется само
+  setInterval(function () { if (Object.keys(sourceCache).length) applySources(); }, FRESH_CHECK_MS);
 
   // Выгодные СП: ядро сравнивает каждую позицию СП с прайсом МС; страница только показывает и фильтрует.
   // Пересчёт — при новых источниках, другом курсе и смене фильтров, не на каждую правку заявки

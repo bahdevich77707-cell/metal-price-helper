@@ -504,6 +504,8 @@
     var recognized = weighed.length;
     var warnings = [];
     if (rated.missing) warnings.push(rated.missing);
+    // Источники давно не обновлялись (SourcesCore.freshness) — цена из СП и МС может быть не та, что у коллег
+    if (sources.warning) warnings.push(sources.warning);
     // Без цены и с устаревшей ценой — весь металл в расчёте, и с весом, и без
     var unpriced = metal.filter(function (row) { return row.price === null; }).length;
     var noWeight = rows.filter(function (row) { return row.metal && !row.deleted && row.tons === null; }).length;
