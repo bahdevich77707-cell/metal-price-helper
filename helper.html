@@ -440,6 +440,12 @@ footer { padding: 24px 0 40px; }
     var offerBtn = null;
     if (row.offer) out.push(found(row.offer, row.priceFrom === 'offer'));
     if (row.mcPrice) out.push(found(row.mcPrice, row.priceFrom === 'mc-price'));
+    // Сколько строк той же позиции в прайсе МС и в каком разбросе; взята средняя
+    if (row.mcPrice && row.mcRange) {
+      var rg = row.mcRange;
+      out.push('<span class="file-name">В прайсе МС ' + rg.count + ' стр. от ' + money(rg.min) + ' до ' + money(rg.max) +
+        ' — взята средняя' + (rg.dropped ? '; ещё ' + rg.dropped + ' стр. дороже больше чем на 10% — другой товар, не в счёт' : '') + '</span>');
+    }
     // Выбор менеджера: СП или прайс МС (когда есть оба и цену не вписали руками)
     if (row.offer && row.mcPrice && row.priceFrom !== 'mc-manual') {
       offerBtn = row.priceFrom === 'offer'

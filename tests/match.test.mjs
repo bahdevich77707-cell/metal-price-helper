@@ -233,7 +233,32 @@ describe('compare — пометки позиции', () => {
 });
 
 describe('findFor — выбор цены', () => {
-  test('заявка: в mc самая дорогая из совпавших (менеджер продаёт); неконд не в счёт, он в similar', () => {
+  test('заявка: средняя цена из прайса — настоящая строка, при нечётном числе ровно середина; разброс в mcRange', () => {
+    const w = want('Труба профильная 100х100х4 1 т');
+    const rows = [52090, 50090, 54090, 51590, 53590, 50590, 52590].map((price) => mc({ key: 'pipe-prof:100×100×4', grade: null, variant: 'profile', price }));
+    const r = M.findFor(w, [], rows);
+    assert.equal(r.mc.price, 52090);
+    assert.deepEqual(r.mcRange, { min: 50090, max: 54090, count: 7, dropped: 0 });
+  });
+  test('заявка: скачок цены больше 10% — дороже скачка другой товар (Ст3 — самая дешёвая), средняя из нижней группы', () => {
+    const w = want('Труба профильная 100х100х4 С245 1 т');
+    const prices = [50090, 50590, 51590, 52090, 52590, 53590, 54090, 68590, 69590, 70090];
+    const r = M.findFor(w, [], prices.map((price) => mc({ key: 'pipe-prof:100×100×4', grade: null, variant: 'profile', price })));
+    assert.equal(r.mc.price, 52090);
+    assert.deepEqual(r.mcRange, { min: 50090, max: 54090, count: 7, dropped: 3 });
+  });
+  test('заявка: разница 7% (двутавр 82 800 / 83 300 / 89 200) — не скачок, средняя из всех', () => {
+    const w = want('Двутавр 30Б2 1 т');
+    const r = M.findFor(w, [], [82800, 89200, 83300].map((price) => mc({ key: 'beam:30Б2', grade: null, price })));
+    assert.equal(r.mc.price, 83300);
+    assert.deepEqual(r.mcRange, { min: 82800, max: 89200, count: 3, dropped: 0 });
+  });
+  test('заявка: одна строка МС — mcRange нет', () => {
+    const r = M.findFor(want('Двутавр 30Б2 1 т'), [], [mc({ key: 'beam:30Б2', grade: null, price: 82800 })]);
+    assert.equal(r.mc.price, 82800);
+    assert.equal(r.mcRange, null);
+  });
+  test('заявка: из двух строк — верхняя из средних; неконд не в счёт, он в similar', () => {
     const w = want('Лист 2,5 мм Ст3 1 т');
     const cheap = mc({ key: 'sheet:2,5 мм', grade: 'Ст3', special: 'неконд', price: 9000 });
     const a = mc({ key: 'sheet:2,5 мм', grade: 'Ст3', price: 59990 });
@@ -298,6 +323,6 @@ describe('findFor — выбор цены', () => {
     assert.equal(r.mc, null);
   });
   test('не распознанная строка — пустой результат', () => {
-    assert.deepEqual(M.findFor(null, [], []), { offer: null, offerOthers: [], mc: null, similar: [], hint: null });
+    assert.deepEqual(M.findFor(null, [], []), { offer: null, offerOthers: [], mc: null, mcRange: null, similar: [], hint: null });
   });
 });

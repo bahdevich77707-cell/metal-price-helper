@@ -204,19 +204,23 @@
       cutAssumed: diffs.length ? null : out.cutAssumed };
   }
 
+  // Цены МС в заявке: разрыв больше 10% между соседними по цене строками — дальше другой товар
+  var MC_PRICE_JUMP = 0.10;
+
   function byPrice(a, b) {
     var x = a.price === null || a.price === undefined ? Infinity : a.price;
     var y = b.price === null || b.price === undefined ? Infinity : b.price;
     return x - y;
   }
 
-  /** Строка заявки → { offer, offerOthers, mc, similar: [{ item, diffs }], hint }. offer — самое дешёвое
-      совпадение среди не устаревших СП (это закупка), остальные совпадения СП — в offerOthers; mc — самое
-      ДОРОГОЕ совпадение в прайсе: менеджер продаёт и отталкивается от верхней цены рынка (Андрей, 2026-12-15).
+  /** Строка заявки → { offer, offerOthers, mc, mcRange, similar: [{ item, diffs }], hint }. offer — самое дешёвое
+      совпадение среди не устаревших СП (это закупка), остальные совпадения СП — в offerOthers; mc — СРЕДНЯЯ по
+      цене строка из совпавших в прайсе (настоящая цена из прайса), mcRange — { min, max, count }, если их
+      больше одной: менеджер продаёт и отталкивается от рынка в той же марке (Андрей, 2026-12-15).
       Неконд и т. п. совпадением не бывают; позиция без цены за тонну — тоже. Похожие — сначала СП, по цене.
       Экран снабжения (mcFor) берёт, наоборот, самый дешёвый аналог МС. */
   function findFor(want, offers, mc) {
-    var res = { offer: null, offerOthers: [], mc: null, similar: [], hint: null };
+    var res = { offer: null, offerOthers: [], mc: null, mcRange: null, similar: [], hint: null };
     if (!want || want.nonMetal || !want.key || want.kind === 'other') return res;
     var offerMatches = [], mcMatches = [], simOffer = [], simMc = [], assumed = null, cutAssumed = [];
     (offers || []).forEach(function (item) {
@@ -238,7 +242,15 @@
     var bySimPrice = function (a, b) { return byPrice(a.item, b.item); };
     res.offer = offerMatches[0] || null;
     res.offerOthers = offerMatches.slice(1);
-    res.mc = mcMatches.filter(function (x) { return x.price !== null && x.price !== undefined; }).pop() || null;
+    // Средняя по цене строка прайса (настоящая цена, не расчётная), при чётном числе — верхняя из двух средних.
+    // Скачок цены больше MC_PRICE_JUMP между соседними строками — выше него другой товар, который прайс не
+    // подписывает (у профтрубы — блок по 68–70 тыс. рядом с 50–54 тыс.); рядовая сталь — самая дешёвая
+    var priced = mcMatches.filter(function (x) { return x.price !== null && x.price !== undefined; });
+    var group = priced.slice(0, 1);
+    for (var i = 1; i < priced.length && priced[i].price <= priced[i - 1].price * (1 + MC_PRICE_JUMP); i++) group.push(priced[i]);
+    res.mc = group.length ? group[Math.floor(group.length / 2)] : null;
+    res.mcRange = priced.length > 1 ? { min: group[0].price, max: group[group.length - 1].price, count: group.length,
+      dropped: priced.length - group.length } : null;
     res.similar = simOffer.sort(bySimPrice).concat(simMc.sort(bySimPrice));
     var hints = [];
     if (assumed) hints.push(NO_GRADE_HINT + assumed);

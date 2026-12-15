@@ -40,7 +40,7 @@
     return { status: 'unrecognized', statusText: null, key: null, name: null, source: line, length: null, lengthText: null,
       qty: null, unit: null, grade: null, gost: null, beamGost: null, note: null, tons: null, kg: null,
       price: null, priceInfo: null, hint: null, priceNote: null, entryPerTon: null, sum: null, mcLink: null,
-      priceFrom: null, offer: null, offerOthers: [], mcPrice: null, similar: [], matchHint: null, stockNote: null };
+      priceFrom: null, offer: null, offerOthers: [], mcPrice: null, mcRange: null, similar: [], matchHint: null, stockNote: null };
   }
 
   var UNITS = ['м', 'шт', 'лист', 'т'];
@@ -274,11 +274,12 @@
       Цена, вписанная менеджером, главнее; иначе СП; иначе прайс МС (или он, если менеджер так выбрал). */
   function pickPrice(row, typed, edit, sources, today, cfg) {
     var found = row.want && Match ? Match.findFor(row.want, sources.offers || [], sources.mc || [])
-      : { offer: null, offerOthers: [], mc: null, similar: [], hint: null };
+      : { offer: null, offerOthers: [], mc: null, mcRange: null, similar: [], hint: null };
     var view = function (item) { return item && itemView(item, today, cfg); };
     row.offer = view(found.offer);
     row.offerOthers = found.offerOthers.map(view);
     row.mcPrice = view(found.mc);
+    row.mcRange = found.mcRange || null;
     row.similar = found.similar.map(function (s) {
       var v = itemView(s.item, today, cfg);
       v.diffs = s.diffs;
