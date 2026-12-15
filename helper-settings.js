@@ -42,7 +42,7 @@
     historyMax: 50,
     // КП клиенту (решено Андреем 2026-12-15): наценка в % от входа в РБ (вход уже с доставкой), на всю заявку,
     // у позиции можно поставить свою; ниже quoteMinMarkupPct — разрешено, но строка красная. Цена клиенту — без НДС,
-    // до quoteRoundTo BYN за тонну; срок действия КП — quoteValidDays дней
+    // вверх до quoteRoundTo BYN за тонну (наценка не ниже заданной); срок действия КП — quoteValidDays дней
     quoteMarkupPct: 10,
     quoteMinMarkupPct: 10,
     quoteRoundTo: 10,

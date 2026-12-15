@@ -38,11 +38,14 @@ describe('QuoteCore.build: цена клиенту = вход + наценка, 
     assert.deepEqual(q.totals, { tons: 15, sum: 46800, count: 1 });
   });
 
-  test('округление — до ближайших 10: 5 и больше — вверх', () => {
+  test('округление — всегда вверх до 10: наценка не ниже заданной; ровное число не трогается', () => {
     assert.equal(Q.clientPrice(2350, 10, 10), 2590); // 2 585 → 2 590
-    assert.equal(Q.clientPrice(2340, 10, 10), 2570); // 2 574 → 2 570
+    assert.equal(Q.clientPrice(2340, 10, 10), 2580); // 2 574 → 2 580, а не 2 570
+    assert.equal(Q.clientPrice(2341, 10, 10), 2580); // 2 575,1 → 2 580
     assert.equal(Q.clientPrice(1000, 12.5, 10), 1130); // 1 125 → 1 130
+    assert.equal(Q.clientPrice(2300, 10, 10), 2530); // ровно 2 530 — без шума плавающей точки
     assert.equal(Q.clientPrice(1000, 0, 10), 1000);
+    for (let e = 1000; e < 4000; e += 7) assert.ok(Q.clientPrice(e, 10, 10) >= e * 1.1 - 1e-9, 'наценка ниже 10 % у входа ' + e);
   });
 
   test('сумма — до копейки: цена кратна 10, тонны в 3 знака', () => {

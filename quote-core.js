@@ -26,11 +26,11 @@
     return /^\d+(\.\d+)?$/.test(s) ? parseFloat(s) : NaN;
   }
 
-  /** Цена клиенту, BYN/т: вход + наценка, до step BYN (ближайшее, 5 — вверх). Сначала до 1e-6 — чтобы
-      2 350 × 1,1 = 2 585 не стало 2 584,999… */
+  /** Цена клиенту, BYN/т: вход + наценка, вверх до step BYN — наценка не опускается ниже заданной
+      (решено Андреем 2026-12-15). Сначала до 1e-6 — чтобы 2 300 × 1,1 = 2 530 не стало 2 530,000…1 → 2 540 */
   function clientPrice(entry, pct, step) {
     var raw = Math.round(entry * (100 + pct) * 1e4) / 1e6;
-    return Math.round(raw / step) * step;
+    return Math.ceil(Math.round(raw / step * 1e6) / 1e6) * step;
   }
 
   /** «ГГГГ-ММ-ДД» + n дней → «ДД.ММ.ГГГГ». */
