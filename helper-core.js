@@ -448,7 +448,10 @@
     var hint = null; // что сказал заголовок таблицы о колонках: 'tons' — последняя колонка тонны
     nonEmptyLines(state.text).forEach(function (line, id) {
       var edit = edits[id] || {};
-      hint = Parse.tableHint(line) || hint;
+      var found = Parse.tableHint(line);
+      if (found) hint = found;
+      // Таблица с колонкой «Кол-во» кончилась на текстовой строке: следующая таблица читается по своей шапке
+      else if (hint && hint.qtyCol !== undefined && line.indexOf('\t') < 0) hint = null;
       var row = parseLine(line, edit, hint);
       row.id = id;
       row.deleted = !!edit.deleted;

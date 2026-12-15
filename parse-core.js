@@ -506,16 +506,24 @@
   var TONS_HEADER = new RegExp('(?:вес|всего|масса|кол-?во|количество)\\s*[,.(]?\\s*(?:в\\s+)?(?:тн|тонн[аы]?|т)\\.?\\)?(?![' + CYR + '])', 'i');
   var BARE_NUMBER = /^\d+(?:[.,]\d+)?$/;
 
-  // Колонка «Кол-во» без единицы в заголовке: единица — в соседней колонке «Ед. изм.», а правее количества
-  // идут сроки по неделям, раздел проекта, примечания — числа и слова, которые строку не касаются
+  // Колонка «Кол-во» без единицы в заголовке: единица — в соседней колонке «Ед. изм.», марка и длина — тоже
+  // отдельными колонками, а ещё правее бывают сроки по неделям (1, 2, 3, 4), раздел проекта, примечания.
+  // Правее количества остаются только колонки с названием в шапке, кроме чисел и служебных слов
   var QTY_HEADER = /^(?:кол-?во|количество)\.?$/i;
+  var NOISE_HEADER = /срок|недел|раздел|лист проекта|ведомост|примеч|комментар|контакт|телефон|ответствен|объект/i;
 
-  /** Заголовок таблицы с колонкой «Кол-во»: { qtyCol } — номер колонки; всё правее неё в строках таблицы отбрасывается */
+  /** Заголовок таблицы с колонкой «Кол-во»: { qtyCol, keep } — номер колонки количества и номера колонок правее
+      неё, которые остаются в строке. Остальное правее количества в строках таблицы отбрасывается */
   function qtyHint(line) {
-    var cells = line.split('\t');
+    var cells = line.split('\t').map(function (c) { return c.trim(); });
     if (cells.length < 3) return null;
     for (var i = 1; i < cells.length; i++) {
-      if (QTY_HEADER.test(cells[i].trim())) return { qtyCol: i };
+      if (!QTY_HEADER.test(cells[i])) continue;
+      var keep = [];
+      for (var j = i + 1; j < cells.length; j++) {
+        if (cells[j] && !/^[\d\s.,]+$/.test(cells[j]) && !NOISE_HEADER.test(cells[j])) keep.push(j);
+      }
+      return { qtyCol: i, keep: keep };
     }
     return null;
   }
@@ -541,7 +549,7 @@
     if (!hint || line.indexOf('\t') < 0) return line;
     var cells = line.split('\t').map(function (c) { return c.trim(); });
     if (hint.qtyCol !== undefined) {
-      cells = cells.slice(0, hint.qtyCol + 1);
+      cells = cells.filter(function (c, i) { return i <= hint.qtyCol || hint.keep.indexOf(i) >= 0; });
       while (cells.length && !cells[cells.length - 1]) cells.pop();
       return cells.join('\t');
     }
