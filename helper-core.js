@@ -9,6 +9,7 @@
   var Parse = isNode ? require('./parse-core.js') : root.ParseCore;
   var DEFAULTS = isNode ? require('./helper-settings.js') : root.HelperSettings;
   var Match = isNode ? require('./match-core.js') : root.MatchCore;
+  var Join = isNode ? require('./join-core.js') : root.JoinCore;
 
   function round3(x) { return Math.round(x * 1000) / 1000; }
   /** До копейки. Каждый шаг расчёта входа округляется так, а следующий считается
@@ -41,8 +42,13 @@
       qty: null, unit: null, grade: null, gost: null, beamGost: null, note: null, tons: null, kg: null,
       price: null, priceInfo: null, hint: null, priceNote: null, entryPerTon: null, sum: null, mcLink: null,
       priceFrom: null, offer: null, offerOthers: [], mcPrice: null, mcRange: null, similar: [], matchHint: null, stockNote: null,
-      expiredNote: null, variants: [], pickId: null, pickNote: null, pickMissing: false, picked: null };
+      expiredNote: null, variants: [], pickId: null, pickNote: null, pickMissing: false, picked: null,
+      no: null, joined: 1, orphanQty: false };
   }
+
+  // Количество — отдельной строкой письма, но чьё оно, неясно (JoinCore не склеивает, а помечает)
+  var QTY_ORPHAN = 'похоже на количество, но к позиции не привязано — чьё оно, из письма неясно: впишите количество у нужной позиции';
+  var QTY_AMBIGUOUS = 'рядом стоит строка с количеством, но чьё оно — этой позиции или соседней, из письма неясно: впишите количество вручную';
 
   var UNITS = ['м', 'шт', 'лист', 'т'];
   var LINE_EDITS = ['name', 'qty', 'unit', 'length'];
@@ -528,7 +534,10 @@
     var edits = state.edits || {};
 
     var hint = null; // что сказал заголовок таблицы о колонках: 'tons' — последняя колонка тонны
-    nonEmptyLines(state.text).forEach(function (line, id) {
+    // Строки письма → группы: позиция и её количество на следующей строке склеены (JoinCore). id строки — номер первой
+    // строки позиции в письме (правки и история привязаны к нему), no — порядковый номер для показа
+    Join.group(nonEmptyLines(state.text)).forEach(function (group, n) {
+      var id = group.id, line = group.text;
       var edit = edits[id] || {};
       var found = Parse.tableHint(line);
       if (found) hint = found;
@@ -536,6 +545,11 @@
       else if (hint && hint.qtyCol !== undefined && line.indexOf('\t') < 0) hint = null;
       var row = parseLine(line, edit, hint);
       row.id = id;
+      row.no = n + 1;
+      row.joined = group.parts.length;
+      // Количество стоит отдельной строкой, а к какой позиции оно относится, из письма неясно — не угадываем, говорим менеджеру
+      if (group.orphanQty) { row.orphanQty = true; row.note = QTY_ORPHAN; }
+      else if (group.ambiguous && row.tons === null) row.note = QTY_AMBIGUOUS;
       row.deleted = !!edit.deleted;
       row.statusText = STATUS_TEXT[row.status] || null;
       row.metal = isMetal(row);
@@ -617,7 +631,7 @@
       tonnage: tonnageStep(round3(tons), noWeight),
       delivery: deliveryStep(delivery),
       rows: calcs.map(function (calc) {
-        return { id: calc.row.id, title: (calc.row.id + 1) + '. ' + calc.row.name, lines: rowSteps(calc, ctx) };
+        return { id: calc.row.id, title: calc.row.no + '. ' + calc.row.name, lines: rowSteps(calc, ctx) };
       }),
       total: totalStep(calcs, sum, sumNote),
       // Всё, что делает цифру ненадёжной, — в одном месте, в том числе свой курс и позиции без цены

@@ -92,7 +92,7 @@
       var own = parsePct(mine.markup), bad = own !== null && isNaN(own);
       var pct = own === null || bad ? orderPct : own;
       var reason = reasonOf(row);
-      var x = { id: row.id, name: H.positionName(row), qtyText: row.qty === null ? '' : H.numText(row.qty) + ' ' + unitText(row.qty, row.unit),
+      var x = { id: row.id, rowNo: row.no, name: H.positionName(row), qtyText: row.qty === null ? '' : H.numText(row.qty) + ' ' + unitText(row.qty, row.unit),
         tons: row.tons, entry: reason === 'нет цены' || reason === 'нет курса' ? null : row.entryPerTon,
         markupInput: str(mine.markup), markupPct: pct, markupOwn: own !== null && !bad, markupBad: bad,
         low: pct < cfg.quoteMinMarkupPct, lowText: pct < cfg.quoteMinMarkupPct ? LOW : null,

@@ -121,6 +121,15 @@
       '(?:\\/(?:сп|пс|кп)\\d?)?(?:-\\d)?)(?![\\d' + CYR + '])', 'gi'),
     new RegExp('(?:^|[^' + CYR + '\\w])(0\\d(?:пс|кп|сп|Ю)\\d?)(?![\\d' + CYR + '])', 'gi')
   ];
+  // Марки нержавейки и цветных сплавов — марка, а не размер (раньше «AISI 304» читалось как лист 304 мм, «Д16Т» — 16 мм,
+  // «08Х18Н10» не читалось вовсе). Нержавейка: «AISI 304», «316L», «08Х18Н10», «12Х18Н10Т», «10Х17Н13М2Т», латиницей тоже.
+  // Русская марка — только с «Н»: иначе размер «20Х40» с большой «Х» стал бы маркой. Сплавы — только у листа и только из
+  // списка (АМг, АМц, АД31…, Д1/Д16/Д19, В95): иначе диаметр «Д57» стал бы сплавом
+  var STAINLESS_GRADES = [
+    new RegExp('(?:^|[^' + CYR + '\\w])(AISI\\s?\\d{3}[A-Za-z]{0,2})(?![\\w' + CYR + '])', 'gi'),
+    new RegExp('(?:^|[^' + CYR + '\\w])(\\d{1,2}[ХX]\\d{1,2}[НH]\\d{1,2}(?:[ТБМTBM]\\d?){0,2})(?![\\d' + CYR + '\\w])', 'g')
+  ];
+  var ALLOY_GRADES = new RegExp('(?:^|[^' + CYR + '\\w])(АМг\\d|АМц|АД(?:0|1|31|33|35)|Д(?:1|16|19)Т?|В95)(?![\\d' + CYR + '\\w])', 'g');
   // Класс арматуры: А500С, A400, А-III, в том числе строчными («а500с»), и по СТБ — S500, S240:
   // марка, а не размер
   var REBAR_CLASS = new RegExp('(?:^|[^' + CYR + '\\w])([АA]\\s?-?\\s?(?:\\d{3}[СC]?|I{1,3}V?|IV)|[SsСс]\\s?-?\\s?(?:240|400|500|540|800))(?![\\d' + CYR + '\\w])', 'gi');
@@ -453,10 +462,12 @@
     // Толщина листа в скобках (ММК) — до того, как скобки сотрутся
     var pt = kind.id === 'sheet' && PAREN_THICK.exec(work.slice(kind.end));
     work = cut(work, MMK_GRADE, function (m) { addGrade(m[1]); });
-    (kind.id === 'rebar' ? [REBAR_CLASS] : []).concat(GRADES).forEach(function (re) {
+    (kind.id === 'rebar' ? [REBAR_CLASS] : []).concat(GRADES, STAINLESS_GRADES, kind.id === 'sheet' ? [ALLOY_GRADES] : []).forEach(function (re) {
       work = cut(work, re, function (m) {
         // «С 245» и латинские A, C — к одному написанию, остальное — как в письме
         var g = (re === REBAR_CLASS ? m[1].toUpperCase() : m[1]).replace(/^[СC]\s+(?=\d)/, 'С').replace(/^A/, 'А').replace(/^C/, 'С').replace(/(\d)C$/, '$1С');
+        // Марки нержавейки и сплавов — как в письме: «AISI 304» не превращаем в «АISI» (так делается с арматурой A500)
+        if (STAINLESS_GRADES.indexOf(re) >= 0 || re === ALLOY_GRADES) g = m[1].replace(/\s+/g, ' ');
         // Класс арматуры по СТБ — латиницей, как бы его ни написали: «s500», «С500» → «S500»
         if (re === REBAR_CLASS && /^[SС]\s?-?\s?\d{3}$/.test(g)) g = 'S' + g.replace(/\D/g, '');
         addGrade(g);
@@ -573,8 +584,22 @@
     return kept.length ? kept.join('\t') + '\t' + cells[at] + ' т' : line;
   }
 
+  /** Строка начинается со слова сортамента (лист, труба, швеллер, сетка…) — так узнаётся начало позиции, у которой размер
+      и количество стоят на следующих строках письма (JoinCore). Номер строки и маркер списка не в счёт. */
+  function startsWithKind(line) {
+    var work = String(line || '');
+    var mark = LEAD_MARK.exec(work);
+    if (mark) work = blank(work, 0, mark[0].length);
+    var lead = ROW_NUMBER.exec(work);
+    if (lead) work = blank(work, 0, lead[0].length);
+    var start = work.search(/\S/);
+    if (start < 0) return false;
+    var rest = work.slice(start);
+    return KINDS.some(function (k) { return k.re.test(rest); }) || OFF_CALC.test(rest);
+  }
+
   // NEED_LENGTH — пометка штук без длины хлыста: у такой строки свой статус
-  var api = { parseLine: parseLine, tableHint: tableHint, tableRow: tableRow, NEED_LENGTH: NEED_LENGTH };
+  var api = { parseLine: parseLine, tableHint: tableHint, tableRow: tableRow, startsWithKind: startsWithKind, NEED_LENGTH: NEED_LENGTH };
   if (isNode) module.exports = api;
   else root.ParseCore = api;
 })(this);

@@ -32,9 +32,16 @@ describe('страница помощника', () => {
     assert.match(block, /Вернуть автоматический выбор/);
   });
 
+  // Склеенная позиция занимает две строки письма: номер для показа — порядковый, а не «номер строки + 1», иначе в нём дыры
+  test('номера позиций в таблице и КП — порядковые (row.no), а не по номеру строки письма', () => {
+    assert.ok(!/row\.id \+ 1|x\.id \+ 1/.test(html), 'номер строки письма не показывается как номер позиции');
+    assert.match(html, /var no = row\.no,/);
+    assert.match(html, /склеено из ' \+ row\.joined \+ ' строк письма/);
+  });
+
   test('только свои скрипты по порядку зависимостей и существуют: ядра читают друг друга из window', () => {
     const srcs = [...html.matchAll(/<script[^>]*src="([^"]*)"/g)].map((m) => m[1]);
-    assert.deepEqual(srcs, ['calc-core.js', 'helper-settings.js', 'parse-core.js', 'xls-core.js', 'zip-core.js',
+    assert.deepEqual(srcs, ['calc-core.js', 'helper-settings.js', 'parse-core.js', 'join-core.js', 'xls-core.js', 'zip-core.js',
       'mc-price-core.js', 'offer-core.js', 'match-core.js', 'sources-core.js', 'drive.js', 'helper-core.js', 'variants-core.js', 'deals-core.js', 'history-core.js', 'quote-core.js']);
     for (const s of srcs) assert.ok(existsSync(new URL('../' + s, import.meta.url)), `нет файла ${s}`);
   });

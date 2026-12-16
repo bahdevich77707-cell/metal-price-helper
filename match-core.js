@@ -192,6 +192,19 @@
     return TU.test(item.text || item.name || '') && !TU.test(want.text || want.name || '') ? ['по ТУ, а не по ГОСТ'] : [];
   }
 
+  // Категория металла (решение Андрея 2026-12-16): подбор идёт только внутри своей категории. Чёрный металл ищется среди
+  // чёрного, оцинкованный — среди оцинкованного, нержавейка — среди нержавейки, цветные (алюминий, дюраль, латунь, медь,
+  // бронза) — среди цветных: аналоги из другой категории не показываются, даже «похожими»
+  var NONFERROUS = { aluminium: true, duralumin: true, brass: true, copper: true, bronze: true };
+  function categoryOf(metal, variant, base) {
+    if (variant === 'zinc' || /-zinc:/.test(base)) return 'zinc';
+    if (metal === 'stainless') return 'stainless';
+    return NONFERROUS[metal] ? 'nonferrous' : 'black';
+  }
+  // Лист чёрной стали: смотрим Ст3 или 09Г2С — другие стали (10ХСНД, Ст45, 65Г…) не показываются. Только когда в заявке
+  // Ст3, 09Г2С или марки нет (рядовая Ст3): назвал клиент другую сталь — её запрос это правило не режет
+  var BLACK_SHEET_GRADES = ['st3', '09g2s'];
+
   function gradeDiffs(w, want, item, offer, out) {
     var steel = w.metal === 'steel';
     var ordinary = ordinaryFor(want, w);
@@ -206,6 +219,10 @@
       if (offer) return ['марка в СП не указана'];
       if (!steel || (item.metal || 'steel') !== 'steel') return ['марка в прайсе не указана'];
       ig = ordinary; // у э/с труб, балок, уголков МС марку не пишут — рядовая
+    }
+    if (steel && /^sheet:/.test(w.base) && BLACK_SHEET_GRADES.indexOf(wg) >= 0 && BLACK_SHEET_GRADES.indexOf(ig) < 0) {
+      out.hidden = true;
+      return [];
     }
     return ig === wg ? [] : ['марка ' + (item.grade || ORDINARY[ig]) + ' вместо ' + wantName];
   }
@@ -225,11 +242,13 @@
       diffs.push(ch);
     }
     var im = item.metal || 'steel';
+    if (categoryOf(im, item.variant, it.base) !== categoryOf(w.metal, w.variant, w.base)) return none;
     if (im !== w.metal) diffs.push(METAL_NAME[im][0] + ' вместо ' + METAL_NAME[w.metal][1]);
     var iv = item.variant || null;
     if (iv !== w.variant) diffs.push(variantDiff(want.kind, w.variant, iv, offer));
     var out = { assumedGrade: null, cutUnknown: false };
     diffs = diffs.concat(gradeDiffs(w, want, item, offer, out));
+    if (out.hidden) return none;
     var cutList = [];
     if (/^sheet/.test(w.base)) { cutList = cutDiffs(w, item, offer, out); diffs = diffs.concat(cutList); }
     if (/^sheet-zinc/.test(w.base)) diffs = diffs.concat(coatingDiffs(want, item, offer, !!given));

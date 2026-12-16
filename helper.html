@@ -358,6 +358,7 @@ footer { padding: 24px 0 40px; }
 <script src="calc-core.js"></script>
 <script src="helper-settings.js"></script>
 <script src="parse-core.js"></script>
+<script src="join-core.js"></script>
 <script src="xls-core.js"></script>
 <script src="zip-core.js"></script>
 <script src="mc-price-core.js"></script>
@@ -577,15 +578,16 @@ footer { padding: 24px 0 40px; }
 
   function unitSelect(row) {
     var e = state.edits[row.id] || {}, unit = e.unit !== undefined ? e.unit : row.unit || '';
-    return '<select data-id="' + row.id + '" data-field="unit" aria-label="Единица, строка ' + (row.id + 1) + '">' +
+    return '<select data-id="' + row.id + '" data-field="unit" aria-label="Единица, строка ' + row.no + '">' +
       [''].concat(units).map(function (u) {
         return '<option value="' + u + '"' + (u === unit ? ' selected' : '') + '>' + (u || '—') + '</option>';
       }).join('') + '</select>';
   }
 
   function rowHtml(row) {
-    var no = row.id + 1, n = '<span class="n">' + no + '. </span>';
-    var src = '<span class="src">Письмо: ' + esc(row.source) + '</span>';
+    var no = row.no, n = '<span class="n">' + no + '. </span>';
+    // Позиция и её количество, стоявшие в письме на разных строках, склеены в одну — говорим об этом, чтобы было видно, что взято
+    var src = '<span class="src">Письмо: ' + esc(row.source) + (row.joined > 1 ? ' <em>(склеено из ' + row.joined + ' строк письма)</em>' : '') + '</span>';
     if (row.deleted) {
       return '<tr class="deleted"><td class="idx">' + no + '</td><td class="pos" colspan="6">' + n +
         'Строка удалена — в расчёт не идёт.' + src + '<button class="link-btn del" type="button"' +
@@ -599,6 +601,7 @@ footer { padding: 24px 0 40px; }
     if (!row.metal) {
       return '<tr><td class="idx">' + no + '</td><td class="pos">' + n + status + name + src + del + '</td>' +
         '<td colspan="5" class="muted">' + (row.status === 'nonMetal' ? 'Не металл — в расчёт не идёт.'
+          : row.orphanQty ? 'Не идёт в расчёт: это количество без позиции. Впишите его у нужной позиции.'
           : 'Не идёт в расчёт. Если это металл — впишите позицию, и появятся количество и цена.') + '</td></tr>';
     }
     var meta = [row.grade, row.gost].filter(Boolean).join(' · ');
@@ -720,7 +723,7 @@ footer { padding: 24px 0 40px; }
   var quoteOf = function (r) { return Q.build(r, state.quote, { client: $('client').value }); };
 
   function quoteRowHtml(x) {
-    var no = x.id + 1, cls = !x.available ? 'na' : x.included && x.low ? 'low' : '';
+    var no = x.rowNo, cls = !x.available ? 'na' : x.included && x.low ? 'low' : '';
     var check = '<input type="checkbox" data-qid="' + x.id + '" data-qfield="on"' + (x.included ? ' checked' : '') + (x.available ? '' : ' disabled') +
       ' aria-label="В КП: ' + esc(x.name) + '">';
     var mk = '<input type="text" inputmode="decimal" autocomplete="off" data-qid="' + x.id + '" data-qfield="markup" value="' + esc(x.markupInput) + '"' +

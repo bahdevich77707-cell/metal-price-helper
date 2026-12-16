@@ -56,23 +56,21 @@ describe('#27: оцинковка не получает цену чёрного 
     assert.equal(row.priceFrom, null);
   });
 
-  // У уголка, круга и трубы вид «оцинкованный» ключ не различает — его видит match-core по тексту строки
+  // У уголка, круга и трубы вид «оцинкованный» ключ не различает — его видит match-core по тексту строки. С 2026-12-16
+  // оцинкованный — отдельная категория металла: чёрному цена оцинкованного не нужна, и наоборот (не вариант вовсе)
   for (const [line, kind] of [['Уголок оц 50х50х5 — 5 т', 'angle'], ['Круг оц 20 — 5 т', 'round']]) {
-    test(line + ' — с чёрным не совпадает, замечание про оцинковку', () => {
+    test(line + ' — чёрный прокат не вариант (другая категория)', () => {
       const w = want(line);
       assert.equal(w.kind, kind);
-      const r = Match.compare(w, black(w.key, w.kind));
-      assert.notEqual(r.level, 'match');
-      assert.ok(r.diffs.some((d) => /оцинк/i.test(d)), 'замечание про оцинковку: ' + r.diffs.join('; '));
+      assert.equal(Match.compare(w, black(w.key, w.kind)).level, null);
     });
   }
 
   // Труба: в прайсе МС «электросварная» — вид указан. Раньше «цинк.» трактовалось как обычная электросварная и давало совпадение
-  test('Труба 57х3 цинк. — с чёрной электросварной не совпадает', () => {
+  test('Труба 57х3 цинк. — чёрная электросварная не вариант (другая категория)', () => {
     const w = want('Труба 57х3 цинк. — 5 т');
     assert.equal(w.kind, 'pipe');
-    const r = Match.compare(w, Object.assign(black(w.key, w.kind), { variant: 'es' }));
-    assert.equal(r.level, 'similar');
+    assert.equal(Match.compare(w, Object.assign(black(w.key, w.kind), { variant: 'es' })).level, null);
   });
 });
 
