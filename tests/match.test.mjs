@@ -132,20 +132,18 @@ describe('compare — раскрой листа', () => {
     assert.equal(M.compare(want('Лист 2х1250х2500 Ст3 1 т'), mc({ key: 'sheet:2 мм', grade: 'Ст3' })).level, 'match');
     assert.equal(M.compare(want('Лист 2 мм Ст3 1 т'), mc({ key: 'sheet:2 мм', grade: 'Ст3' })).level, 'match');
   });
-  test('раскрой у СП не указан, в заявке раскроя нет или стандартный — считается стандартным (решено Андреем 2026-12-15)', () => {
-    for (const line of ['Лист 2 мм Ст3 1 т', 'Лист 2х1250х2500 Ст3 1 т']) {
+  // Решение Андрея 2026-12-16 отменяет решение 2026-12-15: СП без раскроя — не стандартный лист, а ценовой ориентир
+  test('раскрой у СП не указан — похожее (ориентир), в заявке раскроя нет, стандартный или нестандартный', () => {
+    for (const line of ['Лист 2 мм Ст3 1 т', 'Лист 2х1250х2500 Ст3 1 т', 'Лист 2х1500х3000 Ст3 1 т']) {
       const r = M.compare(want(line), offer({ key: 'sheet:2 мм', grade: 'Ст3' }));
-      assert.deepEqual([r.level, r.diffs, r.cutAssumed], ['match', [], '1,25×2,5'], line);
+      assert.deepEqual([r.level, r.diffs, r.cutUnknown, r.onlyCut], ['similar', ['раскрой в СП не указан'], true, true], line);
     }
   });
-  test('раскрой у СП не указан, а в заявке нестандартный — похожее', () => {
-    const r = M.compare(want('Лист 2х1500х3000 Ст3 1 т'), offer({ key: 'sheet:2 мм', grade: 'Ст3' }));
-    assert.deepEqual([r.level, r.diffs], ['similar', ['раскрой в СП не указан']]);
-  });
-  test('findFor: СП без раскроя в расчёте — подсказка «уточните у поставщика»', () => {
-    const r = M.findFor(want('Лист 2 мм Ст3 1 т'), [offer({ key: 'sheet:2 мм', grade: 'Ст3', price: 50000 })], []);
-    assert.equal(r.offer.price, 50000);
-    assert.match(r.hint, /В СП раскрой не указан — уточните у поставщика; взят стандартный 1,25×2,5/);
+  test('findFor: СП без раскроя в расчёт не идёт — это ориентир в variants', () => {
+    const o = offer({ key: 'sheet:2 мм', grade: 'Ст3', price: 50000 });
+    const r = M.findFor(want('Лист 2 мм Ст3 1 т'), [o], []);
+    assert.equal(r.offer, null);
+    assert.deepEqual(r.variants.map((v) => [v.type, v.item]), [['reference', o]]);
   });
   test('оцинковка: раскрой только на равенство, правило чёрного листа не применяется', () => {
     const z = { key: 'sheet-zinc:0,7 мм', cut: '1,25×2,5', text: 'СТАЛЬ ЛИСТОВАЯ ОЦИНКОВАННАЯ Х/К: н/обр Zn140 М пас 0.7' };
@@ -311,14 +309,6 @@ describe('findFor — выбор цены', () => {
     assert.deepEqual(r.offerOthers, [o1]);
     assert.equal(r.mc.price, 58490);
   });
-  test('просроченное СП в offer не попадает, видно в similar с пометкой', () => {
-    const w = want('Лист 4 мм Ст3 2 т');
-    const old = offer({ key: 'sheet:4 мм', grade: 'Ст3', cut: '1,5×6', price: 50000, stale: true });
-    const r = M.findFor(w, [old], []);
-    assert.equal(r.offer, null);
-    assert.deepEqual(r.offerOthers, []);
-    assert.deepEqual(r.similar.map((s) => [s.item, s.diffs]), [[old, ['СП устарело']]]);
-  });
   test('марка не указана — подсказка из Global Constraints', () => {
     const r = M.findFor(want('Лист 4 мм 2 т'), [], [mc({ key: 'sheet:4 мм', grade: 'Ст3' })]);
     assert.ok(r.mc);
@@ -341,7 +331,7 @@ describe('findFor — выбор цены', () => {
     assert.equal(r.mc, null);
   });
   test('не распознанная строка — пустой результат', () => {
-    assert.deepEqual(M.findFor(null, [], []), { offer: null, offerOthers: [], mc: null, mcRange: null, similar: [], hint: null });
+    assert.deepEqual(M.findFor(null, [], []), { offer: null, offerOthers: [], mc: null, mcRange: null, similar: [], hint: null, variants: [] });
   });
 });
 

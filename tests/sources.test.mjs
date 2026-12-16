@@ -126,7 +126,9 @@ describe('summary: что идёт в подбор и что видно в сп�
     const cache = { a: await entry('СП Северсталь.xlsx', OFFER_NO_PERIOD, '2026-12-01T10:00:00Z') };
     const s = S.summary(cache, '2026-12-13', cfg);
     assert.equal(s.offers.length, 1);
-    assert.deepEqual(s.offers[0].source, { type: 'offer', label: 'СП Северсталь', date: '2026-12-01', stale: false, expired: false, validTo: null });
+    assert.deepEqual(s.offers[0].source, { type: 'offer', label: 'СП Северсталь', date: '2026-12-01', stale: false, expired: false, validTo: null,
+      fileId: 'a', fileName: 'СП Северсталь.xlsx', fileUrl: 'https://drive.google.com/open?id=a' });
+    assert.equal(s.offers[0].fileIdx, 0);
     assert.equal(s.list[0].stale, false);
     assert.equal(s.list[0].note, null);
   });
@@ -155,7 +157,8 @@ describe('summary: что идёт в подбор и что видно в сп�
     const s = S.summary(cache, '2026-12-13', cfg);
     assert.equal(s.mc.length, 1);
     assert.equal(s.mc[0].price, 55990);
-    assert.deepEqual(s.mc[0].source, { type: 'mc', label: 'Прайс МС', date: '2026-12-10', stale: false });
+    assert.deepEqual(s.mc[0].source, { type: 'mc', label: 'Прайс МС', date: '2026-12-10', stale: false,
+      fileId: 'cur', fileName: 'listovojprokat (1).xlsx', fileUrl: 'https://drive.google.com/open?id=cur' });
     const old = s.list.find((x) => x.date === '2026-12-01');
     assert.equal(old.note, 'есть прайс новее — не используется');
   });

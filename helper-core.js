@@ -41,7 +41,7 @@
       qty: null, unit: null, grade: null, gost: null, beamGost: null, note: null, tons: null, kg: null,
       price: null, priceInfo: null, hint: null, priceNote: null, entryPerTon: null, sum: null, mcLink: null,
       priceFrom: null, offer: null, offerOthers: [], mcPrice: null, mcRange: null, similar: [], matchHint: null, stockNote: null,
-      expiredNote: null };
+      expiredNote: null, variants: [] };
   }
 
   var UNITS = ['м', 'шт', 'лист', 'т'];
@@ -273,6 +273,40 @@
       priceNote: item.priceNote || null };
   }
 
+  // Раскрой в СП не указан (решение Андрея 2026-12-16): цена показана как ориентир и в расчёт сама не идёт; текст — из ТЗ
+  var REFERENCE = 'В прайсе не указан раскрой. Цена предоставлена как ориентир. Формат листа требует уточнения';
+
+  /** Вариант из MatchCore.findFor → то, что видит менеджер: поставщик, марка, размер, раскрой, цена, файл и ссылка на него,
+      дата, срок, остаток, тип и предупреждения. id — файл:номер позиции в файле (стабилен, пока файл не заменили) */
+  function variantView(v, today, cfg) {
+    var item = v.item, view = itemView(item, today, cfg), src = item.source || {};
+    var warnings = v.type === 'reference' ? [REFERENCE] : v.diffs.slice();
+    if (view.expired) warnings.push(EXPIRED);
+    if (src.type !== 'offer' && view.stale && v.type === 'exact') warnings.push(STALE);
+    return { id: src.fileId ? src.fileId + ':' + item.fileIdx : null, type: v.type, kind: src.type === 'offer' ? 'offer' : 'mc',
+      label: view.label, size: String(item.key || '').replace(/^[^:]*:/, ''), grade: item.grade || null,
+      cut: item.cut || null, price: view.price, currency: '₽/т', text: item.text, fileName: src.fileName || null,
+      fileUrl: src.fileUrl || null, date: view.date, dateText: view.dateText, validTo: view.validTo, expired: view.expired,
+      tons: view.tons, count: v.count, warnings: warnings, diffs: v.diffs, inCalc: false, cheapest: false };
+  }
+
+  /** Варианты строки с отметками: inCalc — какой идёт в расчёт (price — выбранная цена), cheapest — самая выгодная цена
+      внутри своего типа (разные типы не сравниваются: точное не смешивается с альтернативным и ориентиром) */
+  function variantViews(found, price, today, cfg) {
+    var list = found.variants.map(function (v) {
+      var x = variantView(v, today, cfg);
+      x.inCalc = !!price && (price.source === 'offer' ? v.items.indexOf(found.offer) >= 0
+        : price.source === 'mc-price' ? v.items.indexOf(found.mc) >= 0 : false);
+      return x;
+    });
+    var low = {};
+    list.forEach(function (x) {
+      if (x.price !== null && (low[x.type] === undefined || x.price < low[x.type])) low[x.type] = x.price;
+    });
+    list.forEach(function (x) { x.cheapest = x.price !== null && x.price === low[x.type]; });
+    return list;
+  }
+
   /** Позиция СП или прайса, взятая в расчёт, → цена в том же виде, что вписанная: { value, date, source, label, text } */
   function autoPrice(view, source) {
     return { value: view.price, date: view.date, source: source, label: view.label, text: view.text };
@@ -282,7 +316,7 @@
       Цена, вписанная менеджером, главнее; иначе СП; иначе прайс МС (или он, если менеджер так выбрал). */
   function pickPrice(row, typed, edit, sources, today, cfg) {
     var found = row.want && Match ? Match.findFor(row.want, sources.offers || [], sources.mc || [])
-      : { offer: null, offerOthers: [], mc: null, mcRange: null, similar: [], hint: null };
+      : { offer: null, offerOthers: [], mc: null, mcRange: null, similar: [], hint: null, variants: [] };
     var view = function (item) { return item && itemView(item, today, cfg); };
     row.offer = view(found.offer);
     row.offerOthers = found.offerOthers.map(view);
@@ -301,6 +335,7 @@
       ? 'в СП только ' + commaDecimal(round3(row.offer.tons)) + ' т' : null;
     // Цена идёт в расчёт из СП, у которого срок из шапки истёк, — предупреждение у строки, в шагах, в копии и в КП
     row.expiredNote = price && price.source === 'offer' && row.offer.expired ? EXPIRED : null;
+    row.variants = variantViews(found, price, today, cfg);
     return price;
   }
 

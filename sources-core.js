@@ -78,11 +78,16 @@
   function dayOf(iso) { return iso ? String(iso).slice(0, 10) : null; }
   function daysBetween(from, to) { return Math.round((Date.parse(to) - Date.parse(from)) / DAY); }
 
+  // Ссылка на файл в Google Диске по его id: открывается у тех, у кого есть доступ к общей папке (и Таблица Google, и .xlsx)
+  function fileUrlOf(id) { return 'https://drive.google.com/open?id=' + encodeURIComponent(id); }
+
+  /** Позиции файла → копии с source и fileIdx (номер позиции в файле: вместе с source.fileId — стабильный id варианта) */
   function withSource(items, source) {
-    return items.map(function (it) {
+    return items.map(function (it, i) {
       var copy = {};
       for (var k in it) if (Object.prototype.hasOwnProperty.call(it, k)) copy[k] = it[k];
       copy.source = source;
+      copy.fileIdx = i;
       return copy;
     });
   }
@@ -121,7 +126,7 @@
         var expired = !!validTo && validTo < today;
         if (expired) row.note = 'срок истёк — цены в подборе, подтвердите актуальность у поставщика';
         out.offers = out.offers.concat(withSource(r.items, { type: 'offer', label: row.label, date: row.date, stale: false,
-          expired: expired, validTo: validTo }));
+          expired: expired, validTo: validTo, fileId: id, fileName: name, fileUrl: fileUrlOf(id) }));
         offerList.push(row);
         return;
       }
@@ -133,7 +138,8 @@
     var newest = mcEntries.reduce(function (d, e) { return e.row.date && e.row.date > d ? e.row.date : d; }, '');
     mcEntries.forEach(function (e) {
       if ((e.row.date || '') === newest) {
-        out.mc = out.mc.concat(withSource(e.items, { type: 'mc', label: e.row.label, date: e.row.date, stale: e.row.stale }));
+        out.mc = out.mc.concat(withSource(e.items, { type: 'mc', label: e.row.label, date: e.row.date, stale: e.row.stale,
+          fileId: e.row.id, fileName: e.row.name, fileUrl: fileUrlOf(e.row.id) }));
         if (e.row.stale) e.row.note = 'старый прайс';
       } else {
         e.row.note = 'есть прайс новее — не используется';

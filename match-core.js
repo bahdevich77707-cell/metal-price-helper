@@ -149,15 +149,14 @@
     var want = w.cut || std;
     var have = normCut(item.cut);
     if (!have) {
-      // СП без раскроя — стандартный чёрный лист (решено Андреем 2026-12-15), если заявке нужен стандарт;
-      // подсказка «уточните у поставщика» — в findFor
-      if (offer) {
-        if (!std || (w.cut && w.cut !== std)) return ['раскрой в СП не указан'];
-        out.cutAssumed = std;
+      // СП без раскроя — не стандартный лист, а ценовой ориентир (решение Андрея 2026-12-16, оно отменяет
+      // решение 2026-12-15): цена показывается, в расчёт сама не идёт. out.cutUnknown — для findFor
+      if (offer) { out.cutUnknown = true; return ['раскрой в СП не указан']; }
+      have = std; // в прайсе МС формат пишут в марке, только если он не стандартный
+      if (!have) {
+        if (w.cut) { out.cutUnknown = true; return ['раскрой в прайсе не указан']; }
         return [];
       }
-      have = std; // в прайсе МС формат пишут в марке, только если он не стандартный
-      if (!have) return w.cut ? ['раскрой в прайсе не указан'] : [];
     }
     if (want === have) return [];
     if (!w.cut) return black ? ['лист ' + have + ' — нестандарт'] : ['лист ' + have + ' — в заявке раскрой не указан'];
@@ -211,9 +210,11 @@
     return ig === wg ? [] : ['марка ' + (item.grade || ORDINARY[ig]) + ' вместо ' + wantName];
   }
 
-  /** Строка заявки ↔ позиция СП или прайса → { level: 'match'|'similar'|null, diffs, assumedGrade } */
+  /** Строка заявки ↔ позиция СП или прайса → { level: 'match'|'similar'|null, diffs, assumedGrade, cutUnknown, onlyCut }.
+      onlyCut — отличается только раскрой листа (cutUnknown — у позиции раскрой не указан): так findFor отличает
+      альтернативный раскрой и ценовой ориентир от прочего «похожего» */
   function compare(want, item, given) {
-    var none = { level: null, diffs: [], assumedGrade: null, cutAssumed: null };
+    var none = { level: null, diffs: [], assumedGrade: null, cutUnknown: false, onlyCut: false };
     if (!want || want.nonMetal || !want.key || want.kind === 'other' || !item || !item.key) return none;
     var w = wantFacts(want, given), offer = isOffer(item);
     var it = splitKey(item.key, item.cut);
@@ -227,15 +228,16 @@
     if (im !== w.metal) diffs.push(METAL_NAME[im][0] + ' вместо ' + METAL_NAME[w.metal][1]);
     var iv = item.variant || null;
     if (iv !== w.variant) diffs.push(variantDiff(want.kind, w.variant, iv, offer));
-    var out = { assumedGrade: null, cutAssumed: null };
+    var out = { assumedGrade: null, cutUnknown: false };
     diffs = diffs.concat(gradeDiffs(w, want, item, offer, out));
-    if (/^sheet/.test(w.base)) diffs = diffs.concat(cutDiffs(w, item, offer, out));
+    var cutList = [];
+    if (/^sheet/.test(w.base)) { cutList = cutDiffs(w, item, offer, out); diffs = diffs.concat(cutList); }
     if (/^sheet-zinc/.test(w.base)) diffs = diffs.concat(coatingDiffs(want, item, offer, !!given));
     diffs = diffs.concat(tuDiffs(w.base, want, item, offer));
     if (item.special) diffs.push(item.special);
     if (item.price === null || item.price === undefined) diffs.push(item.priceNote || 'нет цены за тонну');
     return { level: diffs.length ? 'similar' : 'match', diffs: diffs, assumedGrade: out.assumedGrade,
-      cutAssumed: diffs.length ? null : out.cutAssumed };
+      cutUnknown: out.cutUnknown, onlyCut: cutList.length > 0 && diffs.length === cutList.length };
   }
 
   // Цены МС в заявке: разрыв больше 10% между соседними по цене строками — дальше другой товар
@@ -262,29 +264,64 @@
     return text + '; ' + where + (low === high ? ' цена ' + spaced(low) : ' цены от ' + spaced(low) + ' до ' + spaced(high)) + ' ₽/т';
   }
 
-  /** Строка заявки → { offer, offerOthers, mc, mcRange, similar: [{ item, diffs }], hint }. offer — самое дешёвое
-      совпадение среди не устаревших СП (это закупка), остальные совпадения СП — в offerOthers; mc — СРЕДНЯЯ по
+  // Типы вариантов (решения Андрея 2026-12-16), в порядке показа: точное; точное из СП с истёкшим сроком (в расчёте тоже);
+  // другой раскрой; раскрой не указан — ценовой ориентир; прочее (другая марка, вид, покрытие, неконд…).
+  // В расчёт автоматически идут только exact и expired: остальное выбирает менеджер
+  var TYPE_ORDER = ['exact', 'expired', 'alt-cut', 'reference', 'other'];
+
+  function typeOfSimilar(r) {
+    return r.onlyCut ? (r.cutUnknown ? 'reference' : 'alt-cut') : 'other';
+  }
+
+  /** Одинаковые предложения одного файла (один товар, разные склады) — одним вариантом со счётчиком; порядок —
+      по типу, внутри типа по цене (без цены — в конце). items — все схлопнутые позиции, item — первая */
+  function collapseVariants(raw) {
+    var by = {}, list = [];
+    raw.forEach(function (v) {
+      var src = v.item.source || {};
+      var key = [v.type, src.fileId || src.label, v.item.text, v.item.price, v.diffs.join('|')].join('\u0001');
+      if (by[key]) { by[key].count++; by[key].items.push(v.item); return; }
+      by[key] = { type: v.type, item: v.item, items: [v.item], diffs: v.diffs, count: 1 };
+      list.push(by[key]);
+    });
+    return list.map(function (v, i) { return { v: v, i: i }; }).sort(function (a, b) {
+      var t = TYPE_ORDER.indexOf(a.v.type) - TYPE_ORDER.indexOf(b.v.type);
+      return t || byPrice(a.v.item, b.v.item) || a.i - b.i;
+    }).map(function (x) { return x.v; });
+  }
+
+  /** Строка заявки → { offer, offerOthers, mc, mcRange, similar: [{ item, diffs }], hint, variants }. offer — самое дешёвое
+      совпадение среди СП, в том числе с истёкшим сроком (это закупка), остальные совпадения СП — в offerOthers; mc — СРЕДНЯЯ по
       цене строка из совпавших в прайсе (настоящая цена из прайса), mcRange — { min, max, count }, если их
       больше одной: менеджер продаёт и отталкивается от рынка в той же марке (Андрей, 2026-12-15).
       Неконд и т. п. совпадением не бывают; позиция без цены за тонну — тоже. Похожие — сначала СП, по цене.
-      Экран снабжения (mcFor) берёт, наоборот, самый дешёвый аналог МС. */
+      Экран снабжения (mcFor) берёт, наоборот, самый дешёвый аналог МС.
+      variants — ВСЕ найденные предложения без лимита, по типам (TYPE_ORDER): [{ type, item, items, diffs, count }];
+      в расчёт идут только exact и expired, то есть offer и mc выше. */
   function findFor(want, offers, mc) {
-    var res = { offer: null, offerOthers: [], mc: null, mcRange: null, similar: [], hint: null };
+    var res = { offer: null, offerOthers: [], mc: null, mcRange: null, similar: [], hint: null, variants: [] };
     if (!want || want.nonMetal || !want.key || want.kind === 'other') return res;
-    var offerMatches = [], mcMatches = [], simOffer = [], simMc = [], assumed = null, cutAssumed = [];
+    var offerMatches = [], mcMatches = [], simOffer = [], simMc = [], assumed = null, raw = [];
     (offers || []).forEach(function (item) {
       var r = compare(want, item);
       if (r.assumedGrade) assumed = r.assumedGrade;
       if (!r.level) return;
-      var stale = item.source && item.source.stale;
-      if (r.level === 'match' && !stale) { offerMatches.push(item); if (r.cutAssumed) cutAssumed.push([item, r.cutAssumed]); }
-      else simOffer.push({ item: item, diffs: stale ? r.diffs.concat('СП устарело') : r.diffs });
+      if (r.level === 'match') {
+        offerMatches.push(item);
+        raw.push({ type: item.source && item.source.expired ? 'expired' : 'exact', item: item, diffs: [] });
+      } else {
+        simOffer.push({ item: item, diffs: r.diffs });
+        raw.push({ type: typeOfSimilar(r), item: item, diffs: r.diffs });
+      }
     });
     (mc || []).forEach(function (item) {
       var r = compare(want, item);
       if (r.assumedGrade) assumed = r.assumedGrade;
       if (r.level === 'match') mcMatches.push(item);
-      else if (r.level === 'similar') simMc.push({ item: item, diffs: r.diffs });
+      else if (r.level === 'similar') {
+        simMc.push({ item: item, diffs: r.diffs });
+        raw.push({ type: typeOfSimilar(r), item: item, diffs: r.diffs });
+      }
     });
     offerMatches.sort(byPrice);
     mcMatches.sort(byPrice);
@@ -300,6 +337,12 @@
     res.mc = group.length ? group[Math.floor(group.length / 2)] : null;
     res.mcRange = priced.length > 1 ? { min: group[0].price, max: group[group.length - 1].price, count: group.length,
       dropped: priced.length - group.length } : null;
+    // Все строки МС того же товара — точные; те, что выше скачка цены, — «другой товар»: показаны, в расчёт не идут
+    group.forEach(function (item) { raw.push({ type: 'exact', item: item, diffs: [] }); });
+    priced.slice(group.length).forEach(function (item) {
+      raw.push({ type: 'other', item: item, diffs: ['цена выше остальных больше чем на ' + Math.round(MC_PRICE_JUMP * 100) + '% — другой товар'] });
+    });
+    res.variants = collapseVariants(raw);
     res.similar = simOffer.sort(bySimPrice).concat(simMc.sort(bySimPrice));
     var hints = [];
     var noCoating = res.similar.filter(function (s) { return s.diffs.indexOf(COATING_UNKNOWN) >= 0; });
@@ -307,8 +350,6 @@
     if (assumed) hints.push(NO_GRADE_HINT + assumed);
     if (want.kind === 'pipe' && wantFacts(want).assumedVariant) hints.push(NO_PIPE_KIND_HINT);
     if (want.seriesAssumed) hints.push(NO_CHANNEL_SERIES_HINT);
-    var cut = cutAssumed.filter(function (x) { return x[0] === res.offer; })[0];
-    if (cut) hints.push('В СП раскрой не указан — уточните у поставщика; взят стандартный ' + cut[1]);
     res.hint = hints.length ? hints.join('. ') : null;
     return res;
   }

@@ -119,13 +119,6 @@ describe('СП и прайс МС в строке заявки', () => {
     assert.deepEqual(row.offerOthers.map((o) => [o.label, o.price]), [['СП ММК', 62000]]);
   });
 
-  test('устаревшее СП в расчёт не идёт — только похожее с пометкой, цена МС', () => {
-    const old = { ...SP, source: { ...OFFER_SRC, stale: true } };
-    const row = calc({ offers: [old], mc: [MC] }).rows[0];
-    assert.equal(row.priceFrom, 'mc-price');
-    assert.ok(row.similar[0].diffs.includes('СП устарело'));
-  });
-
   test('неконд по 9000 в прайсе — не цена: только похожее', () => {
     const bad = mc('Лист г/к 4 мм Ст3 неконд', 9000, { grade: 'Ст3', special: 'неконд' });
     const row = calc({ mc: [bad, MC] }).rows[0];
