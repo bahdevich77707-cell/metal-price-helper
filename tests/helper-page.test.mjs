@@ -25,8 +25,19 @@ describe('страница помощника', () => {
     const block = html.slice(html.indexOf('function matchHtml'), html.indexOf('function mcButton'));
     assert.equal((block.match(/<details/g) || []).length, 1, 'один выпадающий список на позицию, группы внутри него не прячутся');
     assert.match(block, /<details class="vdrop s-' \+ view\.state/);
-    assert.match(block, /esc\(view\.summaryText\)/);
+    assert.match(block, /esc\(view\.summaryLead\)/);
     assert.match(block, /VariantsCore\.view\(row\)/);
+  });
+
+  // Заголовок списка (замечание Андрея 2026-12-16): светло-голубая строка, подпись по-русски, понятно, что её можно нажать
+  test('заголовок выпадающего списка: две части (что найдено / что в расчёте), подпись «Показать»/«Свернуть» по-русски, голубая заливка', () => {
+    const block = html.slice(html.indexOf('function matchHtml'), html.indexOf('function mcButton'));
+    assert.match(block, /<span class="vd-lead">' \+ esc\(view\.summaryLead\)/);
+    assert.match(block, /<span class="vd-status">' \+ esc\(view\.summaryStatus\)/);
+    assert.match(block, /<span class="vd-toggle"/);
+    assert.match(html, /\.vdrop:not\(\[open\]\) \.vd-toggle::after \{ content: 'Показать ▼'; \}/);
+    assert.match(html, /\.vdrop\[open\] \.vd-toggle::after \{ content: 'Свернуть ▲'; \}/);
+    assert.match(html, /\.vdrop > summary \{[^}]*background: #E6F2FB/);
   });
 
   test('раскрыт или свёрнут — запоминается и переживает перерисовку; выбрал предложение — список сворачивается', () => {

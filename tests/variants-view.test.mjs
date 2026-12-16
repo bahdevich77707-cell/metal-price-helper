@@ -190,14 +190,14 @@ describe('VariantsCore.view: заголовок выпадающего спис�
   test('есть точное: «Предложения: N (по видам) · в расчёте: поставщик, цена»', () => {
     const v = V.view(rowOf(exactA()));
     assert.equal(v.state, 'auto');
-    assert.match(v.summaryText, /^Предложения: 4 \(точных 2, альтернативных раскроев 1, ориентиров 1\)/);
+    assert.match(v.summaryText, /^Предложения по данной позиции: 4 \(точных 2, альтернативных раскроев 1, ориентиров 1\)/);
     assert.match(v.summaryText, new RegExp('в расчёте: СП Б, 78' + NB + '500' + NB + '₽/т$'));
   });
 
   test('точного нет, есть только альтернативы — так и сказано: «в расчёте ничего — выберите предложение»', () => {
     const v = V.view(rowOf([item('1,5×6', 80000, A), item('1,5×3', 83000, A)], [], {}, LINE_2x6));
     assert.equal(v.state, 'none');
-    assert.match(v.summaryText, /^Предложения: 2 \(альтернативных раскроев 2\) · в расчёте ничего — выберите предложение$/);
+    assert.match(v.summaryText, /^Предложения по данной позиции: 2 \(альтернативных раскроев 2\) · в расчёте ничего — выберите предложение$/);
   });
 
   test('выбрано менеджером — «выбрано вами: …»', () => {
@@ -208,10 +208,20 @@ describe('VariantsCore.view: заголовок выпадающего спис�
     assert.match(v.summaryText, /· выбрано вами: СП Б, 78\s500\s₽\/т$/, 'первое по цене альтернативное — СП Б');
   });
 
+  test('заголовок из двух частей — «что найдено» и «что в расчёте» (страница красит их по-разному); вместе — summaryText', () => {
+    const v = V.view(rowOf(exactA()));
+    assert.equal(v.summaryLead, 'Предложения по данной позиции: 4 (точных 2, альтернативных раскроев 1, ориентиров 1)');
+    assert.match(v.summaryStatus, /^в расчёте: СП Б, 78\s500\s₽\/т$/);
+    assert.equal(v.summaryText, v.summaryLead + ' · ' + v.summaryStatus);
+    const none = V.view(rowOf([item('1,5×6', 80000, A)], [], {}, LINE_2x6));
+    assert.equal(none.summaryStatus, 'в расчёте ничего — выберите предложение');
+  });
+
   test('предложений нет — заголовка нет (список не показывается)', () => {
     const v = V.view(rowOf([]));
     assert.equal(v.total, 0);
     assert.equal(v.summaryText, '');
+    assert.deepEqual([v.summaryLead, v.summaryStatus], ['', '']);
     assert.equal(v.state, 'empty');
   });
 

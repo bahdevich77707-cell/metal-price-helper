@@ -78,13 +78,19 @@ tr.match-row > td { padding: 0 6px 12px; }
 .match .link-btn { min-height: 32px; font-size: .875rem; }
 .match .tag { display: inline-block; padding: 0 6px; border-radius: 999px; font-size: .75rem; font-weight: 600; color: #fff; background: var(--brand); }
 .match .tag.best { background: #1B6E3A; }
-.vdrop { margin: 8px 0 0; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }
-.vdrop > summary { cursor: pointer; padding: 8px 12px; min-height: 40px; font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
-.vdrop > summary:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
-.vdrop.s-none { border-color: var(--warn); }
-.vdrop.s-none > summary { color: var(--warn); }
-.vdrop.s-picked > summary { color: #1B6E3A; }
-.vdrop[open] > summary { border-bottom: 1px solid var(--line); }
+.vdrop { margin: 8px 0 0; border: 1px solid #B5D3EA; border-radius: 8px; background: var(--bg); overflow: hidden; }
+/* Заголовок списка — светло-голубая «кнопка»: выделяется на белом, видно, что его можно нажать (замечание Андрея 2026-12-16) */
+.vdrop > summary { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; cursor: pointer; list-style: none; padding: 10px 12px; min-height: 44px; background: #E6F2FB; font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
+.vdrop > summary::-webkit-details-marker { display: none; }
+.vdrop > summary:hover { background: #D6E9F8; }
+.vdrop > summary:focus-visible { outline: 3px solid var(--accent); outline-offset: -3px; }
+.vd-status { font-weight: 600; }
+.vdrop.s-none .vd-status { color: var(--warn); }
+.vdrop.s-picked .vd-status { color: #1B6E3A; }
+.vd-toggle { margin-left: auto; padding-left: 12px; font-weight: 600; color: var(--brand); white-space: nowrap; }
+.vdrop:not([open]) .vd-toggle::after { content: 'Показать ▼'; }
+.vdrop[open] .vd-toggle::after { content: 'Свернуть ▲'; }
+.vdrop[open] > summary { border-bottom: 1px solid #B5D3EA; }
 .vdrop .vgroup { margin: 0; border: 0; border-top: 1px solid var(--line); border-radius: 0; }
 .vdrop .vgroup:first-of-type { border-top: 0; }
 .vgroup { margin: 8px 0 0; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }
@@ -514,8 +520,8 @@ footer { padding: 24px 0 40px; }
     // Все предложения — выпадающим списком под позицией (замечание Андрея 2026-12-16: иначе до следующей позиции приходится
     // листать). Свёрнут, пока не раскрыт; в заголовке — сколько предложений и что в расчёте. Предупреждения о цене выше — всегда видны
     if (view.total) {
-      out.push('<details class="vdrop s-' + view.state + '" data-row="' + row.id + '"' + (openMatches[row.id] ? ' open' : '') + '><summary>' +
-        esc(view.summaryText) + '</summary>' + view.groups.map(function (g) { return groupHtml(g, row.id); }).join('') + '</details>');
+      out.push('<details class="vdrop s-' + view.state + '" data-row="' + row.id + '"' + (openMatches[row.id] ? ' open' : '') + '><summary><span class="vd-lead">' + esc(view.summaryLead) + '</span> <span class="vd-status">' + esc(view.summaryStatus) +
+        '</span><span class="vd-toggle" aria-hidden="true"></span></summary>' + view.groups.map(function (g) { return groupHtml(g, row.id); }).join('') + '</details>');
     }
     return out.join('');
   }

@@ -81,7 +81,10 @@
     var kinds = groups.map(function (g) { return COUNT_NAME[g.type] + ' ' + g.items.length; }).join(', ');
     var status = state === 'picked' ? 'выбрано вами: ' + inCalc.label + ', ' + inCalc.priceText
       : state === 'auto' ? 'в расчёте: ' + inCalc.label + ', ' + inCalc.priceText : 'в расчёте ничего — выберите предложение';
-    return { total: total, groups: groups, state: state, summaryText: total ? 'Предложения: ' + total + ' (' + kinds + ') · ' + status : '' };
+    // Две части: что найдено и что в расчёте — страница красит их по-разному; вместе — summaryText
+    var lead = total ? 'Предложения по данной позиции: ' + total + ' (' + kinds + ')' : '';
+    var tail = total ? status : '';
+    return { total: total, groups: groups, state: state, summaryLead: lead, summaryStatus: tail, summaryText: total ? lead + ' · ' + tail : '' };
   }
 
   var api = { view: view, GROUPS: GROUPS };
