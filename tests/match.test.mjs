@@ -26,6 +26,23 @@ describe('gradeGroup — равенство марок', () => {
     ['S500', 'А500С', 'A500C', 'А400', 'А-III', 'кл А3 А400;500'].forEach((g) => assert.equal(M.gradeGroup(g), 'a500', g));
     ['S240', 'А240', 'А1', 'A-I', 'кл А1 А240', 'кл А1 А240С'].forEach((g) => assert.equal(M.gradeGroup(g), 'a240', g));
   });
+  // Равенства нержавеющих марок подтверждены Андреем 2026-12-16: американская и российская марка одной стали — одно и то же
+  test('нержавейка: AISI 304 = 08Х18Н10, AISI 321 = 12Х18Н10Т, AISI 316 = 10Х17Н13М2Т (и в другом написании)', () => {
+    for (const g of ['AISI 304', 'AISI304', 'aisi 304', '08Х18Н10', '08X18H10', '08х18н10']) assert.equal(M.gradeGroup(g), M.gradeGroup('AISI 304'), g);
+    for (const g of ['AISI 321', 'AISI321', '12Х18Н10Т', '12X18H10T']) assert.equal(M.gradeGroup(g), M.gradeGroup('AISI 321'), g);
+    for (const g of ['AISI 316', '10Х17Н13М2Т', '10X17H13M2T']) assert.equal(M.gradeGroup(g), M.gradeGroup('AISI 316'), g);
+  });
+  test('нержавейка: разные стали друг другу не равны; 304L — не 304 (другая сталь, с малым углеродом)', () => {
+    const groups = ['AISI 304', 'AISI 321', 'AISI 316'].map((g) => M.gradeGroup(g));
+    assert.equal(new Set(groups).size, 3);
+    assert.notEqual(M.gradeGroup('AISI 304L'), M.gradeGroup('AISI 304'));
+    assert.notEqual(M.gradeGroup('08Х18Н10'), M.gradeGroup('12Х18Н10Т'));
+    assert.notEqual(M.gradeGroup('AISI 430'), M.gradeGroup('AISI 304'));
+  });
+  test('нержавейка: равенство не задевает рядовые группы (Ст3, 09Г2С)', () => {
+    assert.equal(M.gradeGroup('Ст3'), 'st3');
+    assert.equal(M.gradeGroup('09Г2С'), '09g2s');
+  });
   test('по префиксу не равняем: «Ст3сп5 полимер», «Ст3 ГОСТ 14637», «Ст3 К» — не Ст3', () => {
     ['Ст3сп5 полимер', 'Ст3 ГОСТ 14637', 'Ст3 К', 'Ст35', 'Ст20'].forEach((g) => assert.notEqual(M.gradeGroup(g), 'st3', g));
   });
@@ -192,6 +209,16 @@ describe('compare — вид проката и металл', () => {
     const st = mc({ key: 'sheet:2 мм', metal: 'stainless', grade: 'AISI 304', cut: '1,25×2,5' });
     assert.equal(M.compare(want('Лист 2 мм 1 т'), st).level, null);
     assert.equal(M.compare(want('Лист нерж 2 мм 1 т'), mc({ key: 'sheet:2 мм', grade: 'Ст3' })).level, null);
+  });
+  test('нержавейка: запрос AISI 304 — позиция 08Х18Н10 это совпадение, а 12Х18Н10Т — другое предложение (другая сталь)', () => {
+    const w = want('Лист нерж AISI 304 2 мм 1 т');
+    const it = (grade) => mc({ key: 'sheet:2 мм', metal: 'stainless', grade });
+    assert.equal(M.compare(w, it('08Х18Н10')).level, 'match');
+    assert.equal(M.compare(w, it('08X18H10')).level, 'match');
+    assert.equal(M.compare(w, it('AISI 304')).level, 'match');
+    const r = M.compare(w, it('12Х18Н10Т'));
+    assert.equal(r.level, 'similar');
+    assert.ok(r.diffs.some((d) => /марка 12Х18Н10Т вместо AISI 304/.test(d)), r.diffs.join('; '));
   });
   test('нержавейка: марка не указана в заявке или в прайсе → только похожее, без assumedGrade', () => {
     const st = mc({ key: 'sheet:2 мм', metal: 'stainless', grade: 'AISI 304', cut: '1,25×2,5' });
