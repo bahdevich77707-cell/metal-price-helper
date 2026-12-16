@@ -87,3 +87,47 @@ describe('#27: то же слово в спецпредложении поста
     assert.equal(it.key, 'sheet-zinc:1 мм');
   });
 });
+
+// Покрытие цинка «Z140» (класс по EN 10346: Z100, Z140, Z275…) — это не размер. Раньше «Лист Z140 1 мм» читался как лист толщиной
+// 140 мм, а «Лист оцинкованный Z275 …» — толщиной 275 мм, и тонны не считались (покрытие вырезалось только у «Zn140» и «Ц100»)
+describe('покрытие цинка Z140: класс покрытия, а не размер', () => {
+  const cases = [
+    ['Лист Z140 1 мм — 5 т', 'sheet-zinc:1 мм'],
+    ['Лист 1 мм Z140 — 5 т', 'sheet-zinc:1 мм'],
+    ['Лист Z 140 1 мм — 5 т', 'sheet-zinc:1 мм'],
+    ['Лист оцинкованный Z275 0,7х1250х2500 — 3 т', 'sheet-zinc:0,7 мм 1,25×2,5'],
+    ['Лист ГЦ Z100 2 мм — 1 т', 'sheet-zinc:2 мм'],
+    ['Лист оцинк. Z140 1 мм — 5 т', 'sheet-zinc:1 мм'],
+    ['Лист Z275 1,5х1250х2500 — 2 т', 'sheet-zinc:1,5 мм 1,25×2,5']
+  ];
+  for (const [line, key] of cases) {
+    test(line + ' → ' + key, () => {
+      const p = Parse.parseLine(line);
+      assert.equal(p.key, key);
+      assert.notEqual(p.tons, null, 'тонны считаются');
+    });
+  }
+
+  test('тонны верные: «Лист Z140 1 мм — 5 т» — 5 т', () => assert.equal(Parse.parseLine('Лист Z140 1 мм — 5 т').tons, 5));
+
+  test('покрытие Z140 сверяется с Zn140 в прайсе: то же покрытие — совпадение, другое — нет', () => {
+    const z = (text) => ({ key: 'sheet-zinc:1 мм', kind: 'sheet', name: 'x', grade: null, variant: null, metal: 'steel', cut: null, special: null,
+      price: 90000, text, source: { type: 'mc', label: 'Прайс МС', date: '2026-12-10', stale: false } });
+    const w = want('Лист Z140 1 мм — 5 т');
+    assert.equal(Match.compare(w, z('СТАЛЬ ЛИСТОВАЯ ОЦИНКОВАННАЯ: н/обр Zn140 1')).level, 'match');
+    const other = Match.compare(w, z('СТАЛЬ ЛИСТОВАЯ ОЦИНКОВАННАЯ: н/обр Zn275 1'));
+    assert.equal(other.level, 'similar');
+    assert.ok(other.diffs.some((d) => /покрытие Zn275 вместо Zn140/.test(d)), other.diffs.join('; '));
+  });
+
+  test('в спецпредложении «Лист Z140 1 мм» — тоже оцинкованный лист толщиной 1 мм', () => {
+    const book = { sheets: [{ name: 'Л1', rows: [['Номенклатура', 'Цена'], ['Лист Z140 1 мм', 80000]] }] };
+    assert.equal(Offer.parseOffer(book, 'СП Тест.xlsx').items[0].key, 'sheet-zinc:1 мм');
+  });
+
+  test('чёрный лист и настоящая толщина 140 мм не задеты', () => {
+    assert.equal(Parse.parseLine('Лист 140 мм — 5 т').key, 'sheet:140 мм');
+    assert.equal(Parse.parseLine('Лист 3 мм — 5 т').key, 'sheet:3 мм');
+    assert.equal(Parse.parseLine('Лист Zn140 1 мм — 5 т').key, 'sheet-zinc:1 мм');
+  });
+});
