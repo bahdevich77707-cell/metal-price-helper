@@ -77,11 +77,25 @@
     GRADE_GROUPS.push([e[0], new RegExp('^(?:' + names.join('|') + ')$')]);
   });
 
+  // Нержавеющий лист в прайсе МС (решение Андрея 2026-12-16, вариант 1): марка — длинная строка «х/к н/с AISI 304 (08Х18Н10) 2B
+  // (матовый)», то есть прокат + тип + сталь + синоним + отделка + плёнка. Сталь — это AISI-номер (с буквой: 304L, 316Ti — другие
+  // стали) или русская марка с «Н» внутри строки; по ней и сравниваем, а отделку и прокат — отдельно (stainlessDiffs)
+  var AISI_IN = /AISI\s?(\d{3}[A-Za-z]{0,2})/i;
+  var RU_STAINLESS_IN = /(?:^|[^А-ЯЁа-яё\d])(\d{1,2}[ХX]\d{1,2}[НH]\d{1,2}(?:[ТБМTBM]\d?){0,2})(?![\dA-Za-zА-ЯЁа-яё])/;
+  function stainlessSteelOf(grade) {
+    var t = String(grade), a = AISI_IN.exec(t);
+    if (a) return 'AISI ' + a[1];
+    var r = RU_STAINLESS_IN.exec(t);
+    return r ? r[1] : null;
+  }
+
   /** Марка → группа ('st3', '09g2s', 'a500', 'a240', 'aisi304'…) или нормализованное написание; нет марки — null */
   function gradeGroup(grade) {
     if (grade === null || grade === undefined || !String(grade).trim()) return null;
     var g = normGrade(grade);
     for (var i = 0; i < GRADE_GROUPS.length; i++) if (GRADE_GROUPS[i][1].test(g)) return GRADE_GROUPS[i][0];
+    var steel = stainlessSteelOf(grade);
+    if (steel && normGrade(steel) !== g) return gradeGroup(steel);
     return g;
   }
 
@@ -218,6 +232,45 @@
   // Ст3, 09Г2С или марки нет (рядовая Ст3): назвал клиент другую сталь — её запрос это правило не режет
   var BLACK_SHEET_GRADES = ['st3', '09g2s'];
 
+  // Отделка нержавеющего листа: 2B матовый, 4N шлифованный, BA зеркальный, No1 горячекатаный, DECO рельефный; плёнка (+PE, +LPE,
+  // +PI) не в счёт. Код — только отдельным словом, с обеих сторон не буква и не цифра (иначе «ВАЯ» в заглавном «ЛИСТОВАЯ» из названия
+  // раздела прайса давало ложное «BA»). Кириллические «В» и «А» («2В», «ВА») — те же буквы. Слово («матовый») — то же, что код
+  var NB = '(?:^|[^A-Za-zА-ЯЁа-яё\\d])', NA = '(?![A-Za-zА-ЯЁа-яё\\d])';
+  var FINISHES = [
+    ['2B', new RegExp(NB + '2[BВ]' + NA + '|матов', 'i')], ['4N', new RegExp(NB + '4N' + NA + '|шлиф', 'i')],
+    ['BA', new RegExp(NB + '[BВ][AА]' + NA + '|зерк', 'i')], ['No1', new RegExp('(?:^|[^A-Za-zА-ЯЁа-яё])(?:No\\.?\\s?1|N1|№\\s?1)(?!\\d)', 'i')],
+    ['DECO', /DECO\d/i]
+  ];
+  var FINISH_NAME = { '2B': '2B матовый', '4N': '4N шлифованный', BA: 'BA зеркальный', No1: 'No1 (горячекатаный)', DECO: 'DECO (рельефный)' };
+  function finishOf(text) {
+    var t = String(text || '');
+    for (var i = 0; i < FINISHES.length; i++) if (FINISHES[i][1].test(t)) return FINISHES[i][0];
+    return null;
+  }
+  // Прокат: «г/к» / «х/к» (у нержавейки в прайсе — первым словом марки)
+  function rollingOf(text) {
+    var t = String(text || '');
+    if (/(?:^|[^А-ЯЁа-яё])г\/к(?![А-ЯЁа-яё])|горячекат/i.test(t)) return 'г/к';
+    return /(?:^|[^А-ЯЁа-яё])х\/к(?![А-ЯЁа-яё])|холоднокат/i.test(t) ? 'х/к' : null;
+  }
+  var STAINLESS_RIFLED = /TEAR\s*PLATE|рифл/i;
+
+  /** Нержавеющий лист: отделка и прокат. Названы в заявке — должны совпасть; не названа отделка — не отличие (out.finishOpen:
+      отделку клиент не назвал, findFor скажет об этом менеджеру и покажет вилку цен) */
+  function stainlessDiffs(want, item, out) {
+    var diffs = [], wt = String(want.text || want.name || ''), it = String(item.grade || '') + ' ' + String(item.text || '');
+    var wf = finishOf(wt), itf = finishOf(it);
+    if (wf) {
+      if (!itf) diffs.push('отделка в прайсе не указана');
+      else if (itf !== wf) diffs.push('отделка ' + FINISH_NAME[itf] + ' вместо ' + FINISH_NAME[wf]);
+    } else {
+      out.finishOpen = true;
+    }
+    var wr = rollingOf(wt), ir = rollingOf(item.grade);
+    if (wr && ir && wr !== ir) diffs.push(ir + ' вместо ' + wr);
+    return diffs;
+  }
+
   function gradeDiffs(w, want, item, offer, out) {
     var steel = w.metal === 'steel';
     var ordinary = ordinaryFor(want, w);
@@ -244,7 +297,7 @@
       onlyCut — отличается только раскрой листа (cutUnknown — у позиции раскрой не указан): так findFor отличает
       альтернативный раскрой и ценовой ориентир от прочего «похожего» */
   function compare(want, item, given) {
-    var none = { level: null, diffs: [], assumedGrade: null, cutUnknown: false, onlyCut: false };
+    var none = { level: null, diffs: [], assumedGrade: null, cutUnknown: false, onlyCut: false, finishOpen: false };
     if (!want || want.nonMetal || !want.key || want.kind === 'other' || !item || !item.key) return none;
     var w = wantFacts(want, given), offer = isOffer(item);
     var it = splitKey(item.key, item.cut);
@@ -257,11 +310,15 @@
     var im = item.metal || 'steel';
     if (categoryOf(im, item.variant, it.base) !== categoryOf(w.metal, w.variant, w.base)) return none;
     if (im !== w.metal) diffs.push(METAL_NAME[im][0] + ' вместо ' + METAL_NAME[w.metal][1]);
+    var stainlessSheet = categoryOf(w.metal, w.variant, w.base) === 'stainless' && /^sheet/.test(w.base);
     var iv = item.variant || null;
+    // Рифлёный нержавеющий лист в прайсе МС отмечен в марке («TEAR PLATE (рифлен.)»), а не разделом — это другой товар
+    if (!iv && stainlessSheet && STAINLESS_RIFLED.test(String(item.grade || '') + ' ' + String(item.text || ''))) iv = 'rifled';
     if (iv !== w.variant) diffs.push(variantDiff(want.kind, w.variant, iv, offer));
-    var out = { assumedGrade: null, cutUnknown: false };
+    var out = { assumedGrade: null, cutUnknown: false, finishOpen: false };
     diffs = diffs.concat(gradeDiffs(w, want, item, offer, out));
     if (out.hidden) return none;
+    if (stainlessSheet) diffs = diffs.concat(stainlessDiffs(want, item, out));
     var cutList = [];
     if (/^sheet/.test(w.base)) { cutList = cutDiffs(w, item, offer, out); diffs = diffs.concat(cutList); }
     if (/^sheet-zinc/.test(w.base)) diffs = diffs.concat(coatingDiffs(want, item, offer, !!given));
@@ -269,7 +326,7 @@
     if (item.special) diffs.push(item.special);
     if (item.price === null || item.price === undefined) diffs.push(item.priceNote || 'нет цены за тонну');
     return { level: diffs.length ? 'similar' : 'match', diffs: diffs, assumedGrade: out.assumedGrade,
-      cutUnknown: out.cutUnknown, onlyCut: cutList.length > 0 && diffs.length === cutList.length };
+      cutUnknown: out.cutUnknown, onlyCut: cutList.length > 0 && diffs.length === cutList.length, finishOpen: out.finishOpen };
   }
 
   // Цены МС в заявке: разрыв больше 10% между соседними по цене строками — дальше другой товар
@@ -282,6 +339,25 @@
   }
 
   function spaced(x) { return String(Math.round(x)).replace(/\B(?=(\d{3})+$)/g, ' '); }
+
+  /** Подсказка, когда у нержавеющего листа в заявке нет отделки (вариант 1, Андрей 2026-12-16): все отделки той же стали — точные,
+      менеджеру — «уточните у клиента», вилка цен и какие отделки есть. matches — точные совпадения из СП и прайса МС */
+  function finishHint(matches) {
+    var text = 'Отделка листа в заявке не указана — уточните у клиента';
+    var priced = matches.filter(function (x) { return x.price !== null && x.price !== undefined; });
+    var names = [];
+    matches.forEach(function (x) {
+      var f = finishOf(String(x.grade || '') + ' ' + String(x.text || ''));
+      if (f && names.indexOf(FINISH_NAME[f]) < 0) names.push(FINISH_NAME[f]);
+    });
+    var list = names.length ? ' (' + names.join(', ') + ')' : '';
+    if (!priced.length) return text + list;
+    var offers = priced.map(isOffer);
+    var where = offers.every(Boolean) ? 'в СП' : offers.some(Boolean) ? 'в СП и прайсе МС' : 'в прайсе МС';
+    var prices = priced.map(function (x) { return x.price; });
+    var low = Math.min.apply(null, prices), high = Math.max.apply(null, prices);
+    return low === high ? text + list : text + '; ' + where + ' цены от ' + spaced(low) + ' до ' + spaced(high) + ' ₽/т' + list;
+  }
 
   /** Подсказка, когда у оцинкованного листа в заявке нет покрытия: вилка цен по позициям, у которых
       отличается только оно (неконд и т. п. в вилку не входят) */
@@ -333,12 +409,13 @@
   function findFor(want, offers, mc) {
     var res = { offer: null, offerOthers: [], mc: null, mcRange: null, similar: [], hint: null, variants: [] };
     if (!want || want.nonMetal || !want.key || want.kind === 'other') return res;
-    var offerMatches = [], mcMatches = [], simOffer = [], simMc = [], assumed = null, raw = [];
+    var offerMatches = [], mcMatches = [], simOffer = [], simMc = [], assumed = null, raw = [], finishOpen = false;
     (offers || []).forEach(function (item) {
       var r = compare(want, item);
       if (r.assumedGrade) assumed = r.assumedGrade;
       if (!r.level) return;
       if (r.level === 'match') {
+        if (r.finishOpen) finishOpen = true;
         offerMatches.push(item);
         raw.push({ type: item.source && item.source.expired ? 'expired' : 'exact', item: item, diffs: [] });
       } else {
@@ -349,7 +426,7 @@
     (mc || []).forEach(function (item) {
       var r = compare(want, item);
       if (r.assumedGrade) assumed = r.assumedGrade;
-      if (r.level === 'match') mcMatches.push(item);
+      if (r.level === 'match') { mcMatches.push(item); if (r.finishOpen) finishOpen = true; }
       else if (r.level === 'similar') {
         simMc.push({ item: item, diffs: r.diffs });
         raw.push({ type: typeOfSimilar(r), item: item, diffs: r.diffs });
@@ -366,6 +443,9 @@
     var priced = mcMatches.filter(function (x) { return x.price !== null && x.price !== undefined; });
     var group = priced.slice(0, 1);
     for (var i = 1; i < priced.length && priced[i].price <= priced[i - 1].price * (1 + MC_PRICE_JUMP); i++) group.push(priced[i]);
+    // Нержавеющий лист без названной отделки: разброс цен по отделке законный (2B, шлифованный, зеркальный), это не «другой
+    // товар» — скачок цены не отрезает строки, берётся средняя по всем; вилку цен покажет подсказка
+    if (finishOpen) group = priced.slice();
     res.mc = group.length ? group[Math.floor(group.length / 2)] : null;
     res.mcRange = priced.length > 1 ? { min: group[0].price, max: group[group.length - 1].price, count: group.length,
       dropped: priced.length - group.length } : null;
@@ -382,6 +462,7 @@
     if (assumed) hints.push(NO_GRADE_HINT + assumed);
     if (want.kind === 'pipe' && wantFacts(want).assumedVariant) hints.push(NO_PIPE_KIND_HINT);
     if (want.seriesAssumed) hints.push(NO_CHANNEL_SERIES_HINT);
+    if (finishOpen && (offerMatches.length || mcMatches.length)) hints.push(finishHint(offerMatches.concat(mcMatches)));
     res.hint = hints.length ? hints.join('. ') : null;
     return res;
   }

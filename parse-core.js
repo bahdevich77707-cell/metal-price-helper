@@ -109,6 +109,12 @@
   // То же слово узнают match-core.js (ZINC) и offer-core.js (ZINC) — править все три вместе, их сверяет tests/zinc-words.test.mjs (#27)
   var ZINC_WORD = new RegExp('оцинк|(?:^|[^' + CYR + '])цинк|(?:^|[^' + CYR + '])(?:ГЦ|оц)\\.?(?![' + CYR + '])|Zn\\s?\\d', 'i');
   var COLD_WORD = /х\/к|холоднокат/i;
+  // Нержавейка в строке: слово, «AISI» или русская марка с «Н» (08Х18Н10). У неё своя отделка листа и свой «х/к» (см. ниже)
+  var STAINLESS_WORD = /нерж|AISI|\d{1,2}[ХX]\d{1,2}[НH]\d/i;
+  // Отделка нержавеющего листа: 2B (матовый), 4N (шлифованный), BA (зеркальный), No1 (горячекатаный), DECO1/8/9, с плёнкой
+  // «+PE», «+LPE», «+PI». Это не размер и не количество — иначе «2B» и «4N» ломают тонны. Учитывает отделку match-core
+  // по тексту строки. Кириллические «В» и «А» в «2В», «ВА» — те же буквы
+  var FINISH = new RegExp('(?:^|[^A-Za-z\\d' + CYR + '])((?:2[BВ]|4N|[BВ][AА]|No\\.?\\s?1|N1|№\\s?1|DECO\\d)(?:\\+[A-Za-z]{1,5})?)(?![A-Za-z\\d])', 'gi');
   // Марка по-ММК: «345-15-09Г2С-КП-ГС» — класс прочности, категория, марка, признаки
   var MMK_GRADE = new RegExp('(?:^|[^\\d])\\d{3}-\\d{1,2}-(\\d{2}[ГХСНДТЮФ]\\d?[ГХСНДТЮФ][А-ЯЁ\\d]*)(?:-[А-ЯЁ]{1,3})*', 'g');
   // Марка стали: С245, С255-4, 09Г2С, 09Г2С-15, 10ХСНД, Ст3сп, ст3сп/пс5, «ст3 пс 5», Ст3сп-5, 08пс
@@ -459,6 +465,7 @@
     work = cut(work, STANDARD, function (m) { addGost(m[0].replace(/\s+/g, ' ').trim()); });
     work = cut(work, ZINC_COAT, function () {}, 1);
     work = cut(work, STRENGTH_CLASS, function () {}, 1);
+    if (STAINLESS_WORD.test(line)) work = cut(work, FINISH, function () {}, 1);
     // Толщина листа в скобках (ММК) — до того, как скобки сотрутся
     var pt = kind.id === 'sheet' && PAREN_THICK.exec(work.slice(kind.end));
     work = cut(work, MMK_GRADE, function (m) { addGrade(m[1]); });
@@ -499,7 +506,9 @@
       if (!length) length = { from: mm / 1000, to: null };
     }
     var zinc = !!kind.zinc && ZINC_WORD.test(line);
-    var cold = kind.id === 'sheet' && !zinc && COLD_WORD.test(line);
+    // У чёрного листа х/к — отдельная позиция (своя цена), у нержавеющего — нет: в прайсе МС он тот же «лист», а прокат
+    // (х/к, г/к) match-core сверяет отдельно по тексту строки
+    var cold = kind.id === 'sheet' && !zinc && COLD_WORD.test(line) && !STAINLESS_WORD.test(line);
     var s = SIZES[kind.id](area, { match: kind.match, line: line, zinc: zinc, gosts: gosts, parenThick: pt ? num(pt[1]) : null });
     if (!s) return null;
     if (s.kind) kind = kindById(s.kind);
