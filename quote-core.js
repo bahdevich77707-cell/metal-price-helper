@@ -115,6 +115,11 @@
     // Цена в КП из СП с истёкшим сроком: клиенту её не отдать, пока поставщик не подтвердил (текст — из ядра помощника)
     var expiredItems = items.filter(function (x) { return x.expiredNote; });
     if (expiredItems.length) warnings.push(expiredItems[0].expiredNote + ' — в КП у ' + expiredItems.length + ' поз.');
+    // Курс не свежий: НБРБ не ответил, цена в КП посчитана по сохранённому на устройстве
+    var rateInfo = result.rateInfo;
+    if (rateInfo && rateInfo.source === 'nbrb-saved') {
+      warnings.push('Цена в КП посчитана по сохранённому курсу НБРБ на ' + rateInfo.saved.date + ' — НБРБ не ответил; обновите курс до отправки клиенту');
+    }
     // Менеджер сам выбрал предложение, которое не совпадает с заявкой точно (другой раскрой, ориентир): подтвердить до отправки
     var pickedItems = items.filter(function (x) { return x.pickNote; }).length;
     if (pickedItems) warnings.push('Цена в КП взята из вручную выбранного предложения, отличающегося от заявки (другой раскрой, ориентир и т. п.) — в КП у ' + pickedItems + ' поз. — подтвердите у поставщика');

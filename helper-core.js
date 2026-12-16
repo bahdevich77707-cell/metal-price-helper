@@ -146,22 +146,36 @@
       (тесты), 'loading' — ждём, 'failed' — не ответил, иначе ответ api.nbrb.by как есть;
       ответ, не похожий на курс рубля, — как отказ. Свой курс — всё, что вписал менеджер,
       кроме того же числа, что у НБРБ. missing — почему курса нет, null — курс есть. */
+  /** Сохранённый на устройстве последний ответ НБРБ { resp, savedAt } → курс, если он годится: ответ похож на курс рубля и
+      не старше nbrbSavedMaxDays дней. Иначе null (мусор из памяти устройства не берём). */
+  function savedRate(saved, today, cfg) {
+    var n = saved && typeof saved === 'object' ? nbrbRate(saved.resp, cfg) : null;
+    if (!n) return null;
+    var age = daysBetween(n.date.split('.').reverse().join('-'), today);
+    return age <= cfg.nbrbSavedMaxDays ? n : null;
+  }
+
   function rateFor(state, cfg) {
     var nbrb = nbrbRate(state.nbrb, cfg);
     var status = nbrb ? 'ok' : state.nbrb === 'loading' ? 'loading'
       : state.nbrb === null || state.nbrb === undefined ? null : 'failed';
     var typed = parseInput(state.rate);
     var manual = !isBlank(state.rate) && !(nbrb && typed === nbrb.rate);
-    var rate = manual ? typed : nbrb ? nbrb.rate : null;
+    // НБРБ не ответил — последний сохранённый курс (state.nbrbSaved). Пока ответа ждём, его не подставляем
+    var saved = !nbrb && status === 'failed' ? savedRate(state.nbrbSaved, state.today || localToday(), cfg) : null;
+    var rate = manual ? typed : nbrb ? nbrb.rate : saved ? saved.rate : null;
     var wait = NBRB_WAIT[status] || null;
-    var label = !manual ? (nbrb ? 'Курс НБРБ на ' + nbrb.date : wait || '')
+    var label = !manual ? (nbrb ? 'Курс НБРБ на ' + nbrb.date
+      : saved ? 'Курс НБРБ на ' + saved.date + ' — сохранён на этом устройстве: НБРБ сейчас не отвечает' : wait || '')
       : 'Свой курс' + (nbrb ? ' · НБРБ на ' + nbrb.date + ': ' + nbrb.text : status === 'failed' ? ' · НБРБ не ответил' : '');
     var missing = rate !== null ? null : manual ? 'Курс не похож на число — пример: 3,65' : wait || 'Впишите курс НБРБ';
     return { rate: rate, missing: missing, info: {
-      source: manual ? 'manual' : nbrb ? 'nbrb' : null, nbrbStatus: status, nbrb: nbrb, label: label,
-      // Подпись красная, когда курса нет и ждать нечего
-      alert: rate === null && status !== 'loading',
-      canRestoreNbrb: manual && nbrb !== null
+      source: manual ? 'manual' : nbrb ? 'nbrb' : saved ? 'nbrb-saved' : null, nbrbStatus: status, nbrb: nbrb, saved: saved, label: label,
+      // Подпись красная, когда курса нет и ждать нечего, и когда взят сохранённый, а не свежий
+      alert: (rate === null && status !== 'loading') || (!manual && !!saved),
+      canRestoreNbrb: manual && nbrb !== null,
+      // НБРБ не ответил — можно повторить запрос
+      canRetry: status === 'failed'
     } };
   }
 
@@ -450,6 +464,7 @@
     var info = rated.info, per = ' BYN за ' + cfg.rateScale + ' RUB';
     if (rated.rate === null) return 'Курса нет: ' + midSentence(rated.missing);
     if (info.source === 'nbrb') return 'Курс НБРБ на ' + info.nbrb.date + ': ' + info.nbrb.text + per + ' — подставлен сам';
+    if (info.source === 'nbrb-saved') return 'Сохранённый курс НБРБ на ' + info.saved.date + ': ' + info.saved.text + per + ' — НБРБ не ответил, взят последний сохранённый';
     return 'Курс свой, вписан вручную: ' + commaDecimal(rated.rate) + per + (info.nbrb ? ' (НБРБ на ' + info.nbrb.date + ': ' + info.nbrb.text + ')'
       : info.nbrbStatus === 'failed' ? ' (НБРБ не ответил)' : '');
   }
@@ -496,6 +511,7 @@
     var info = rated.info;
     if (rated.rate === null) return 'Курс: нет';
     var rate = 'Курс: ' + commaDecimal(rated.rate) + ' BYN за ' + cfg.rateScale + ' RUB';
+    if (info.source === 'nbrb-saved') return rate + ' — сохранённый НБРБ на ' + info.saved.date + ' (НБРБ не ответил)';
     return info.source === 'nbrb' ? rate + ' — НБРБ на ' + info.nbrb.date : rate + ' — свой, вписан вручную';
   }
 
@@ -604,6 +620,9 @@
     var recognized = weighed.length;
     var warnings = [];
     if (rated.missing) warnings.push(rated.missing);
+    if (rated.info.source === 'nbrb-saved') {
+      warnings.push('НБРБ не ответил — расчёт по сохранённому курсу на ' + rated.info.saved.date + ': проверьте курс (кнопка «Повторить запрос курса») или впишите свой');
+    }
     // Источники давно не обновлялись (SourcesCore.freshness) — цена из СП и МС может быть не та, что у коллег
     if (sources.warning) warnings.push(sources.warning);
     // Без цены и с устаревшей ценой — весь металл в расчёте, и с весом, и без

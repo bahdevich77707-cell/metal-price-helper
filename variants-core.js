@@ -20,6 +20,9 @@
 
   var NBSP = ' ';
 
+  // Как назвать группу в заголовке выпадающего списка: «точных 3», «альтернативных раскроев 6»
+  var COUNT_NAME = { exact: 'точных', expired: 'просроченных', 'alt-cut': 'альтернативных раскроев', reference: 'ориентиров', other: 'других' };
+
   /** 80000 → «80 000» (неразрывный пробел), 0.024 → «0,024»: до трёх знаков, лишние нули не нужны */
   function num(x) {
     var p = String(Math.round(x * 1000) / 1000).split('.');
@@ -69,7 +72,16 @@
           canPick: !!v.id && v.price !== null && !v.inCalc, canUnpick: picked };
       }) });
     });
-    return { total: groups.reduce(function (n, g) { return n + g.items.length; }, 0), groups: groups };
+    var total = groups.reduce(function (n, g) { return n + g.items.length; }, 0);
+    // Заголовок выпадающего списка под позицией: сколько предложений, что в расчёте и нужно ли выбирать. Список свёрнут, чтобы
+    // не листать до следующей позиции, — поэтому состояние выбора должно быть видно из заголовка
+    var inCalc = null, state = total ? 'none' : 'empty';
+    groups.forEach(function (g) { g.items.forEach(function (it) { if (it.inCalc && !inCalc) inCalc = it; }); });
+    if (inCalc) state = inCalc.picked ? 'picked' : 'auto';
+    var kinds = groups.map(function (g) { return COUNT_NAME[g.type] + ' ' + g.items.length; }).join(', ');
+    var status = state === 'picked' ? 'выбрано вами: ' + inCalc.label + ', ' + inCalc.priceText
+      : state === 'auto' ? 'в расчёте: ' + inCalc.label + ', ' + inCalc.priceText : 'в расчёте ничего — выберите предложение';
+    return { total: total, groups: groups, state: state, summaryText: total ? 'Предложения: ' + total + ' (' + kinds + ') · ' + status : '' };
   }
 
   var api = { view: view, GROUPS: GROUPS };

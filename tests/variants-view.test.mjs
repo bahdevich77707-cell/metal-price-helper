@@ -179,3 +179,46 @@ describe('VariantsCore.view: дата документа', () => {
     assert.equal(it.price, 80000);
   });
 });
+
+// Выпадающий список под позицией (2026-12-16, замечание Андрея): список свёрнут, чтобы не листать до следующей позиции;
+// заголовок говорит, сколько предложений, что в расчёте и нужно ли выбирать.
+describe('VariantsCore.view: заголовок выпадающего списка', () => {
+  const NB = '\u00a0';
+  const exactA = () => [item('1,5×6', 80000, A), item('1,5×6', 78500, B), item('2×6', 82000, A), item(null, 79000, A)];
+  const LINE_2x6 = 'Лист 6 мм 2000х6000 Ст3 — 10 т';
+
+  test('есть точное: «Предложения: N (по видам) · в расчёте: поставщик, цена»', () => {
+    const v = V.view(rowOf(exactA()));
+    assert.equal(v.state, 'auto');
+    assert.match(v.summaryText, /^Предложения: 4 \(точных 2, альтернативных раскроев 1, ориентиров 1\)/);
+    assert.match(v.summaryText, new RegExp('в расчёте: СП Б, 78' + NB + '500' + NB + '₽/т$'));
+  });
+
+  test('точного нет, есть только альтернативы — так и сказано: «в расчёте ничего — выберите предложение»', () => {
+    const v = V.view(rowOf([item('1,5×6', 80000, A), item('1,5×3', 83000, A)], [], {}, LINE_2x6));
+    assert.equal(v.state, 'none');
+    assert.match(v.summaryText, /^Предложения: 2 \(альтернативных раскроев 2\) · в расчёте ничего — выберите предложение$/);
+  });
+
+  test('выбрано менеджером — «выбрано вами: …»', () => {
+    const list = exactA();
+    const id = V.view(rowOf(list, [], {}, LINE_2x6)).groups.find((g) => g.type === 'alt-cut').items[0].id;
+    const v = V.view(rowOf(list, [], { 0: { pick: id } }, LINE_2x6));
+    assert.equal(v.state, 'picked');
+    assert.match(v.summaryText, /· выбрано вами: СП Б, 78\s500\s₽\/т$/, 'первое по цене альтернативное — СП Б');
+  });
+
+  test('предложений нет — заголовка нет (список не показывается)', () => {
+    const v = V.view(rowOf([]));
+    assert.equal(v.total, 0);
+    assert.equal(v.summaryText, '');
+    assert.equal(v.state, 'empty');
+  });
+
+  test('вид в заголовке: просроченные и «другие» тоже считаются', () => {
+    const old = src('fe', 'СП Старое', { expired: true, validTo: '2026-11-27' });
+    const v = V.view(rowOf([item('1,5×6', 80000, old), item('1,5×6', 90000, A, { grade: '09Г2С', text: 'Лист г/к 6 мм 09Г2С 1,5×6' })]));
+    assert.match(v.summaryText, /просроченных 1/);
+    assert.match(v.summaryText, /других 1/);
+  });
+});

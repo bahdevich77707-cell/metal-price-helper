@@ -17,12 +17,29 @@ describe('страница помощника', () => {
     assert.ok(!/<span class="match" id="match-/.test(html), 'в ячейке цены блока подбора больше нет');
   });
 
-  test('предложений показывается сколько найдено: лимита «три» и свёрнутых групп нет', () => {
+  // Решение Андрея 2026-12-16 (замечание с сайта): предложения под позицией — выпадающий список, свёрнутый по умолчанию,
+  // чтобы не листать до следующей позиции; лимита «три» по-прежнему нет — внутри все предложения
+  test('предложения под позицией — выпадающий список: заголовок с итогом, без лимита «три», группы внутри не свёрнуты', () => {
     assert.ok(!/similar\.slice\(0, 3\)/.test(html), 'срез до трёх убран');
     assert.ok(!/…и ещё похожих/.test(html));
     const block = html.slice(html.indexOf('function matchHtml'), html.indexOf('function mcButton'));
-    assert.ok(!/<details/.test(block), 'группы не свёрнуты: другие предложения тоже раскрыты');
+    assert.equal((block.match(/<details/g) || []).length, 1, 'один выпадающий список на позицию, группы внутри него не прячутся');
+    assert.match(block, /<details class="vdrop s-' \+ view\.state/);
+    assert.match(block, /esc\(view\.summaryText\)/);
     assert.match(block, /VariantsCore\.view\(row\)/);
+  });
+
+  test('раскрыт или свёрнут — запоминается и переживает перерисовку; выбрал предложение — список сворачивается', () => {
+    assert.match(html, /var openMatches = \{\};/);
+    assert.match(html, /openMatches\[row\.id\] \? ' open' : ''/);
+    assert.match(html, /addEventListener\('toggle', function \(e\) \{[\s\S]*?openMatches\[d\.getAttribute\('data-row'\)\] = d\.open;[\s\S]*?\}, true\);/);
+    assert.match(html, /openMatches\[pickRowId\] = false;/);
+  });
+
+  test('у позиции без цены, но с предложениями — «точной цены нет» и кнопка «Выбрать из N предложений»', () => {
+    assert.match(html, /data-open="' \+ row\.id \+ '">Выбрать из ' \+ row\.variants\.length/);
+    assert.match(html, /'точной цены нет'/);
+    assert.match(html, /var opener = e\.target\.closest\('\[data-open\]'\);/);
   });
 
   test('у предложения: файл со ссылкой, кнопки «Взять в расчёт» и «Вернуть автоматический выбор»', () => {
@@ -37,6 +54,16 @@ describe('страница помощника', () => {
     assert.ok(!/row\.id \+ 1|x\.id \+ 1/.test(html), 'номер строки письма не показывается как номер позиции');
     assert.match(html, /var no = row\.no,/);
     assert.match(html, /склеено из ' \+ row\.joined \+ ' строк письма/);
+  });
+
+  // НБРБ не всегда отвечает (2026-12-16 не отвечал вовсе): запасной курс, повторы и кнопка
+  test('курс НБРБ: до трёх попыток, первый отказ сразу включает сохранённый курс, удачный ответ запоминается, есть «Повторить запрос курса»', () => {
+    assert.match(html, /NBRB_RETRY_DELAYS_MS = \[3000, 8000\]/);
+    assert.match(html, /if \(state\.nbrb === 'loading'\) \{ state\.nbrb = 'failed'; renderNumbers\(\); \}/);
+    assert.match(html, /localStorage\.setItem\(NBRB_SAVED_KEY, JSON\.stringify\(state\.nbrbSaved\)\)/);
+    assert.match(html, /nbrb: 'loading', nbrbSaved: loadNbrbSaved\(\)/);
+    assert.match(html, /<button[^>]*id="rate-retry"[^>]*hidden>Повторить запрос курса<\/button>/);
+    assert.match(html, /window\.addEventListener\('online'/);
   });
 
   test('только свои скрипты по порядку зависимостей и существуют: ядра читают друг друга из window', () => {

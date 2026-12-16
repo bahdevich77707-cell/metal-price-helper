@@ -78,7 +78,15 @@ tr.match-row > td { padding: 0 6px 12px; }
 .match .link-btn { min-height: 32px; font-size: .875rem; }
 .match .tag { display: inline-block; padding: 0 6px; border-radius: 999px; font-size: .75rem; font-weight: 600; color: #fff; background: var(--brand); }
 .match .tag.best { background: #1B6E3A; }
-.v-total { font-weight: 600; color: var(--ink); }
+.vdrop { margin: 8px 0 0; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }
+.vdrop > summary { cursor: pointer; padding: 8px 12px; min-height: 40px; font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
+.vdrop > summary:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.vdrop.s-none { border-color: var(--warn); }
+.vdrop.s-none > summary { color: var(--warn); }
+.vdrop.s-picked > summary { color: #1B6E3A; }
+.vdrop[open] > summary { border-bottom: 1px solid var(--line); }
+.vdrop .vgroup { margin: 0; border: 0; border-top: 1px solid var(--line); border-radius: 0; }
+.vdrop .vgroup:first-of-type { border-top: 0; }
 .vgroup { margin: 8px 0 0; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }
 .vgroup h4 { margin: 0; font-size: .9375rem; color: var(--ink); }
 .vgroup .v-count { font-weight: 400; color: var(--muted); }
@@ -241,7 +249,8 @@ footer { padding: 24px 0 40px; }
     <label for="rate">Курс НБРБ, BYN за 100 RUB</label>
     <input class="rate" id="rate" type="text" inputmode="decimal" autocomplete="off" placeholder="например, 3,65" aria-describedby="rate-label">
     <p class="rate-note muted" aria-live="polite"><span id="rate-label"></span>
-      <button class="link-btn" type="button" id="rate-reset" hidden>Вернуть курс НБРБ</button></p>
+      <button class="link-btn" type="button" id="rate-reset" hidden>Вернуть курс НБРБ</button>
+      <button class="link-btn" type="button" id="rate-retry" hidden>Повторить запрос курса</button></p>
     <fieldset class="region" id="region">
       <legend>Откуда везём</legend>
       <label><input type="radio" name="region" value="moscow" checked> Москва и МО</label>
@@ -378,6 +387,12 @@ footer { padding: 24px 0 40px; }
   var $ = function (id) { return document.getElementById(id); };
   // Курс НБРБ: 'loading', пока ждём ответа, 'failed' — не ответил, иначе ответ api.nbrb.by как есть
   var NBRB_URL = 'https://api.nbrb.by/exrates/rates/RUB?parammode=2', NBRB_TIMEOUT_MS = 10000;
+  // НБРБ отвечает не всегда (2026-12-16 не отвечал вовсе): три попытки подряд, последний успешный ответ запоминаем —
+  // пока НБРБ молчит, ядро считает по нему (не старше nbrbSavedMaxDays дней) с красной пометкой
+  var NBRB_RETRY_DELAYS_MS = [3000, 8000], NBRB_SAVED_KEY = 'metal-price-helper.nbrb.v1';
+  function loadNbrbSaved() {
+    try { return JSON.parse(localStorage.getItem(NBRB_SAVED_KEY)); } catch (e) { return null; }
+  }
   // Память цен на этом устройстве: ключ позиции → { value, date, source }. Подсказки в заявке —
   // из памяти на момент открытия страницы; что запомнить по ценам этой заявки, решает ядро
   var MEMORY_KEY = 'metal-price-helper.prices.v1';
@@ -441,7 +456,7 @@ footer { padding: 24px 0 40px; }
   // Цена позиции в state.prices: строка — то, что вписал менеджер, объект — цена с датой (из памяти
   // или сохранённой заявки). Правки менеджера в state.edits: по id строки — поля, которые он поменял (см. evaluate в ядре)
   var state = { text: saved.text, prices: saved.prices, edits: saved.edits, rate: saved.rate, region: saved.region,
-    historyId: saved.historyId, quote: saved.quote, nbrb: 'loading', memory: loadMemory(), sources: { offers: [], mc: [], list: [] } };
+    historyId: saved.historyId, quote: saved.quote, nbrb: 'loading', nbrbSaved: loadNbrbSaved(), memory: loadMemory(), sources: { offers: [], mc: [], list: [] } };
 
   var fmt = function (x, d) { return x.toLocaleString('ru-RU', { maximumFractionDigits: d }); };
   var esc = function (s) {
@@ -474,6 +489,8 @@ footer { padding: 24px 0 40px; }
       it.warnings.map(function (w) { return '<div class="v-warn">' + esc(w) + '</div>'; }).join('') +
       (buttons ? '<div class="v-actions">' + buttons + '</div>' : '') + '</li>';
   }
+  // Какие выпадающие списки раскрыты (по номеру строки): блок подбора перерисовывается при каждой правке, состояние не должно слетать
+  var openMatches = {};
   function matchHtml(row) {
     var out = [];
     var view = window.VariantsCore.view(row);
@@ -494,13 +511,18 @@ footer { padding: 24px 0 40px; }
         ? '<button class="link-btn" type="button" data-pricefrom="mc-price" data-for="' + row.id + '">Взять цену МС вместо СП</button>'
         : '<button class="link-btn" type="button" data-pricefrom="offer" data-for="' + row.id + '">Вернуть цену СП</button>') + '</p>');
     }
-    if (view.total) out.push('<p class="v-total">Найдено предложений: ' + view.total + '</p>');
-    view.groups.forEach(function (g) {
-      out.push('<section class="vgroup vg-' + g.type + '" aria-label="' + esc(g.title) + '"><h4>' + esc(g.title) +
-        ' <span class="v-count">(' + g.items.length + ')</span></h4><p class="v-gnote">' + esc(g.note) + '</p><ul class="vlist">' +
-        g.items.map(function (it) { return variantHtml(it, row.id); }).join('') + '</ul></section>');
-    });
+    // Все предложения — выпадающим списком под позицией (замечание Андрея 2026-12-16: иначе до следующей позиции приходится
+    // листать). Свёрнут, пока не раскрыт; в заголовке — сколько предложений и что в расчёте. Предупреждения о цене выше — всегда видны
+    if (view.total) {
+      out.push('<details class="vdrop s-' + view.state + '" data-row="' + row.id + '"' + (openMatches[row.id] ? ' open' : '') + '><summary>' +
+        esc(view.summaryText) + '</summary>' + view.groups.map(function (g) { return groupHtml(g, row.id); }).join('') + '</details>');
+    }
     return out.join('');
+  }
+  function groupHtml(g, rowId) {
+    return '<section class="vgroup vg-' + g.type + '" aria-label="' + esc(g.title) + '"><h4>' + esc(g.title) +
+      ' <span class="v-count">(' + g.items.length + ')</span></h4><p class="v-gnote">' + esc(g.note) + '</p><ul class="vlist">' +
+      g.items.map(function (it) { return variantHtml(it, rowId); }).join('') + '</ul></section>';
   }
 
   function mcButton(row) {
@@ -510,16 +532,23 @@ footer { padding: 24px 0 40px; }
   }
 
   // Под полем цены: откуда цена и когда вписана, «нет цены» или подсказка из памяти
+  var offersWord = function (n) {
+    var m = n % 100, d = n % 10;
+    return m >= 11 && m <= 14 ? 'предложений' : d === 1 ? 'предложение' : d >= 2 && d <= 4 ? 'предложения' : 'предложений';
+  };
   function priceNote(row) {
     var bad = function (s) { return '<span class="bad">' + esc(s) + '</span>'; };
+    // Цены нет, а предложения есть (например, только другой раскрой): говорим, что точной цены нет, и ведём к выбору
+    var choose = row.price === null && row.variants.length
+      ? ' <button class="link-btn" type="button" data-open="' + row.id + '">Выбрать из ' + row.variants.length + ' ' + offersWord(row.variants.length) + '</button>' : '';
     if (row.hint) {
       return bad(row.priceNote) + ' · в памяти: ' + (row.hint.stale ? bad(row.hint.text) : esc(row.hint.text)) +
-        ' <button class="link-btn" type="button" data-accept="' + esc(row.key) + '">Подтвердить</button>';
+        ' <button class="link-btn" type="button" data-accept="' + esc(row.key) + '">Подтвердить</button>' + choose;
     }
     if (row.priceInfo) {
       return esc(row.priceInfo.sourceLabel + ', ' + row.priceInfo.dateText) + (row.priceNote ? ' · ' + bad(row.priceNote) : '');
     }
-    return bad(row.priceNote);
+    return bad(row.variants.length && row.price === null ? 'точной цены нет' : row.priceNote) + choose;
   }
 
   // Текст в буфер → обещание: true — скопировано. Буфер браузера — только на https; иначе старым
@@ -658,6 +687,7 @@ footer { padding: 24px 0 40px; }
     label.textContent = info.label;
     label.className = info.alert ? 'bad' : '';
     $('rate-reset').hidden = !info.canRestoreNbrb;
+    $('rate-retry').hidden = !info.canRetry;
     r.rows.forEach(function (row) {
       var price = $('pnote-' + row.id);
       // Состав строки (металл или нет) меняет только правка позиции — тогда таблица перерисована целиком
@@ -977,14 +1007,31 @@ footer { padding: 24px 0 40px; }
     if (e.target.getAttribute('data-field') === 'name') setTimeout(renderRows, 0);
     else renderNumbers();
   });
+  // Раскрыл или свернул список предложений — запоминаем (toggle не всплывает, поэтому слушаем на перехвате)
+  $('rows').addEventListener('toggle', function (e) {
+    var d = e.target;
+    if (d && d.classList && d.classList.contains('vdrop')) openMatches[d.getAttribute('data-row')] = d.open;
+  }, true);
   $('rows').addEventListener('click', function (e) {
     var link = e.target.closest('a[data-copy]');
     if (link) { toClipboard(link.getAttribute('data-copy')); return; } // ссылка откроет mc.ru сама
-    // Выбор варианта менеджером: id варианта (файл:номер позиции) лежит в правках строки и сохраняется вместе с заявкой
+    // «Выбрать из N предложений» у позиции без цены — раскрывает список под ней
+    var opener = e.target.closest('[data-open]');
+    if (opener) {
+      var openId = opener.getAttribute('data-open');
+      openMatches[openId] = true;
+      renderNumbers();
+      var drop = $('match-' + openId).querySelector('details');
+      if (drop) { drop.scrollIntoView({ block: 'nearest' }); drop.querySelector('summary').focus(); }
+      return;
+    }
+    // Выбор варианта менеджером: id варианта (файл:номер позиции) лежит в правках строки и сохраняется вместе с заявкой.
+    // Выбрал — список сворачивается (до следующей позиции не листать); итог выбора виден в заголовке и в цене строки
     var pick = e.target.closest('[data-pick], [data-unpick]');
     if (pick) {
       var pickRowId = pick.getAttribute('data-for');
-      if (pick.hasAttribute('data-pick')) editsOf(pickRowId).pick = pick.getAttribute('data-pick'); else delete editsOf(pickRowId).pick;
+      if (pick.hasAttribute('data-pick')) { editsOf(pickRowId).pick = pick.getAttribute('data-pick'); openMatches[pickRowId] = false; }
+      else delete editsOf(pickRowId).pick;
       renderNumbers();
       return;
     }
@@ -1197,14 +1244,41 @@ footer { padding: 24px 0 40px; }
 
   function nbrbDone(answer) {
     state.nbrb = answer;
+    // Годный ответ — в память устройства: когда НБРБ замолчит, расчёт пойдёт по нему (ядро проверит, что он похож на курс рубля)
+    if (answer && typeof answer === 'object' && H.evaluate(state).rateInfo.nbrb) {
+      state.nbrbSaved = { resp: answer, savedAt: new Date().toISOString() };
+      try { localStorage.setItem(NBRB_SAVED_KEY, JSON.stringify(state.nbrbSaved)); } catch (e) { /* приватный режим — без памяти */ }
+    }
     if (typedOwnRate()) renderNumbers(); else useNbrbRate();
   }
-  var abort = typeof AbortController === 'function' ? new AbortController() : null;
-  var timer = setTimeout(function () { if (abort) abort.abort(); nbrbDone('failed'); }, NBRB_TIMEOUT_MS);
-  fetch(NBRB_URL, abort ? { signal: abort.signal } : {})
-    .then(function (res) { if (!res.ok) throw new Error('НБРБ: ' + res.status); return res.json(); })
-    .then(function (json) { clearTimeout(timer); nbrbDone(json); })
-    .catch(function () { clearTimeout(timer); if (state.nbrb === 'loading') nbrbDone('failed'); });
+  // Запрос курса: до трёх попыток (10 секунд каждая, между ними 3 и 8 секунд). Первый же отказ — состояние 'failed': расчёт
+  // сразу идёт по сохранённому курсу (ждать 11 секунд впустую незачем), а попытки продолжаются тихо и заменят его свежим, если ответ придёт.
+  // manual — нажали «Повторить запрос курса»: прежний курс на время запроса не пропадает
+  function loadNbrb(manual) {
+    var btn = $('rate-retry');
+    if (manual === true) { btn.disabled = true; btn.textContent = 'Запрашиваем…'; } else { state.nbrb = 'loading'; renderNumbers(); }
+    var attempt = 0;
+    function finish() { btn.disabled = false; btn.textContent = 'Повторить запрос курса'; }
+    function failed() {
+      if (state.nbrb === 'loading') { state.nbrb = 'failed'; renderNumbers(); }
+      if (attempt <= NBRB_RETRY_DELAYS_MS.length) setTimeout(once, NBRB_RETRY_DELAYS_MS[attempt - 1]); else finish();
+    }
+    function once() {
+      attempt++;
+      var abort = typeof AbortController === 'function' ? new AbortController() : null;
+      // over — ответ этой попытки уже обработан: таймаут вызывает abort(), и fetch тут же отклоняется — второй раз не считаем
+      var over = false, timer = setTimeout(function () { if (over) return; over = true; if (abort) abort.abort(); failed(); }, NBRB_TIMEOUT_MS);
+      fetch(NBRB_URL, abort ? { signal: abort.signal } : {})
+        .then(function (res) { if (!res.ok) throw new Error('НБРБ: ' + res.status); return res.json(); })
+        .then(function (json) { if (over) return; over = true; clearTimeout(timer); finish(); nbrbDone(json); })
+        .catch(function () { if (over) return; over = true; clearTimeout(timer); failed(); });
+    }
+    once();
+  }
+  $('rate-retry').addEventListener('click', function () { loadNbrb(true); });
+  // Сеть вернулась, а курса так и нет — спрашиваем ещё раз
+  window.addEventListener('online', function () { if (state.nbrb === 'failed') loadNbrb(true); });
+  loadNbrb();
 })();
 </script>
 </body>
