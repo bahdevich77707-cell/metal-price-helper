@@ -69,12 +69,31 @@ td.price input { text-align: right; }
 tfoot td { font-weight: 700; border-bottom: 0; }
 .src { display: block; color: var(--muted); font-size: .875rem; font-weight: 400; }
 .bad { color: var(--warn); font-weight: 600; }
-.match { display: block; margin-top: 6px; font-size: .875rem; color: var(--muted); }
-.match > span { display: block; margin: 3px 0; overflow-wrap: anywhere; }
-.match .in-calc { color: var(--ink); font-weight: 600; }
-.match .tag { display: inline-block; padding: 0 6px; border-radius: 999px; font-size: .75rem; font-weight: 600; color: #fff; background: var(--brand); }
+tr.mrow > td { border-bottom: 0; }
+tr.match-row > td { padding: 0 6px 12px; }
+.match { font-size: .875rem; color: var(--muted); }
+.match:empty { display: none; }
+.match p { margin: 4px 0; overflow-wrap: anywhere; }
 .match .hint { padding: 2px 8px; border-radius: 6px; color: #5C4300; background: #FFF4D6; }
 .match .link-btn { min-height: 32px; font-size: .875rem; }
+.match .tag { display: inline-block; padding: 0 6px; border-radius: 999px; font-size: .75rem; font-weight: 600; color: #fff; background: var(--brand); }
+.match .tag.best { background: #1B6E3A; }
+.v-total { font-weight: 600; color: var(--ink); }
+.vgroup { margin: 8px 0 0; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }
+.vgroup h4 { margin: 0; font-size: .9375rem; color: var(--ink); }
+.vgroup .v-count { font-weight: 400; color: var(--muted); }
+.vgroup .v-gnote { margin: 2px 0 6px; }
+.vg-expired { border-color: #B42318; }
+.vlist { margin: 0; padding: 0; list-style: none; }
+.vlist .v { padding: 6px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.vlist .v:first-child { border-top: 0; }
+.vlist .v.in-calc { background: #F2F9F5; margin: 0 -8px; padding: 6px 8px; border-radius: 6px; }
+.v-price { color: var(--ink); font-size: 1rem; white-space: nowrap; }
+.v-what { color: var(--ink); }
+.v-meta { margin-top: 2px; }
+.v-warn { margin-top: 2px; color: var(--warn); font-weight: 600; }
+.v-actions { margin-top: 2px; }
+.v-actions .link-btn + .link-btn { margin-left: 16px; }
 .drop-over { outline: 3px dashed var(--accent); outline-offset: 2px; }
 .sources-list { margin: 8px 0 0; padding: 0; list-style: none; font-size: .9375rem; }
 .sources-list li { padding: 4px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
@@ -178,6 +197,8 @@ footer { padding: 24px 0 40px; }
   td.pos { font-weight: 600; }
   .n { display: inline; }
   td.idx, tfoot td:empty { display: none; }
+  tr.mrow { border-bottom: 0; padding-bottom: 0; }
+  tr.match-row { padding-top: 0; }
   .total dd.warn { text-align: left; }
 }
 </style>
@@ -345,6 +366,7 @@ footer { padding: 24px 0 40px; }
 <script src="sources-core.js"></script>
 <script src="drive.js"></script>
 <script src="helper-core.js"></script>
+<script src="variants-core.js"></script>
 <script src="deals-core.js"></script>
 <script src="history-core.js"></script>
 <script src="quote-core.js"></script>
@@ -427,65 +449,56 @@ footer { padding: 24px 0 40px; }
   var numberOrDash = function (x, d) { return x === null ? '—' : fmt(x, d); };
   var priceText = function (p) { return p === undefined ? '' : typeof p === 'string' ? p : fmt(p.value, 0); };
 
-  // Подбор по СП и прайсу МС: что нашлось у строки, что идёт в расчёт, чем отличается похожее
+  // Подбор по СП и прайсу МС (этап 5): под позицией — все найденные предложения по группам, без лимита, всё раскрыто.
+  // Что показать, решает VariantsCore; здесь только разметка
   var money = function (x) { return x === null ? 'без цены' : fmt(x, 0) + ' ₽/т'; };
-  // СП с истёкшим сроком: цена в подборе (файл лежит в общей папке), но срок виден — «срок СП истёк (до 27.11.2026)»
-  var expiredMark = function (v) {
-    return v.expired ? 'срок СП истёк' + (v.validTo ? ' (до ' + v.validTo.split('-').reverse().join('.') + ')' : '') : '';
-  };
-  function found(v, inCalc) {
-    var stock = v.tons === null ? '' : ', остаток ' + fmt(v.tons, 3) + ' т';
-    return '<span' + (inCalc ? ' class="in-calc"' : '') + '>' + (inCalc ? '<span class="tag">в расчёте</span> ' : '') +
-      esc(v.label + ', ' + v.dateText) + ': ' + money(v.price) + esc(stock) + (v.stale ? ' <span class="bad">— старое</span>' : '') +
-      (v.expired ? ' <span class="bad">— ' + esc(expiredMark(v)) + '</span>' : '') +
-      '<span class="file-name"> «' + esc(v.text) + '»</span></span>';
-  }
   // Кнопка выбора варианта: pick — взять в расчёт предложение с id, unpick — вернуть автоматический подбор
   function pickButton(action, rowId, text, variantId) {
     return '<button class="link-btn" type="button" data-' + action + '="' + esc(variantId || '1') + '" data-for="' + rowId + '">' + esc(text) + '</button>';
   }
+  function variantHtml(it, rowId) {
+    var badges = it.badges.map(function (b) {
+      return '<span class="tag' + (b === 'самая выгодная' ? ' best' : '') + '">' + esc(b) + '</span>';
+    }).join(' ');
+    var what = [it.label, it.grade, it.size, it.formatText].filter(Boolean).map(esc).join(' · ');
+    var file = !it.file.name ? ''
+      : it.file.url ? '<a href="' + esc(it.file.url) + '" target="_blank" rel="noopener">' + esc(it.file.name) + '</a>' : esc(it.file.name);
+    var meta = [it.dateText ? 'от ' + it.dateText : null, it.validText, it.stockText, it.countText].filter(Boolean).map(esc);
+    var buttons = (it.canPick ? pickButton('pick', rowId, 'Взять в расчёт', it.id) : '') +
+      (it.canUnpick ? pickButton('unpick', rowId, 'Вернуть автоматический выбор') : '');
+    return '<li class="v' + (it.inCalc ? ' in-calc' : '') + '">' +
+      '<div><strong class="v-price">' + esc(it.priceText) + '</strong> ' + badges + ' <span class="v-what">' + what + '</span></div>' +
+      '<div class="v-meta">' + (file ? 'Файл: ' + file : '') + (file && meta.length ? ' · ' : '') + meta.join(' · ') +
+      '<span class="file-name"> «' + esc(it.text) + '»</span></div>' +
+      it.warnings.map(function (w) { return '<div class="v-warn">' + esc(w) + '</div>'; }).join('') +
+      (buttons ? '<div class="v-actions">' + buttons + '</div>' : '') + '</li>';
+  }
   function matchHtml(row) {
     var out = [];
-    var offerBtn = null;
-    // Менеджер выбрал вариант сам (этап 4): он в расчёте, с предупреждением и кнопкой «вернуть автоматический выбор»
-    var picked = row.pickId && row.picked;
-    if (picked) {
-      out.push(found(picked, true) + ' <span class="tag">выбрано вами</span> ' + pickButton('unpick', row.id, 'Вернуть автоматический выбор'));
-    }
-    if (row.pickNote) {
-      out.push('<span class="bad">' + esc(row.pickNote) + '</span>' + (row.pickMissing ? ' ' + pickButton('unpick', row.id, 'Сбросить выбор') : ''));
-    }
-    if (row.offer) out.push(found(row.offer, row.priceFrom === 'offer' && !picked));
-    if (row.mcPrice) out.push(found(row.mcPrice, row.priceFrom === 'mc-price' && !picked));
+    var view = window.VariantsCore.view(row);
+    // Всё, что делает цену строки ненадёжной, — над списком предложений
+    if (row.pickNote) out.push('<p class="v-note bad">' + esc(row.pickNote) + (row.pickMissing ? ' ' + pickButton('unpick', row.id, 'Сбросить выбор') : '') + '</p>');
+    if (row.stockNote) out.push('<p class="v-note bad">' + esc(row.stockNote.charAt(0).toUpperCase() + row.stockNote.slice(1)) + ' — проверьте наличие</p>');
+    if (row.expiredNote) out.push('<p class="v-note bad">' + esc(row.expiredNote) + '</p>');
+    if (row.matchHint) out.push('<p class="v-note hint">' + esc(row.matchHint) + '</p>');
     // Сколько строк той же позиции в прайсе МС и в каком разбросе; взята средняя
     if (row.mcPrice && row.mcRange) {
       var rg = row.mcRange;
-      out.push('<span class="file-name">В прайсе МС ' + rg.count + ' стр. от ' + money(rg.min) + ' до ' + money(rg.max) +
-        ' — взята средняя' + (rg.dropped ? '; ещё ' + rg.dropped + ' стр. дороже больше чем на 10% — другой товар, не в счёт' : '') + '</span>');
+      out.push('<p class="v-note">В прайсе МС ' + rg.count + ' стр. от ' + money(rg.min) + ' до ' + money(rg.max) +
+        ' — взята средняя' + (rg.dropped ? '; ещё ' + rg.dropped + ' стр. дороже больше чем на 10% — другой товар, не в счёт' : '') + '</p>');
     }
-    // Выбор менеджера: СП или прайс МС (когда есть оба и цену не вписали руками)
-    if (row.offer && row.mcPrice && row.priceFrom !== 'mc-manual' && !picked) {
-      offerBtn = row.priceFrom === 'offer'
+    // Выбор менеджера: СП или прайс МС (когда есть оба, цену не вписали руками и вариант не выбран)
+    if (row.offer && row.mcPrice && row.priceFrom !== 'mc-manual' && !row.pickId) {
+      out.push('<p class="v-note">' + (row.priceFrom === 'offer'
         ? '<button class="link-btn" type="button" data-pricefrom="mc-price" data-for="' + row.id + '">Взять цену МС вместо СП</button>'
-        : '<button class="link-btn" type="button" data-pricefrom="offer" data-for="' + row.id + '">Вернуть цену СП</button>';
-      out.push('<span>' + offerBtn + '</span>');
+        : '<button class="link-btn" type="button" data-pricefrom="offer" data-for="' + row.id + '">Вернуть цену СП</button>') + '</p>');
     }
-    if (row.offerOthers.length) {
-      out.push('<span>Ещё в СП: ' + row.offerOthers.map(function (v) {
-        return esc(v.label + ' — ' + money(v.price) + (v.tons === null ? '' : ', ' + fmt(v.tons, 3) + ' т') + (v.expired ? ' (' + expiredMark(v) + ')' : ''));
-      }).join('; ') + '</span>');
-    }
-    if (row.stockNote) out.push('<span class="bad">' + esc(row.stockNote.charAt(0).toUpperCase() + row.stockNote.slice(1)) + ' — проверьте наличие</span>');
-    if (row.expiredNote) out.push('<span class="bad">' + esc(row.expiredNote) + '</span>');
-    if (row.matchHint) out.push('<span class="hint">' + esc(row.matchHint) + '</span>');
-    // Похожее — без цены в расчёте: что отличается от заявки
-    row.similar.slice(0, 3).forEach(function (v) {
-      out.push('<span>Похожее, не в расчёте: ' + esc(v.label + ', ' + v.dateText) + ' — ' + money(v.price) + '; ' + esc(v.diffs.join('; ')) +
-        (v.expired ? '; ' + esc(expiredMark(v)) : '') +
-        (v.id && v.price !== null && row.pickId !== v.id ? ' ' + pickButton('pick', row.id, 'Взять в расчёт', v.id) : '') +
-        '<span class="file-name"> «' + esc(v.text) + '»</span></span>');
+    if (view.total) out.push('<p class="v-total">Найдено предложений: ' + view.total + '</p>');
+    view.groups.forEach(function (g) {
+      out.push('<section class="vgroup vg-' + g.type + '" aria-label="' + esc(g.title) + '"><h4>' + esc(g.title) +
+        ' <span class="v-count">(' + g.items.length + ')</span></h4><p class="v-gnote">' + esc(g.note) + '</p><ul class="vlist">' +
+        g.items.map(function (it) { return variantHtml(it, row.id); }).join('') + '</ul></section>');
     });
-    if (row.similar.length > 3) out.push('<span>…и ещё похожих: ' + (row.similar.length - 3) + '</span>');
     return out.join('');
   }
 
@@ -591,7 +604,7 @@ footer { padding: 24px 0 40px; }
     var meta = [row.grade, row.gost].filter(Boolean).join(' · ');
     var length = !row.lengthEditable ? ''
       : '<label class="len">хлыст, м ' + field(row, 'length', row.lengthInput, ' inputmode="decimal"') + '</label>';
-    return '<tr><td class="idx">' + no + '</td><td class="pos">' + n + status + name +
+    return '<tr class="mrow"><td class="idx">' + no + '</td><td class="pos">' + n + status + name +
       (meta ? '<span class="src">' + esc(meta) + '</span>' : '') +
       (row.beamGost ? '<span class="src">' + esc(row.beamGost) + '</span>' : '') + src + del + '</td>' +
       '<td class="qty-cell" data-label="Количество"><div class="qty">' +
@@ -604,9 +617,11 @@ footer { padding: 24px 0 40px; }
       '<td class="price" data-label="Цена, ₽/т с НДС"><input type="text" inputmode="decimal" autocomplete="off"' +
       ' data-id="' + row.id + '" data-field="price" data-key="' + esc(row.key) + '" aria-label="Цена, ₽/т с НДС: ' + esc(row.name) + '"' +
       ' aria-describedby="pnote-' + row.id + '" placeholder="цена Москвы" value="' + esc(priceText(state.prices[row.key])) + '">' +
-      '<span class="pnote" id="pnote-' + row.id + '"></span><span class="match" id="match-' + row.id + '"></span>' + mcButton(row) + '</td>' +
+      '<span class="pnote" id="pnote-' + row.id + '"></span>' + mcButton(row) + '</td>' +
       '<td class="num" data-label="Вход, BYN/т" id="entry-' + row.id + '"></td>' +
-      '<td class="num" data-label="Сумма, BYN" id="sum-' + row.id + '"></td></tr>';
+      '<td class="num" data-label="Сумма, BYN" id="sum-' + row.id + '"></td></tr>' +
+      // Все найденные предложения — на всю ширину под позицией (в узкой ячейке цены они не помещаются)
+      '<tr class="match-row"><td colspan="7"><div class="match" id="match-' + row.id + '"></div></td></tr>';
   }
 
   // Таблица перерисовывается по «Разобрать» и когда меняется её состав (позиция, удаление);

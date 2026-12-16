@@ -11,10 +11,31 @@ describe('страница помощника', () => {
     assert.ok(html.includes('<meta name="robots" content="noindex, nofollow">'));
   });
 
+  // Этап 5 (решения Андрея 2026-12-16): все найденные предложения — под позицией, на всю ширину, без лимита в три
+  test('блок подбора — отдельная строка под позицией на всю ширину, а не в узкой ячейке цены', () => {
+    assert.match(html, /<tr class="match-row"><td colspan="7"><div class="match" id="match-'/);
+    assert.ok(!/<span class="match" id="match-/.test(html), 'в ячейке цены блока подбора больше нет');
+  });
+
+  test('предложений показывается сколько найдено: лимита «три» и свёрнутых групп нет', () => {
+    assert.ok(!/similar\.slice\(0, 3\)/.test(html), 'срез до трёх убран');
+    assert.ok(!/…и ещё похожих/.test(html));
+    const block = html.slice(html.indexOf('function matchHtml'), html.indexOf('function mcButton'));
+    assert.ok(!/<details/.test(block), 'группы не свёрнуты: другие предложения тоже раскрыты');
+    assert.match(block, /VariantsCore\.view\(row\)/);
+  });
+
+  test('у предложения: файл со ссылкой, кнопки «Взять в расчёт» и «Вернуть автоматический выбор»', () => {
+    const block = html.slice(html.indexOf('function variantHtml'), html.indexOf('function mcButton'));
+    assert.match(block, /target="_blank" rel="noopener"/);
+    assert.match(block, /Взять в расчёт/);
+    assert.match(block, /Вернуть автоматический выбор/);
+  });
+
   test('только свои скрипты по порядку зависимостей и существуют: ядра читают друг друга из window', () => {
     const srcs = [...html.matchAll(/<script[^>]*src="([^"]*)"/g)].map((m) => m[1]);
     assert.deepEqual(srcs, ['calc-core.js', 'helper-settings.js', 'parse-core.js', 'xls-core.js', 'zip-core.js',
-      'mc-price-core.js', 'offer-core.js', 'match-core.js', 'sources-core.js', 'drive.js', 'helper-core.js', 'deals-core.js', 'history-core.js', 'quote-core.js']);
+      'mc-price-core.js', 'offer-core.js', 'match-core.js', 'sources-core.js', 'drive.js', 'helper-core.js', 'variants-core.js', 'deals-core.js', 'history-core.js', 'quote-core.js']);
     for (const s of srcs) assert.ok(existsSync(new URL('../' + s, import.meta.url)), `нет файла ${s}`);
   });
 

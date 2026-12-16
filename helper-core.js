@@ -290,9 +290,11 @@
     if (view.expired) warnings.push(EXPIRED);
     if (src.type !== 'offer' && view.stale && v.type === 'exact') warnings.push(STALE);
     return { id: view.id, type: v.type, kind: src.type === 'offer' ? 'offer' : 'mc',
-      label: view.label, size: String(item.key || '').replace(/^[^:]*:/, ''), grade: item.grade || null,
+      label: view.label, sheet: /^sheet/.test(item.key || ''), size: String(item.key || '').replace(/^[^:]*:/, ''), grade: item.grade || null,
       cut: item.cut || null, price: view.price, currency: '₽/т', text: item.text, fileName: src.fileName || null,
-      fileUrl: src.fileUrl || null, date: view.date, dateText: view.dateText, validTo: view.validTo, expired: view.expired,
+      // Даты в файле нет — её не выдумываем: у остальных видов itemView подставляет сегодняшнюю, здесь это была бы неправда
+      fileUrl: src.fileUrl || null, date: utcDay(src.date) !== null ? view.date : null,
+      dateText: utcDay(src.date) !== null ? view.dateText : null, validTo: view.validTo, expired: view.expired,
       tons: view.tons, count: v.count, warnings: warnings, diffs: v.diffs, inCalc: false, cheapest: false };
   }
 
