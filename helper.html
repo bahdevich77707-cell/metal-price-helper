@@ -429,10 +429,15 @@ footer { padding: 24px 0 40px; }
 
   // Подбор по СП и прайсу МС: что нашлось у строки, что идёт в расчёт, чем отличается похожее
   var money = function (x) { return x === null ? 'без цены' : fmt(x, 0) + ' ₽/т'; };
+  // СП с истёкшим сроком: цена в подборе (файл лежит в общей папке), но срок виден — «срок СП истёк (до 27.11.2026)»
+  var expiredMark = function (v) {
+    return v.expired ? 'срок СП истёк' + (v.validTo ? ' (до ' + v.validTo.split('-').reverse().join('.') + ')' : '') : '';
+  };
   function found(v, inCalc) {
     var stock = v.tons === null ? '' : ', остаток ' + fmt(v.tons, 3) + ' т';
     return '<span' + (inCalc ? ' class="in-calc"' : '') + '>' + (inCalc ? '<span class="tag">в расчёте</span> ' : '') +
       esc(v.label + ', ' + v.dateText) + ': ' + money(v.price) + esc(stock) + (v.stale ? ' <span class="bad">— старое</span>' : '') +
+      (v.expired ? ' <span class="bad">— ' + esc(expiredMark(v)) + '</span>' : '') +
       '<span class="file-name"> «' + esc(v.text) + '»</span></span>';
   }
   function matchHtml(row) {
@@ -455,14 +460,16 @@ footer { padding: 24px 0 40px; }
     }
     if (row.offerOthers.length) {
       out.push('<span>Ещё в СП: ' + row.offerOthers.map(function (v) {
-        return esc(v.label + ' — ' + money(v.price) + (v.tons === null ? '' : ', ' + fmt(v.tons, 3) + ' т'));
+        return esc(v.label + ' — ' + money(v.price) + (v.tons === null ? '' : ', ' + fmt(v.tons, 3) + ' т') + (v.expired ? ' (' + expiredMark(v) + ')' : ''));
       }).join('; ') + '</span>');
     }
     if (row.stockNote) out.push('<span class="bad">' + esc(row.stockNote.charAt(0).toUpperCase() + row.stockNote.slice(1)) + ' — проверьте наличие</span>');
+    if (row.expiredNote) out.push('<span class="bad">' + esc(row.expiredNote) + '</span>');
     if (row.matchHint) out.push('<span class="hint">' + esc(row.matchHint) + '</span>');
     // Похожее — без цены в расчёте: что отличается от заявки
     row.similar.slice(0, 3).forEach(function (v) {
       out.push('<span>Похожее, не в расчёте: ' + esc(v.label + ', ' + v.dateText) + ' — ' + money(v.price) + '; ' + esc(v.diffs.join('; ')) +
+        (v.expired ? '; ' + esc(expiredMark(v)) : '') +
         '<span class="file-name"> «' + esc(v.text) + '»</span></span>');
     });
     if (row.similar.length > 3) out.push('<span>…и ещё похожих: ' + (row.similar.length - 3) + '</span>');

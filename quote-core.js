@@ -96,7 +96,8 @@
         tons: row.tons, entry: reason === 'нет цены' || reason === 'нет курса' ? null : row.entryPerTon,
         markupInput: str(mine.markup), markupPct: pct, markupOwn: own !== null && !bad, markupBad: bad,
         low: pct < cfg.quoteMinMarkupPct, lowText: pct < cfg.quoteMinMarkupPct ? LOW : null,
-        available: reason === null, reason: reason, included: reason === null && !mine.off, price: null, sum: null, why: null };
+        available: reason === null, reason: reason, included: reason === null && !mine.off, price: null, sum: null, why: null,
+        expiredNote: row.expiredNote || null };
       if (x.entry !== null) {
         x.price = clientPrice(x.entry, pct, cfg.quoteRoundTo);
         var raw = Math.round(x.entry * (100 + pct) * 1e4) / 1e6;
@@ -111,6 +112,9 @@
     items.forEach(function (x) { tons += x.tons; sum += x.sum; });
     var low = items.filter(function (x) { return x.low; }).length;
     if (low) warnings.push('Наценка ниже минимальной (' + H.numText(cfg.quoteMinMarkupPct) + ' %) у ' + low + ' поз.');
+    // Цена в КП из СП с истёкшим сроком: клиенту её не отдать, пока поставщик не подтвердил (текст — из ядра помощника)
+    var expiredItems = items.filter(function (x) { return x.expiredNote; });
+    if (expiredItems.length) warnings.push(expiredItems[0].expiredNote + ' — в КП у ' + expiredItems.length + ' поз.');
     var client = str(opts.client).trim();
     if (!client) warnings.push('Клиент не указан — впишите его в поле «Клиент» у заявки');
     var left = rows.filter(function (x) { return !x.available; }).length;

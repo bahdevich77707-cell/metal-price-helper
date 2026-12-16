@@ -1,7 +1,7 @@
 /* Источники цен из общей папки Google Диска — решения без сети: какие файлы качать заново,
    как разобрать файл (прайс МС, спецпредложение или «не разобран») и что из разобранного идёт
    в подбор. Сеть — в drive.js, хранение кеша — на странице. Позиции получают поле
-   source: { type: 'offer'|'mc', label, date, stale } — его ждёт MatchCore.findFor.
+   source: { type: 'offer'|'mc', label, date, stale } — его ждёт MatchCore.findFor; у СП ещё expired и validTo (срок из шапки).
    Работает в браузере (window.SourcesCore, рядом xls-core.js, zip-core.js, parse-core.js,
    mc-price-core.js, offer-core.js) и в Node. */
 (function (root) {
@@ -87,14 +87,13 @@
     });
   }
 
-  /** Кеш, сегодня ('ГГГГ-ММ-ДД') и настройки { offerStaleDays, priceStaleDays } →
-      { offers, mc, list }. СП: дата — из файла (шапка, начало периода), иначе дата изменения на Диске;
-      конец периода прошёл — в список с пометкой, в подбор не идёт; старше offerStaleDays — stale.
-      Прайс МС: в подбор — только самый новый по дате прайса (части одной даты — все) */
+  /** Кеш, сегодня ('ГГГГ-ММ-ДД') и настройки { priceStaleDays } → { offers, mc, list }.
+      СП: дата — из файла (шапка, начало периода), иначе дата изменения на Диске. Все СП из папки — в подборе:
+      конец периода прошёл — source.expired и validTo, в списке пометка; возраст файла ничего не исключает.
+      Прайс МС: в подбор — только самый новый по дате прайса (части одной даты — все); старше priceStaleDays — stale */
   function summary(cache, today, cfg) {
     cfg = cfg || {};
-    var offerDays = cfg.offerStaleDays == null ? 7 : cfg.offerStaleDays;
-    var priceDays = cfg.priceStaleDays == null ? offerDays : cfg.priceStaleDays;
+    var priceDays = cfg.priceStaleDays == null ? 7 : cfg.priceStaleDays;
     var out = { offers: [], mc: [], list: [] };
     var ids = Object.keys(cache || {}).sort(function (a, b) {
       var x = cache[a].name || '', y = cache[b].name || '';
@@ -115,13 +114,14 @@
       if (p.kind === 'offer' && r && r.parsed) {
         row.label = 'СП ' + (r.supplier || name);
         row.date = r.date || row.date;
-        if (r.period && r.period.to && r.period.to < today) {
-          row.note = 'срок закончился';
-        } else {
-          row.stale = !!row.date && daysBetween(row.date, today) > offerDays;
-          if (row.stale) row.note = 'старое';
-          out.offers = out.offers.concat(withSource(r.items, { type: 'offer', label: row.label, date: row.date, stale: row.stale }));
-        }
+        // Файл лежит в общей папке — СП действует, сколько бы оно там ни лежало (Андрей, 2026-12-16): возраст файла
+        // его не исключает и не «старит». Срок из шапки истёк — цены остаются в подборе с пометкой expired,
+        // предупреждение показывает ядро помощника; убрали из папки — файл исчезает из кеша (plan.drop)
+        var validTo = r.period && r.period.to ? r.period.to : null;
+        var expired = !!validTo && validTo < today;
+        if (expired) row.note = 'срок истёк — цены в подборе, подтвердите актуальность у поставщика';
+        out.offers = out.offers.concat(withSource(r.items, { type: 'offer', label: row.label, date: row.date, stale: false,
+          expired: expired, validTo: validTo }));
         offerList.push(row);
         return;
       }

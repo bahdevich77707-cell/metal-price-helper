@@ -63,11 +63,11 @@ describe('SourcesCore.summary: несколько файлов СП одного
     assert.equal(notes['Северсталь.xlsx'], null);
   });
 
-  test('пометка добавляется к уже имеющейся («срок закончился»)', () => {
+  test('пометка добавляется к уже имеющейся («срок истёк»)', () => {
     const s = S.summary({ a: offerEntry('ОВЧМ сентябрь.xlsx', 'ОВЧМ', { period: { from: '2026-09-01', to: '2026-09-07' } }),
-      b: offerEntry('ОВЧМ 10.12.xlsx', 'ОВЧМ') }, '2026-12-13', { offerStaleDays: 7 });
+      b: offerEntry('ОВЧМ 10.12.xlsx', 'ОВЧМ') }, '2026-12-13', {});
     const old = s.list.find((r) => r.name === 'ОВЧМ сентябрь.xlsx');
-    assert.equal(old.note, 'срок закончился · несколько файлов СП ОВЧМ — оставьте один');
+    assert.match(old.note, /^срок истёк.* · несколько файлов СП ОВЧМ — оставьте один$/);
   });
 });
 

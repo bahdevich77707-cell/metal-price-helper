@@ -216,6 +216,14 @@ describe('DealsCore.build: СП дешевле прайса МС', () => {
     assert.match(row.notes.join(), /СП старое/);
   });
 
+  // Просроченное СП теперь в подборе (решение 2026-12-16) — значит и на экране снабжения; без пометки это «старое СП без предупреждения»
+  test('СП с истёкшим сроком — видно с пометкой «срок СП истёк»', () => {
+    const src = { ...OFFER_SRC, expired: true, validTo: '2026-11-27' };
+    const row = build([offer('Арматура 12 А500С', 50000, { tons: 5, source: src })], [MC_REBAR]).rows[0];
+    assert.equal(row.shown, true);
+    assert.match(row.notes.join(), /срок СП истёк/);
+  });
+
   test('уценка в СП — видна с пометкой', () => {
     const row = build([offer('Арматура 12 А500С', 50000, { tons: 5, special: 'уценка' })], [MC_REBAR]).rows[0];
     assert.equal(row.shown, true);

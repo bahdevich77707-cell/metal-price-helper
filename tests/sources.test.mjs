@@ -110,30 +110,41 @@ describe('summary: что идёт в подбор и что видно в сп�
     return { name, modifiedTime, result: parsed };
   }
 
-  test('СП с периодом в прошлом — не в подборе, в списке «срок закончился»', async () => {
+  // Решение Андрея 2026-12-16: файл лежит в общей папке — СП действует. Срок из шапки истёк — цены в подборе,
+  // с пометкой expired (предупреждение показывает ядро помощника); из папки удалили — исчезает (plan.drop)
+  test('СП с периодом в прошлом — в подборе с пометкой expired и сроком, в списке — пометка', async () => {
     const cache = { a: await entry('Действующие скидки.xlsx', OFFER_ROWS, '2026-09-22T10:00:00Z') };
     const s = S.summary(cache, '2026-12-13', cfg);
-    assert.equal(s.offers.length, 0);
+    assert.ok(s.offers.length > 0);
+    assert.ok(s.offers.every((o) => o.source.expired === true && o.source.validTo === '2026-09-27' && o.source.stale === false));
     assert.equal(s.list.length, 1);
-    assert.equal(s.list[0].note, 'срок закончился');
+    assert.match(s.list[0].note, /срок истёк/);
     assert.equal(s.list[0].date, '2026-09-22');
   });
 
-  test('СП без даты в файле — дата из modifiedTime; старше offerStaleDays — stale', async () => {
+  test('СП без даты в файле — дата из modifiedTime; возраст файла его не исключает и не «старит»', async () => {
     const cache = { a: await entry('СП Северсталь.xlsx', OFFER_NO_PERIOD, '2026-12-01T10:00:00Z') };
     const s = S.summary(cache, '2026-12-13', cfg);
     assert.equal(s.offers.length, 1);
-    assert.deepEqual(s.offers[0].source, { type: 'offer', label: 'СП Северсталь', date: '2026-12-01', stale: true });
-    assert.equal(s.list[0].stale, true);
-    assert.equal(s.list[0].note, 'старое');
+    assert.deepEqual(s.offers[0].source, { type: 'offer', label: 'СП Северсталь', date: '2026-12-01', stale: false, expired: false, validTo: null });
+    assert.equal(s.list[0].stale, false);
+    assert.equal(s.list[0].note, null);
   });
 
-  test('свежее СП — в подборе, не stale', async () => {
+  test('свежее СП — в подборе, не expired', async () => {
     const cache = { a: await entry('СП Северсталь.xlsx', OFFER_NO_PERIOD, '2026-12-10T10:00:00Z') };
     const s = S.summary(cache, '2026-12-13', cfg);
     assert.equal(s.offers[0].source.stale, false);
+    assert.equal(s.offers[0].source.expired, false);
     assert.equal(s.list[0].note, null);
     assert.equal(s.list[0].label, 'СП Северсталь');
+  });
+
+  test('срок в шапке ещё не истёк — validTo виден, expired нет', async () => {
+    const cache = { a: await entry('Действующие скидки.xlsx', OFFER_ROWS, '2026-09-22T10:00:00Z') };
+    const s = S.summary(cache, '2026-09-25', cfg);
+    assert.ok(s.offers.every((o) => o.source.expired === false && o.source.validTo === '2026-09-27'));
+    assert.equal(s.list[0].note, null);
   });
 
   test('прайс МС: позиции с source; из двух прайсов разных дат в подборе только новый', async () => {

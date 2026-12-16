@@ -123,6 +123,7 @@
       row.hidden = row.hidden.concat(sheet.hidden);
       if (opts.supplier && opts.supplier !== label) row.hidden.push('другой поставщик');
       if (src.stale) row.notes.push('СП старое');
+      if (src.expired) row.notes.push('срок СП истёк' + (src.validTo ? ' (до ' + src.validTo.split('-').reverse().join('.') + ')' : ''));
       if (sp.special) row.notes.push(sp.special);
       row.shown = row.hidden.length === 0;
       return row;

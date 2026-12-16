@@ -40,7 +40,8 @@
     return { status: 'unrecognized', statusText: null, key: null, name: null, source: line, length: null, lengthText: null,
       qty: null, unit: null, grade: null, gost: null, beamGost: null, note: null, tons: null, kg: null,
       price: null, priceInfo: null, hint: null, priceNote: null, entryPerTon: null, sum: null, mcLink: null,
-      priceFrom: null, offer: null, offerOthers: [], mcPrice: null, mcRange: null, similar: [], matchHint: null, stockNote: null };
+      priceFrom: null, offer: null, offerOthers: [], mcPrice: null, mcRange: null, similar: [], matchHint: null, stockNote: null,
+      expiredNote: null };
   }
 
   var UNITS = ['м', 'шт', 'лист', 'т'];
@@ -199,16 +200,20 @@
   }
 
   var STALE = 'цена устарела, проверьте';
+  // Срок из шапки СП истёк, а файл лежит в общей папке: цена показана и идёт в расчёт, но с этим предупреждением
+  // (решение Андрея 2026-12-16; текст — дословно из ТЗ)
+  var EXPIRED = 'Срок действия, указанный в спецпредложении, истёк. Файл остаётся в общей папке. Необходимо подтвердить актуальность цены у поставщика';
 
   /** Дней от даты до сегодня, обе «ГГГГ-ММ-ДД». */
   function daysBetween(from, to) { return Math.round((utcDay(to) - utcDay(from)) / 86400000); }
 
-  /** Цена → всё, что о ней видит менеджер. Устарела — старше срока из настроек. */
+  /** Цена → всё, что о ней видит менеджер. Устарела — старше срока из настроек; у СП возраст файла не считается:
+      лежит в общей папке — значит действует. */
   function priceInfo(price, today, cfg) {
     var d = price.date.split('-');
     return { value: price.value, date: price.date, dateText: d[2] + '.' + d[1],
       source: price.source, sourceLabel: price.label || SOURCES[price.source].label, itemText: price.text || null,
-      stale: daysBetween(price.date, today) > cfg.priceStaleDays };
+      stale: price.source !== 'offer' && daysBetween(price.date, today) > cfg.priceStaleDays };
   }
 
   /** Цена из памяти → подсказка у поля цены: «92 000, вписана 05.12». */
@@ -259,9 +264,12 @@
   function itemView(item, today, cfg) {
     var src = item.source || {};
     var date = utcDay(src.date) !== null ? src.date : today, d = date.split('-');
-    return { text: item.text, label: src.label || SOURCES[src.type === 'offer' ? 'offer' : 'mc-price'].label,
+    var offer = src.type === 'offer';
+    return { text: item.text, label: src.label || SOURCES[offer ? 'offer' : 'mc-price'].label,
       price: item.price === undefined ? null : item.price, tons: item.tons === undefined ? null : item.tons,
-      date: date, dateText: d[2] + '.' + d[1], stale: !!src.stale || daysBetween(date, today) > cfg.priceStaleDays,
+      date: date, dateText: d[2] + '.' + d[1],
+      stale: offer ? !!src.stale : !!src.stale || daysBetween(date, today) > cfg.priceStaleDays,
+      expired: offer && !!src.expired, validTo: offer && src.validTo ? src.validTo : null,
       priceNote: item.priceNote || null };
   }
 
@@ -291,6 +299,8 @@
     // Остаток СП меньше нужного — цена на всё количество не обещана
     row.stockNote = price && price.source === 'offer' && row.offer.tons !== null && row.tons !== null && row.offer.tons < row.tons
       ? 'в СП только ' + commaDecimal(round3(row.offer.tons)) + ' т' : null;
+    // Цена идёт в расчёт из СП, у которого срок из шапки истёк, — предупреждение у строки, в шагах, в копии и в КП
+    row.expiredNote = price && price.source === 'offer' && row.offer.expired ? EXPIRED : null;
     return price;
   }
 
@@ -324,7 +334,7 @@
   /** Шаги входа одной строки — откуда каждая цифра. BYN — до копеек; каждый шаг считается
       от уже округлённого предыдущего, поэтому цифры сходятся. calc — что посчитал evaluate. */
   function rowSteps(calc, ctx) {
-    return priceSteps(calc, ctx).concat([calc.row.matchHint, calc.row.stockNote].filter(Boolean));
+    return priceSteps(calc, ctx).concat([calc.row.matchHint, calc.row.stockNote, calc.row.expiredNote].filter(Boolean));
   }
 
   function priceSteps(calc, ctx) {
@@ -518,6 +528,8 @@
     if (stale) warnings.push('Цена устарела у ' + stale + ' поз. — проверьте на mc.ru');
     var shortStock = metal.filter(function (row) { return row.stockNote; }).length;
     if (shortStock) warnings.push('Остатка СП не хватает у ' + shortStock + ' поз. — проверьте наличие у поставщика');
+    var expiredRows = metal.filter(function (row) { return row.expiredNote; }).length;
+    if (expiredRows) warnings.push(EXPIRED + ' — у ' + expiredRows + ' поз.');
     if (delivery.rate === null) warnings.push('Доставку уточнить у снабжения — вход посчитан без доставки');
 
     var sumNote = unpriced ? 'без ' + unpriced + ' ' + positionsGenitive(unpriced) + ', цену уточнить у снабжения' : null;
