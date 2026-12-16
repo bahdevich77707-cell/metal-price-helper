@@ -97,7 +97,7 @@
         markupInput: str(mine.markup), markupPct: pct, markupOwn: own !== null && !bad, markupBad: bad,
         low: pct < cfg.quoteMinMarkupPct, lowText: pct < cfg.quoteMinMarkupPct ? LOW : null,
         available: reason === null, reason: reason, included: reason === null && !mine.off, price: null, sum: null, why: null,
-        expiredNote: row.expiredNote || null };
+        expiredNote: row.expiredNote || null, pickNote: row.pickNote && !row.pickMissing ? row.pickNote : null };
       if (x.entry !== null) {
         x.price = clientPrice(x.entry, pct, cfg.quoteRoundTo);
         var raw = Math.round(x.entry * (100 + pct) * 1e4) / 1e6;
@@ -115,6 +115,9 @@
     // Цена в КП из СП с истёкшим сроком: клиенту её не отдать, пока поставщик не подтвердил (текст — из ядра помощника)
     var expiredItems = items.filter(function (x) { return x.expiredNote; });
     if (expiredItems.length) warnings.push(expiredItems[0].expiredNote + ' — в КП у ' + expiredItems.length + ' поз.');
+    // Менеджер сам выбрал предложение, которое не совпадает с заявкой точно (другой раскрой, ориентир): подтвердить до отправки
+    var pickedItems = items.filter(function (x) { return x.pickNote; }).length;
+    if (pickedItems) warnings.push('Цена в КП взята из вручную выбранного предложения, отличающегося от заявки (другой раскрой, ориентир и т. п.) — в КП у ' + pickedItems + ' поз. — подтвердите у поставщика');
     var client = str(opts.client).trim();
     if (!client) warnings.push('Клиент не указан — впишите его в поле «Клиент» у заявки');
     var left = rows.filter(function (x) { return !x.available; }).length;

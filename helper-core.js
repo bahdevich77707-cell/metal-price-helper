@@ -41,7 +41,7 @@
       qty: null, unit: null, grade: null, gost: null, beamGost: null, note: null, tons: null, kg: null,
       price: null, priceInfo: null, hint: null, priceNote: null, entryPerTon: null, sum: null, mcLink: null,
       priceFrom: null, offer: null, offerOthers: [], mcPrice: null, mcRange: null, similar: [], matchHint: null, stockNote: null,
-      expiredNote: null, variants: [] };
+      expiredNote: null, variants: [], pickId: null, pickNote: null, pickMissing: false, picked: null };
   }
 
   var UNITS = ['м', 'шт', 'лист', 'т'];
@@ -261,11 +261,17 @@
 
   /** Позиция СП или прайса → то, что видит менеджер: текст, цена, остаток, откуда и от какой даты. Дата не «ГГГГ-ММ-ДД» —
       сегодняшняя. Устарела — как у любой цены: старше priceStaleDays или файл помечен устаревшим. */
+  /** Id позиции в источниках: файл:номер позиции в файле. Нет файла (тесты, ручная цена) — null: такую не выбрать */
+  function itemId(item) {
+    var src = item.source || {};
+    return src.fileId && item.fileIdx !== undefined ? src.fileId + ':' + item.fileIdx : null;
+  }
+
   function itemView(item, today, cfg) {
     var src = item.source || {};
     var date = utcDay(src.date) !== null ? src.date : today, d = date.split('-');
     var offer = src.type === 'offer';
-    return { text: item.text, label: src.label || SOURCES[offer ? 'offer' : 'mc-price'].label,
+    return { id: itemId(item), text: item.text, label: src.label || SOURCES[offer ? 'offer' : 'mc-price'].label,
       price: item.price === undefined ? null : item.price, tons: item.tons === undefined ? null : item.tons,
       date: date, dateText: d[2] + '.' + d[1],
       stale: offer ? !!src.stale : !!src.stale || daysBetween(date, today) > cfg.priceStaleDays,
@@ -283,20 +289,20 @@
     var warnings = v.type === 'reference' ? [REFERENCE] : v.diffs.slice();
     if (view.expired) warnings.push(EXPIRED);
     if (src.type !== 'offer' && view.stale && v.type === 'exact') warnings.push(STALE);
-    return { id: src.fileId ? src.fileId + ':' + item.fileIdx : null, type: v.type, kind: src.type === 'offer' ? 'offer' : 'mc',
+    return { id: view.id, type: v.type, kind: src.type === 'offer' ? 'offer' : 'mc',
       label: view.label, size: String(item.key || '').replace(/^[^:]*:/, ''), grade: item.grade || null,
       cut: item.cut || null, price: view.price, currency: '₽/т', text: item.text, fileName: src.fileName || null,
       fileUrl: src.fileUrl || null, date: view.date, dateText: view.dateText, validTo: view.validTo, expired: view.expired,
       tons: view.tons, count: v.count, warnings: warnings, diffs: v.diffs, inCalc: false, cheapest: false };
   }
 
-  /** Варианты строки с отметками: inCalc — какой идёт в расчёт (price — выбранная цена), cheapest — самая выгодная цена
-      внутри своего типа (разные типы не сравниваются: точное не смешивается с альтернативным и ориентиром) */
-  function variantViews(found, price, today, cfg) {
+  /** Варианты строки с отметками: inCalc — какой идёт в расчёт (chosen — позиция источника, взятая в расчёт; null — цена
+      вписана руками или её нет), cheapest — самая выгодная цена внутри своего типа (разные типы не сравниваются: точное
+      не смешивается с альтернативным и ориентиром) */
+  function variantViews(found, chosen, today, cfg) {
     var list = found.variants.map(function (v) {
       var x = variantView(v, today, cfg);
-      x.inCalc = !!price && (price.source === 'offer' ? v.items.indexOf(found.offer) >= 0
-        : price.source === 'mc-price' ? v.items.indexOf(found.mc) >= 0 : false);
+      x.inCalc = !!chosen && v.items.indexOf(chosen) >= 0;
       return x;
     });
     var low = {};
@@ -312,8 +318,24 @@
     return { value: view.price, date: view.date, source: source, label: view.label, text: view.text };
   }
 
+  // Выбор менеджера (edit.pick — id варианта): почему цена из него требует внимания. Точное предложение — без предупреждения
+  var PICK_MISSING = 'Выбранное вами предложение не найдено в источниках (файл заменён или удалён) — расчёт по автоматическому подбору';
+
+  function pickNoteFor(v, row) {
+    var diffs = v.diffs.join('; ');
+    if (v.type === 'alt-cut') {
+      // Лист считается в штуках по запрошенному формату: у другого раскроя другая масса листа
+      var pieces = row.kind === 'sheet' && row.unit !== 'т' ? '. Вес посчитан по запрошенному формату листа — количество листов может измениться' : '';
+      return 'Выбран альтернативный раскрой вместо запрошенного (' + diffs + ') — цена не для формата из заявки, подтвердите у поставщика и клиента' + pieces;
+    }
+    if (v.type === 'reference') return 'Выбран ценовой ориентир: ' + REFERENCE;
+    if (v.type === 'other') return 'Выбрано предложение, отличающееся от заявки (' + diffs + ') — подтвердите у поставщика';
+    return null;
+  }
+
   /** Строка заявки и источники → что нашлось (СП, остальные СП, МС, похожее, подсказка) и какая цена идёт в расчёт.
-      Цена, вписанная менеджером, главнее; иначе СП; иначе прайс МС (или он, если менеджер так выбрал). */
+      Цена, вписанная менеджером, главнее; затем вариант, который он выбрал (edit.pick); иначе СП; иначе прайс МС
+      (или он, если менеджер так выбрал). Альтернативные раскрои, ориентиры и прочее сами в расчёт не идут. */
   function pickPrice(row, typed, edit, sources, today, cfg) {
     var found = row.want && Match ? Match.findFor(row.want, sources.offers || [], sources.mc || [])
       : { offer: null, offerOthers: [], mc: null, mcRange: null, similar: [], hint: null, variants: [] };
@@ -328,14 +350,27 @@
       return v;
     });
     row.matchHint = found.hint;
+    // Вариант, выбранный менеджером: у него есть цена за тонну. Нет такого (файл заменили) — расчёт автоматический
+    var pickedV = null;
+    if (!typed && edit.pick) {
+      pickedV = found.variants.filter(function (v) {
+        return typeof v.item.price === 'number' && v.items.some(function (i) { return itemId(i) === String(edit.pick); });
+      })[0] || null;
+    }
     var viaMc = edit.priceFrom === 'mc-price' && row.mcPrice;
-    var price = typed || (row.offer && !viaMc ? autoPrice(row.offer, 'offer') : row.mcPrice ? autoPrice(row.mcPrice, 'mc-price') : null);
-    // Остаток СП меньше нужного — цена на всё количество не обещана
-    row.stockNote = price && price.source === 'offer' && row.offer.tons !== null && row.tons !== null && row.offer.tons < row.tons
-      ? 'в СП только ' + commaDecimal(round3(row.offer.tons)) + ' т' : null;
+    var chosen = typed ? null : pickedV ? pickedV.item : found.offer && !viaMc ? found.offer : found.mc;
+    var chosenView = chosen && view(chosen);
+    var price = typed || (chosen ? autoPrice(chosenView, chosen.source && chosen.source.type === 'offer' ? 'offer' : 'mc-price') : null);
+    row.pickMissing = !typed && !!edit.pick && !pickedV;
+    row.pickNote = pickedV ? pickNoteFor(pickedV, row) : row.pickMissing ? PICK_MISSING : null;
+    row.pickId = pickedV ? itemId(pickedV.item) : null;
+    // Остаток СП меньше нужного — цена на всё количество не обещана (у выбранного предложения — его остаток)
+    row.stockNote = price && price.source === 'offer' && chosenView.tons !== null && row.tons !== null && chosenView.tons < row.tons
+      ? 'в СП только ' + commaDecimal(round3(chosenView.tons)) + ' т' : null;
     // Цена идёт в расчёт из СП, у которого срок из шапки истёк, — предупреждение у строки, в шагах, в копии и в КП
-    row.expiredNote = price && price.source === 'offer' && row.offer.expired ? EXPIRED : null;
-    row.variants = variantViews(found, price, today, cfg);
+    row.expiredNote = price && price.source === 'offer' && chosenView.expired ? EXPIRED : null;
+    row.variants = variantViews(found, chosen, today, cfg);
+    row.picked = pickedV ? row.variants.filter(function (x) { return x.inCalc; })[0] || null : null;
     return price;
   }
 
@@ -369,7 +404,7 @@
   /** Шаги входа одной строки — откуда каждая цифра. BYN — до копеек; каждый шаг считается
       от уже округлённого предыдущего, поэтому цифры сходятся. calc — что посчитал evaluate. */
   function rowSteps(calc, ctx) {
-    return priceSteps(calc, ctx).concat([calc.row.matchHint, calc.row.stockNote, calc.row.expiredNote].filter(Boolean));
+    return priceSteps(calc, ctx).concat([calc.row.matchHint, calc.row.stockNote, calc.row.expiredNote, calc.row.pickNote].filter(Boolean));
   }
 
   function priceSteps(calc, ctx) {
@@ -565,6 +600,11 @@
     if (shortStock) warnings.push('Остатка СП не хватает у ' + shortStock + ' поз. — проверьте наличие у поставщика');
     var expiredRows = metal.filter(function (row) { return row.expiredNote; }).length;
     if (expiredRows) warnings.push(EXPIRED + ' — у ' + expiredRows + ' поз.');
+    // Менеджер выбрал вручную предложение, которое не совпадает с заявкой точно (другой раскрой, ориентир и т. п.)
+    var pickedRows = metal.filter(function (row) { return row.pickNote && !row.pickMissing; }).length;
+    if (pickedRows) warnings.push('Выбраны вручную предложения, отличающиеся от заявки (другой раскрой, ориентир и т. п.) — у ' + pickedRows + ' поз. — подтвердите у поставщика');
+    var pickMissing = metal.filter(function (row) { return row.pickMissing; }).length;
+    if (pickMissing) warnings.push('Выбранное предложение не найдено в источниках у ' + pickMissing + ' поз. — расчёт по автоматическому подбору');
     if (delivery.rate === null) warnings.push('Доставку уточнить у снабжения — вход посчитан без доставки');
 
     var sumNote = unpriced ? 'без ' + unpriced + ' ' + positionsGenitive(unpriced) + ', цену уточнить у снабжения' : null;

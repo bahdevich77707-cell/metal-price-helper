@@ -440,11 +440,23 @@ footer { padding: 24px 0 40px; }
       (v.expired ? ' <span class="bad">— ' + esc(expiredMark(v)) + '</span>' : '') +
       '<span class="file-name"> «' + esc(v.text) + '»</span></span>';
   }
+  // Кнопка выбора варианта: pick — взять в расчёт предложение с id, unpick — вернуть автоматический подбор
+  function pickButton(action, rowId, text, variantId) {
+    return '<button class="link-btn" type="button" data-' + action + '="' + esc(variantId || '1') + '" data-for="' + rowId + '">' + esc(text) + '</button>';
+  }
   function matchHtml(row) {
     var out = [];
     var offerBtn = null;
-    if (row.offer) out.push(found(row.offer, row.priceFrom === 'offer'));
-    if (row.mcPrice) out.push(found(row.mcPrice, row.priceFrom === 'mc-price'));
+    // Менеджер выбрал вариант сам (этап 4): он в расчёте, с предупреждением и кнопкой «вернуть автоматический выбор»
+    var picked = row.pickId && row.picked;
+    if (picked) {
+      out.push(found(picked, true) + ' <span class="tag">выбрано вами</span> ' + pickButton('unpick', row.id, 'Вернуть автоматический выбор'));
+    }
+    if (row.pickNote) {
+      out.push('<span class="bad">' + esc(row.pickNote) + '</span>' + (row.pickMissing ? ' ' + pickButton('unpick', row.id, 'Сбросить выбор') : ''));
+    }
+    if (row.offer) out.push(found(row.offer, row.priceFrom === 'offer' && !picked));
+    if (row.mcPrice) out.push(found(row.mcPrice, row.priceFrom === 'mc-price' && !picked));
     // Сколько строк той же позиции в прайсе МС и в каком разбросе; взята средняя
     if (row.mcPrice && row.mcRange) {
       var rg = row.mcRange;
@@ -452,7 +464,7 @@ footer { padding: 24px 0 40px; }
         ' — взята средняя' + (rg.dropped ? '; ещё ' + rg.dropped + ' стр. дороже больше чем на 10% — другой товар, не в счёт' : '') + '</span>');
     }
     // Выбор менеджера: СП или прайс МС (когда есть оба и цену не вписали руками)
-    if (row.offer && row.mcPrice && row.priceFrom !== 'mc-manual') {
+    if (row.offer && row.mcPrice && row.priceFrom !== 'mc-manual' && !picked) {
       offerBtn = row.priceFrom === 'offer'
         ? '<button class="link-btn" type="button" data-pricefrom="mc-price" data-for="' + row.id + '">Взять цену МС вместо СП</button>'
         : '<button class="link-btn" type="button" data-pricefrom="offer" data-for="' + row.id + '">Вернуть цену СП</button>';
@@ -470,6 +482,7 @@ footer { padding: 24px 0 40px; }
     row.similar.slice(0, 3).forEach(function (v) {
       out.push('<span>Похожее, не в расчёте: ' + esc(v.label + ', ' + v.dateText) + ' — ' + money(v.price) + '; ' + esc(v.diffs.join('; ')) +
         (v.expired ? '; ' + esc(expiredMark(v)) : '') +
+        (v.id && v.price !== null && row.pickId !== v.id ? ' ' + pickButton('pick', row.id, 'Взять в расчёт', v.id) : '') +
         '<span class="file-name"> «' + esc(v.text) + '»</span></span>');
     });
     if (row.similar.length > 3) out.push('<span>…и ещё похожих: ' + (row.similar.length - 3) + '</span>');
@@ -949,9 +962,18 @@ footer { padding: 24px 0 40px; }
   $('rows').addEventListener('click', function (e) {
     var link = e.target.closest('a[data-copy]');
     if (link) { toClipboard(link.getAttribute('data-copy')); return; } // ссылка откроет mc.ru сама
+    // Выбор варианта менеджером: id варианта (файл:номер позиции) лежит в правках строки и сохраняется вместе с заявкой
+    var pick = e.target.closest('[data-pick], [data-unpick]');
+    if (pick) {
+      var pickRowId = pick.getAttribute('data-for');
+      if (pick.hasAttribute('data-pick')) editsOf(pickRowId).pick = pick.getAttribute('data-pick'); else delete editsOf(pickRowId).pick;
+      renderNumbers();
+      return;
+    }
     var from = e.target.closest('[data-pricefrom]');
     if (from) {
       var rowId = from.getAttribute('data-for');
+      delete editsOf(rowId).pick; // «взять цену МС / вернуть СП» — снова автоматический выбор
       if (from.getAttribute('data-pricefrom') === 'mc-price') editsOf(rowId).priceFrom = 'mc-price'; else delete editsOf(rowId).priceFrom;
       renderNumbers();
       var again = $('rows').querySelector('[data-pricefrom][data-for="' + rowId + '"]');
