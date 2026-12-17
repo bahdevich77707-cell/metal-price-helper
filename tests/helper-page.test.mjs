@@ -79,8 +79,8 @@ describe('страница помощника', () => {
 
   test('только свои скрипты по порядку зависимостей и существуют: ядра читают друг друга из window', () => {
     const srcs = [...html.matchAll(/<script[^>]*src="([^"]*)"/g)].map((m) => m[1]);
-    assert.deepEqual(srcs, ['calc-core.js', 'helper-settings.js', 'parse-core.js', 'join-core.js', 'xls-core.js', 'zip-core.js',
-      'mc-price-core.js', 'offer-core.js', 'match-core.js', 'sources-core.js', 'drive.js', 'helper-core.js', 'variants-core.js', 'deals-core.js', 'history-core.js', 'quote-core.js']);
+    assert.deepEqual(srcs, ['calc-core.js', 'helper-settings.js', 'parse-core.js', 'join-core.js', 'xls-core.js', 'zip-core.js', 'docx-core.js',
+      'mc-price-core.js', 'offer-core.js', 'match-core.js', 'sources-core.js', 'drive.js', 'helper-core.js', 'request-file-core.js', 'ocr.js', 'variants-core.js', 'deals-core.js', 'history-core.js', 'quote-core.js']);
     for (const s of srcs) assert.ok(existsSync(new URL('../' + s, import.meta.url)), `нет файла ${s}`);
   });
 
@@ -127,11 +127,34 @@ describe('страница помощника', () => {
     assert.ok(html.includes('Источники цен'));
   });
 
-  test('заявка файлом Excel: кнопка, поле выбора .xlsx/.xls, сообщение про PDF и сканы', () => {
-    assert.match(html, /<button[^>]*id="load-excel"[^>]*>Загрузить Excel<\/button>/);
-    assert.match(html, /<input[^>]*type="file"[^>]*id="excel-file"[^>]*accept="\.xlsx,\.xls"/);
-    assert.ok(html.includes('PDF и сканы'));
+  test('заявка файлом: одна кнопка «Загрузить файл» для Excel, Word и картинок; подсказка про скриншот и Ctrl+V', () => {
+    assert.match(html, /<button[^>]*id="load-file"[^>]*>Загрузить файл<\/button>/);
+    assert.match(html, /<input[^>]*type="file"[^>]*id="request-file"[^>]*accept="\.xlsx,\.xls,\.docx,\.png,\.jpg,\.jpeg,\.bmp,\.gif,\.webp"/);
+    assert.ok(!html.includes('id="load-excel"'), 'старая кнопка «Загрузить Excel» осталась');
+    const hint = html.slice(html.indexOf('<textarea id="text"'), html.indexOf('id="parse"'));
+    for (const w of ['Word', 'скриншот', 'Ctrl+V', 'PDF']) assert.ok(hint.includes(w), 'в подсказке нет «' + w + '»');
     assert.match(html, /id="file-status"[^>]*role="status"/);
+  });
+
+  test('скриншот из буфера: перехватывается только картинка, обычный текст вставляется как раньше', () => {
+    const at = html.indexOf("$('text').addEventListener('paste'");
+    assert.ok(at >= 0, 'нет обработчика вставки в поле заявки');
+    const paste = html.slice(at);
+    const body = paste.slice(0, paste.indexOf('preventDefault'));
+    assert.match(body, /type\.indexOf\('image\/'\) === 0/, 'до preventDefault нет проверки, что в буфере картинка');
+  });
+
+  test('пока распознаётся картинка, второй файл не запускается: «Дождитесь»', () => {
+    assert.match(html, /if \(busy\)/);
+    assert.match(html, /Дождитесь/);
+  });
+
+  test('распознавание: ход «Распознаём картинку», понятная ошибка загрузки, пустая картинка — «не нашлось текста»', () => {
+    assert.match(html, /var RF = window\.RequestFile;/);
+    assert.match(html, /RF\.progressText\(/);
+    assert.match(html, /Ocr\.recognize/);
+    assert.match(html, /Не удалось запустить распознавание картинок/);
+    assert.match(html, /не нашлось текста/);
   });
 
   test('кнопка «Показать расчёт по шагам» раскрывает блок шагов', () => {
