@@ -244,12 +244,12 @@ footer { padding: 24px 0 40px; }
     <input id="client" type="text" autocomplete="off" placeholder="например, Стройтрест">
     <label for="text">Заявка клиента</label>
     <textarea id="text" placeholder="Двутавр 30Б2 (12м) С245 — 24 м&#10;Профиль 20×20×2 (6 м.п.) — 5 шт&#10;Лист 16 мм 1,5×3 — 4 листа"></textarea>
-    <p class="muted">Заявку в Excel (.xlsx, .xls) можно перетащить сюда или загрузить кнопкой — она станет текстом заявки. PDF и сканы пока не читаем: скопируйте из них текст.</p>
+    <p class="muted">Заявку в Excel, Word или скриншот письма можно перетащить сюда или загрузить кнопкой, а скриншот — вставить в поле (Ctrl+V): она станет текстом заявки. Картинки распознаются прямо в браузере, никуда не отправляются. PDF пока не читаем: сделайте скриншот (Win+Shift+S) и вставьте его.</p>
     <div class="actions">
       <button class="btn" type="button" id="parse">Разобрать</button>
-      <button class="btn secondary" type="button" id="load-excel">Загрузить Excel</button>
+      <button class="btn secondary" type="button" id="load-file">Загрузить файл</button>
       <button class="btn secondary" type="button" id="new-order">Новая заявка</button>
-      <input type="file" id="excel-file" accept=".xlsx,.xls" hidden>
+      <input type="file" id="request-file" accept=".xlsx,.xls,.docx,.png,.jpg,.jpeg,.bmp,.gif,.webp" hidden>
     </div>
     <p class="muted" id="file-status" role="status"></p>
   </section>
@@ -387,12 +387,15 @@ footer { padding: 24px 0 40px; }
 <script src="join-core.js"></script>
 <script src="xls-core.js"></script>
 <script src="zip-core.js"></script>
+<script src="docx-core.js"></script>
 <script src="mc-price-core.js"></script>
 <script src="offer-core.js"></script>
 <script src="match-core.js"></script>
 <script src="sources-core.js"></script>
 <script src="drive.js"></script>
 <script src="helper-core.js"></script>
+<script src="request-file-core.js"></script>
+<script src="ocr.js"></script>
 <script src="variants-core.js"></script>
 <script src="deals-core.js"></script>
 <script src="history-core.js"></script>
@@ -1095,23 +1098,73 @@ footer { padding: 24px 0 40px; }
     if (input) input.focus();
   });
 
-  // Заявка файлом Excel: .xlsx/.xls → текст заявки, дальше как вставленный
+  // Заявка файлом: Excel, Word, картинка → текст заявки, дальше как вставленный.
+  // Что за файл и что из него брать — RequestFile (ядро, без сети); картинки распознаёт Ocr (Tesseract со своего сайта)
+  var RF = window.RequestFile;
   var fileStatus = function (text, bad) { $('file-status').textContent = text; $('file-status').className = 'muted' + (bad ? ' bad' : ''); };
+  var busy = false; // распознавание идёт минуту-другую: второй файл не запускаем параллельно
+  function recognizeImages(ims) {
+    fileStatus(RF.progressText(0, ims.length), false);
+    return window.Ocr.recognize(ims, function (i, n) { fileStatus(RF.progressText(i, n), false); }).catch(function (e) {
+      throw new Error('Не удалось запустить распознавание картинок' + (e && e.message ? ' (' + e.message + ')' : '') +
+        '. Обновите страницу и попробуйте ещё раз.');
+    });
+  }
   function loadRequestFile(file) {
     if (!file) return;
-    var name = file.name;
-    var cannot = '«' + name + '» не прочитан. Пока читаем только Excel и текст; PDF и сканы — скопируйте текст.';
-    file.arrayBuffer().then(function (buf) { return window.ZipCore.readWorkbook(new Uint8Array(buf), name); }).then(function (book) {
-      var text = H.bookToText(book);
-      if (!text) { fileStatus('В «' + name + '» нет ни одной заполненной строки.', true); return; }
-      if ($('text').value.trim() && !window.confirm('Заменить заявку в поле строками из «' + name + '»?')) return;
+    if (busy) { fileStatus('Дождитесь: распознаём предыдущий файл.', true); return; }
+    busy = true;
+    var name = file.name || 'файл', ims = [], r = null, failed = 0;
+    file.arrayBuffer().then(function (buf) { return RF.read(new Uint8Array(buf), name); }).then(function (res) {
+      r = res;
+      ims = RF.images(r.parts);
+      return (ims.length ? recognizeImages(ims) : Promise.resolve([])).then(function (texts) {
+        failed = texts.filter(function (t) { return t === null; }).length;
+        return RF.assemble(r.parts, texts);
+      });
+    }).then(function (text) {
+      busy = false;
+      if (!text) { fileStatus(RF.emptyText(name, ims.length, failed), true); return; }
+      if ($('text').value.trim() && !window.confirm('Заменить заявку в поле строками из «' + name + '»?')) { fileStatus('', false); return; }
       $('text').value = text;
       $('parse').click();
-      fileStatus('Загружено из «' + name + '»: ' + text.split('\n').length + ' строк. Проверьте разбор: шапка и подписи не металл, они не считаются.', false);
-    }).catch(function () { fileStatus(cannot, true); });
+      fileStatus(RF.doneText(name, text, ims.length, { skipped: r.skipped, failed: failed }), false);
+    }).catch(function (e) {
+      busy = false;
+      fileStatus('«' + name + '» не прочитан. ' + (e && e.message ? e.message : ''), true);
+    });
   }
-  $('load-excel').addEventListener('click', function () { $('excel-file').click(); });
-  $('excel-file').addEventListener('change', function (e) { loadRequestFile(e.target.files[0]); e.target.value = ''; });
+  $('load-file').addEventListener('click', function () { $('request-file').click(); });
+  $('request-file').addEventListener('change', function (e) { loadRequestFile(e.target.files[0]); e.target.value = ''; });
+  // Скриншот из буфера (Ctrl+V в поле заявки): распознанный текст встаёт на место курсора, без вопроса «заменить?».
+  // Копия ячеек Excel или текста Word кладёт в буфер и текст, и картинку — тогда вставляется текст, как раньше.
+  $('text').addEventListener('paste', function (e) {
+    var cd = e.clipboardData;
+    if (!cd || (cd.getData('text/plain') || '').trim()) return;
+    var shot = null;
+    for (var i = 0; i < (cd.items || []).length; i++) {
+      if (cd.items[i].kind === 'file' && cd.items[i].type.indexOf('image/') === 0) { shot = cd.items[i].getAsFile(); break; }
+    }
+    if (!shot) return;
+    e.preventDefault();
+    if (busy) { fileStatus('Дождитесь: распознаём предыдущий файл.', true); return; }
+    busy = true;
+    var ta = $('text'), from = ta.selectionStart, to = ta.selectionEnd, name = 'скриншота из буфера', texts0 = null;
+    shot.arrayBuffer().then(function (buf) {
+      var parts = [{ image: { name: 'скриншот', bytes: new Uint8Array(buf) } }];
+      return recognizeImages(RF.images(parts)).then(function (texts) { texts0 = texts; return RF.assemble(parts, texts); });
+    }).then(function (text) {
+      busy = false;
+      if (!text) { fileStatus(texts0 && texts0[0] === null ? 'Скриншот не прочитался — попробуйте сделать его заново.' : 'На скриншоте не нашлось текста.', true); return; }
+      var before = ta.value.slice(0, from), after = ta.value.slice(to);
+      ta.value = before + (before && !/\n$/.test(before) ? '\n' : '') + text + (after && !/^\n/.test(after) ? '\n' : '') + after;
+      $('parse').click();
+      fileStatus(RF.doneText(name, text, 1), false);
+    }).catch(function (e) {
+      busy = false;
+      fileStatus(e && e.message ? e.message : 'Скриншот не распознан.', true);
+    });
+  });
   var dropZone = $('order-card');
   ['dragenter', 'dragover'].forEach(function (ev) {
     dropZone.addEventListener(ev, function (e) {
