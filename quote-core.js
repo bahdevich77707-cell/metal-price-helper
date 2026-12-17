@@ -60,6 +60,52 @@
     return d === 1 && h !== 11 ? 'день' : d >= 2 && d <= 4 && (h < 12 || h > 14) ? 'дня' : 'дней';
   }
 
+  var MONTHS = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
+
+  /** «ГГГГ-ММ-ДД» → «17 декабря 2026 г.». */
+  function dateLong(iso) {
+    var d = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+    return d ? (+d[3]) + ' ' + MONTHS[d[2] - 1] + ' ' + d[1] + ' г.' : '';
+  }
+
+  var ONES = [['', ''], ['один', 'одна'], ['два', 'две'], ['три', 'три'], ['четыре', 'четыре'], ['пять', 'пять'], ['шесть', 'шесть'],
+    ['семь', 'семь'], ['восемь', 'восемь'], ['девять', 'девять']];
+  var TEENS = ['десять', 'одиннадцать', 'двенадцать', 'тринадцать', 'четырнадцать', 'пятнадцать', 'шестнадцать', 'семнадцать', 'восемнадцать', 'девятнадцать'];
+  var TENS = ['', '', 'двадцать', 'тридцать', 'сорок', 'пятьдесят', 'шестьдесят', 'семьдесят', 'восемьдесят', 'девяносто'];
+  var HUNDREDS = ['', 'сто', 'двести', 'триста', 'четыреста', 'пятьсот', 'шестьсот', 'семьсот', 'восемьсот', 'девятьсот'];
+
+  /** Слово по числу: 1 рубль, 2 рубля, 5 рублей; 11–14 — всегда третья форма. */
+  function plural(n, forms) {
+    var d = n % 10, h = n % 100;
+    return d === 1 && h !== 11 ? forms[0] : d >= 2 && d <= 4 && (h < 12 || h > 14) ? forms[1] : forms[2];
+  }
+
+  /** Тройка цифр (0–999) словами; fem — женский род (тысяча: «одна», «две»). */
+  function triple(n, fem) {
+    var out = [HUNDREDS[Math.floor(n / 100)]], rest = n % 100;
+    if (rest >= 10 && rest < 20) out.push(TEENS[rest - 10]);
+    else { out.push(TENS[Math.floor(rest / 10)]); out.push(ONES[rest % 10][fem ? 1 : 0]); }
+    return out.filter(Boolean).join(' ');
+  }
+
+  /** Сумма BYN прописью: «Девять тысяч семьсот пятьдесят четыре рубля 80 копеек». Копейки — цифрами, как в образце КП. */
+  function moneyWords(amount) {
+    var cents = Math.round(Math.abs(amount) * 100), rub = Math.floor(cents / 100), kop = cents % 100;
+    var parts = [];
+    [[1e6, null, ['миллион', 'миллиона', 'миллионов']], [1e3, true, ['тысяча', 'тысячи', 'тысяч']]].forEach(function (g) {
+      var n = Math.floor(rub / g[0]) % 1000;
+      if (n) parts.push(triple(n, g[1]) + ' ' + plural(n, g[2]));
+    });
+    var low = rub % 1000;
+    if (low) parts.push(triple(low, false));
+    var words = parts.length ? parts.join(' ') : 'ноль';
+    return words.charAt(0).toUpperCase() + words.slice(1) + ' ' + plural(rub, ['рубль', 'рубля', 'рублей']) + ' ' +
+      (kop < 10 ? '0' : '') + kop + ' ' + plural(kop, ['копейка', 'копейки', 'копеек']);
+  }
+
+  /** НДС с суммы по ставке, до копейки; считается в целых копейках — 0,05 × 20 % = 0,01 без хвоста. */
+  function vatOf(sum, pct) { return Math.round(Math.round(sum * 100) * pct / 100) / 100; }
+
   /** Почему позиция не может идти в КП; null — может. */
   function reasonOf(row) {
     if (row.price === null || row.price === undefined) return 'нет цены';
@@ -87,6 +133,7 @@
       warnings.push('Срок действия — целое число дней, от 1; взято ' + days);
     }
 
+    var vatPct = typeof cfg.quoteVatPct === 'number' ? cfg.quoteVatPct : 20;
     var rows = (result.rows || []).filter(function (row) { return row.metal && !row.deleted; }).map(function (row) {
       var mine = q.rows[row.id] || {};
       var own = parsePct(mine.markup), bad = own !== null && isNaN(own);
@@ -104,12 +151,15 @@
         x.why = 'Вход ' + H.numText(x.entry) + ' + ' + H.numText(pct) + ' % = ' + H.numText(round2(raw)) + ' → ' + H.numText(x.price) + ' BYN/т';
       }
       if (x.price !== null && x.tons !== null) x.sum = round2(x.price * x.tons);
+      if (x.sum !== null) { x.vat = vatOf(x.sum, vatPct); x.total = round2(x.sum + x.vat); }
+      // Количество в КП — тонны; просили в других единицах — это видно в названии
+      x.printName = x.name + (row.unit && row.unit !== 'т' && row.qty !== null ? ' (в заявке: ' + x.qtyText.trim() + ')' : '');
       return x;
     });
 
     var items = rows.filter(function (x) { return x.included; }).map(function (x, i) { return Object.assign({ no: i + 1 }, x); });
-    var tons = 0, sum = 0;
-    items.forEach(function (x) { tons += x.tons; sum += x.sum; });
+    var tons = 0, sum = 0, vat = 0;
+    items.forEach(function (x) { tons += x.tons; sum += x.sum; vat += x.vat; });
     var low = items.filter(function (x) { return x.low; }).length;
     if (low) warnings.push('Наценка ниже минимальной (' + H.numText(cfg.quoteMinMarkupPct) + ' %) у ' + low + ' поз.');
     // Цена в КП из СП с истёкшим сроком: клиенту её не отдать, пока поставщик не подтвердил (текст — из ядра помощника)
@@ -128,7 +178,12 @@
     var left = rows.filter(function (x) { return !x.available; }).length;
     if (left) warnings.push('Не идут в КП (нет цены, курса или веса): ' + left + ' поз.');
 
-    return { rows: rows, items: items, totals: { tons: round3(tons), sum: round2(sum), count: items.length },
+    var totalSum = round2(sum), totalVat = round2(vat), grand = round2(totalSum + totalVat);
+    var terms = cfg.quoteTerms || {};
+    var to = q.to.trim() || (client ? 'Руководителю ' + client : '');
+    return { rows: rows, items: items, totals: { tons: round3(tons), sum: totalSum, vat: totalVat, total: grand, count: items.length },
+      vatPct: vatPct, number: q.number.trim(), to: to, payment: q.payment.trim() || str(terms.payment), delivery: q.delivery.trim() || str(terms.delivery),
+      dateLong: dateLong(today), sumWords: moneyWords(grand), vatWords: moneyWords(totalVat), footer: cfg.quoteFooter || [],
       markupPct: orderPct, markupBad: markupBad, minMarkupPct: cfg.quoteMinMarkupPct, days: days,
       date: dayText(today), validUntil: dayText(today, days),
       validText: 'действительно до ' + dayText(today, days) + ' (' + days + ' ' + daysWord(days) + ')', client: client, company: cfg.company, note: NOTE,
@@ -137,10 +192,14 @@
 
   /** Состояние КП из памяти устройства или истории: только строки и флаг off, id строки — число. */
   function clean(q) {
-    var out = { markup: '', days: '', rows: {} };
+    var out = { markup: '', days: '', number: '', to: '', payment: '', delivery: '', rows: {} };
     if (!isPlain(q)) return out;
     out.markup = str(q.markup);
     out.days = str(q.days);
+    out.number = str(q.number);
+    out.to = str(q.to);
+    out.payment = str(q.payment);
+    out.delivery = str(q.delivery);
     if (isPlain(q.rows)) {
       Object.keys(q.rows).forEach(function (id) {
         var r = q.rows[id];
@@ -154,7 +213,7 @@
     return out;
   }
 
-  var api = { build: build, clean: clean, clientPrice: clientPrice };
+  var api = { build: build, clean: clean, clientPrice: clientPrice, moneyWords: moneyWords, dateLong: dateLong };
   if (isNode) module.exports = api;
   else root.QuoteCore = api;
 })(this);

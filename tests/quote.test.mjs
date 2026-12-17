@@ -35,7 +35,8 @@ describe('QuoteCore.build: цена клиенту = вход + наценка, 
     assert.equal(x.sum, 46800);
     assert.equal(x.included, true);
     assert.equal(x.why.replace(/ /g, ' '), 'Вход 2 832 + 10 % = 3 115,2 → 3 120 BYN/т');
-    assert.deepEqual(q.totals, { tons: 15, sum: 46800, count: 1 });
+    // НДС 20 % (2026-12-17): 46 800 × 0,2 = 9 360; всего 56 160
+    assert.deepEqual(q.totals, { tons: 15, sum: 46800, vat: 9360, total: 56160, count: 1 });
   });
 
   test('округление — всегда вверх до 10: наценка не ниже заданной; ровное число не трогается', () => {
@@ -159,13 +160,15 @@ describe('QuoteCore.build: цена клиенту = вход + наценка, 
 });
 
 describe('QuoteCore.clean: из памяти устройства — только похожее на состояние КП', () => {
+  // + поля формы КП (2026-12-17): номер, адресат, условия оплаты и доставки
+  const EMPTY = { markup: '', days: '', number: '', to: '', payment: '', delivery: '', rows: {} };
   test('мусор — пустое состояние', () => {
-    assert.deepEqual(Q.clean(null), { markup: '', days: '', rows: {} });
-    assert.deepEqual(Q.clean([1]), { markup: '', days: '', rows: {} });
+    assert.deepEqual(Q.clean(null), EMPTY);
+    assert.deepEqual(Q.clean([1]), EMPTY);
   });
   test('строки и флаг off остаются, чужое отбрасывается', () => {
     const q = Q.clean({ markup: '12', days: 5, rows: { 0: { off: true, markup: '15', x: 1 }, a: { off: true }, 2: 'x', 3: { off: 'yes' } } });
-    assert.deepEqual(q, { markup: '12', days: '', rows: { 0: { off: true, markup: '15' }, 3: {} } });
+    assert.deepEqual(q, { ...EMPTY, markup: '12', rows: { 0: { off: true, markup: '15' }, 3: {} } });
   });
 });
 
