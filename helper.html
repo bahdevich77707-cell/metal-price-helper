@@ -1143,9 +1143,12 @@ footer { padding: 24px 0 40px; }
       return pages.reduce(function (p, i) {
         return p.then(function () {
           return doc.page(i).then(function (page) {
-            // текст как есть — если он виден; невидимый текст сканера поверх скана разрывает ячейки таблицы — тогда по клеткам
-            return (window.PdfCore.hasText(page.items) ? page.paint() : Promise.resolve(null)).then(function (paint) {
-              if (paint && !window.PdfCore.hiddenTextScan(paint)) { lines = lines.concat(window.PdfCore.lines(page.items)); return; }
+            // текст как есть или распознать картинкой — решает PdfCore.pageMode (как у Word: картинки — если в тексте нет позиций;
+            // невидимый текст сканера поверх скана разрывает ячейки таблицы — тогда по клеткам)
+            return page.paint().then(function (paint) {
+              var mode = window.PdfCore.pageMode({ items: page.items, images: paint.images, modes: paint.modes }, RF.hasPositions);
+              if (mode === 'skip') return;
+              if (mode === 'text') { lines = lines.concat(window.PdfCore.lines(page.items)); return; }
               recognized++;
               return page.image().then(function (img) { return recognizeImage(img, state, i, doc.count); }).then(function (r) {
                 failed += r.failed && !r.text ? 1 : 0;

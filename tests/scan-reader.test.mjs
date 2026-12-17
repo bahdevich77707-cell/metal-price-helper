@@ -36,5 +36,10 @@ describe('scan-reader.js', () => {
     assert.ok(!/imageSmoothingQuality\s*=\s*'high'/.test(src));
   });
 
+  test('шапка прошлой страницы — только если колонки совпадают; заголовок раздела (одна клетка) — как текст', () => {
+    assert.match(src, /ScanTable\.fits\(/);
+    assert.match(src, /cells\.length === 1 \? 'text'/);
+  });
+
   test('пустые клетки не распознаются', () => assert.match(src, /ink < ScanTable\.INK_MIN/));
 });

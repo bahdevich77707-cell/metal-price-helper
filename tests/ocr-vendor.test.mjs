@@ -46,7 +46,7 @@ describe('ocr.js', () => {
   });
 
   test('у картинки свои настройки распознавания (клетка с белым списком), без них — сброс к обычным', () => {
-    assert.match(ocr, /tessedit_pageseg_mode: '3', tessedit_char_whitelist: ''/);
+    assert.match(ocr, /tessedit_pageseg_mode: '6', tessedit_char_whitelist: ''/, 'обычный режим — встроенный в Tesseract.js (SINGLE_BLOCK = 6): письма как есть');
     assert.match(ocr, /im\.params/);
     assert.match(ocr, /setParameters\(/);
     assert.match(ocr, /im\.blob \|\| new Blob\(\[im\.bytes\]\)/);

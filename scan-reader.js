@@ -114,11 +114,13 @@
           for (var bi = 0; bi < first; bi++) if (bands[bi].cells.length === 1 && texts[bi][0]) lines.push(texts[bi][0]); // заголовок над таблицей
           lines.push(ScanTable.headerText(hdr));
         } else {
-          hdr = state.header || null; // продолжение таблицы со следующей страницы — шапка прошлой
+          // продолжение таблицы со следующей страницы — шапка прошлой, если колонки на тех же местах (иначе это другая таблица)
+          var probe = bands.filter(function (b) { return b.cells.length > 1; })[0];
+          hdr = ScanTable.fits(state.header, probe) ? state.header : null;
         }
         // 2. Строки: каждая клетка — по своей колонке шапки (количество и единица — белыми списками)
         return seq(range(bands.length).slice(start), function (bi) {
-          return seq(range(bands[bi].cells.length), function (ci) { return ocr(bi, ci, ScanTable.kindAt(hdr, bands[bi].cells[ci])); }).then(function () {
+          return seq(range(bands[bi].cells.length), function (ci) { return ocr(bi, ci, bands[bi].cells.length === 1 ? 'text' : ScanTable.kindAt(hdr, bands[bi].cells[ci])); }).then(function () {
             var line = ScanTable.rowText(hdr, bands[bi], texts[bi]);
             if (line) lines.push(line);
           });

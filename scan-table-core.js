@@ -112,10 +112,14 @@
   var overlap = function (a1, a2, b1, b2) { return Math.max(0, Math.min(a2, b2) - Math.max(a1, b1)); };
 
   function kindOfTitle(t) {
-    if (/(^|[^а-яё])ед([^а-яё]|$)|изм/i.test(t)) return 'unit';
-    if (/кол|всего|(^|[^а-яё])тн([^а-яё]|$)/i.test(t)) return 'qty';
+    if (/изм/i.test(t)) return 'unit';                                   // «Ед. изм.», «Количество / Ед. изм.»
+    if (/кол|всего|(^|[^а-яё])тн([^а-яё]|$)/i.test(t)) return 'qty';   // «Кол-во, ед.» — количество
+    if (/(^|[^а-яё])ед([^а-яё]|$)/i.test(t)) return 'unit';
     return 'text';
   }
+
+  // Слова шапки таблицы заявки: без них полосы над первой строкой — заголовок раздела или обрывок строки со страницы раньше
+  var HEADER_WORDS = /наимен|номенкл|№|кол-?во|количеств|изм|всего/i;
 
   var isRowNo = function (t) { return /^\d{1,3}\.?$/.test(String(t || '').trim()); };
 
@@ -137,6 +141,7 @@
         });
       });
     }
+    if (!cols.some(function (col) { return HEADER_WORDS.test(col.title); })) return null;
     cols.forEach(function (col) { col.kind = kindOfTitle(col.title); });
     return { cols: cols, rows: k };
   }
@@ -176,9 +181,16 @@
     return joinCells(out);
   }
 
+  /** Подходит ли шапка (с прошлой страницы или картинки) к полосе: каждая клетка начинается там же, где колонка шапки */
+  function fits(hdr, band) {
+    if (!hdr || !band || band.cells.length > hdr.cols.length) return false;
+    var tol = Math.max(10, hdr.cols[hdr.cols.length - 1].x2 * 0.02);
+    return band.cells.every(function (c) { return hdr.cols.some(function (col) { return Math.abs(col.x1 - c.x) <= tol; }); });
+  }
+
   function headerText(hdr) { return joinCells(hdr.cols.map(function (c) { return c.title; })); }
 
-  var api = { skew: skew, rotate: rotate, findTable: findTable, header: header, kindAt: kindAt, rowText: rowText, headerText: headerText, INK_MIN: INK_MIN, isRowNo: isRowNo };
+  var api = { skew: skew, rotate: rotate, findTable: findTable, header: header, kindAt: kindAt, rowText: rowText, headerText: headerText, fits: fits, INK_MIN: INK_MIN, isRowNo: isRowNo };
   if (isNode) module.exports = api;
   else root.ScanTable = api;
 })(this);

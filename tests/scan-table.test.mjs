@@ -122,6 +122,28 @@ describe('шапка и строки заявки', () => {
     for (const t of ['№', '1а', '1234', '', null]) assert.equal(T.isRowNo(t), false, String(t));
   });
 
+  test('вторая страница начинается с заголовка раздела или обрывка строки — это не шапка', () => {
+    const b = T.findTable(grid(blank(1200, 800), XS, YS, [0]));
+    assert.equal(T.header(b, [['Трубы'], ['12', 'Труба ВГП 40х3,5', '120', 'м']]), null);
+    assert.equal(T.header(b, [['', 'ГОСТ 3262-75 (продолжение)', '', ''], ['12', 'Труба ВГП 40х3,5', '120', 'м']]), null);
+  });
+
+  test('шапка прошлой страницы подходит, только если колонки на тех же местах', () => {
+    const h = T.header(bands(), TEXTS);
+    assert.equal(T.fits(h, bands()[1]), true);
+    const other = T.findTable(grid(blank(1200, 800), [100, 500, 600, 1100], [100, 160, 220]));
+    assert.equal(T.fits(h, other[0]), false, 'другая таблица — колонки не совпадают');
+    assert.equal(T.fits(null, bands()[1]), false);
+  });
+
+  test('«Кол-во, ед.» — колонка количества; «Ед. изм.», «Количество / Ед. изм.» — единица', () => {
+    const b = bands();
+    const kinds = (t) => T.header(b, [['№', 'Наименование', t, 'x'], ['1', 'a', '1', 'x']]).cols[2].kind;
+    assert.equal(kinds('Кол-во, ед.'), 'qty');
+    assert.equal(kinds('Ед. изм.'), 'unit');
+    assert.equal(kinds('Количество / Ед. изм.'), 'unit');
+  });
+
   test('нет строки с номером сверху — шапки нет (продолжение таблицы со следующей страницы)', () => {
     assert.equal(T.header(bands(), [['1', 'Полоса 40х4', '0,559', 'т']]), null);
   });

@@ -47,7 +47,7 @@
       return images.reduce(function (done, im, i) {
         return done.then(function (out) {
           if (onProgress) onProgress(i, images.length);
-          var params = Object.assign({ tessedit_pageseg_mode: '3', tessedit_char_whitelist: '' }, im.params || {});
+          var params = Object.assign({ tessedit_pageseg_mode: '6', tessedit_char_whitelist: '' }, im.params || {});
           return w.setParameters(params).then(function () { return w.recognize(im.blob || new Blob([im.bytes])); })
             .then(function (r) { out.push(r.data.text || ''); return out; },
               function () { out.push(null); return out; }); // битая или непонятная картинка — остальные распознаются

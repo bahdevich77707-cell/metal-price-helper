@@ -53,7 +53,21 @@
     return !!(page && page.images > 0 && modes.length && modes.every(function (m) { return m === 3 || m === 7; }));
   }
 
-  var api = { lines: lines, hasText: hasText, hiddenTextScan: hiddenTextScan };
+  /**
+   * Что делать со страницей: 'text' — взять текст как есть, 'scan' — распознать картинкой, 'skip' — пустая.
+   * page — { items, images, modes } (pdf-reader: текст и paint()); hasPositions(строки) — есть ли позиции металла.
+   * Как у Word: картинки распознаются, если в тексте страницы нет позиций (подпись к скриншотам письма);
+   * невидимый текст сканера (режим 3/7, даже рядом с видимым штампом «Вх. №») — всегда скан; без картинок — всегда текст.
+   */
+  function pageMode(page, hasPositions) {
+    var items = page.items || [], chars = 0;
+    items.forEach(function (it) { chars += String(it && it.str || '').replace(/\s/g, '').length; });
+    if (!(page.images > 0)) return chars ? 'text' : 'skip';
+    if ((page.modes || []).some(function (m) { return m === 3 || m === 7; })) return 'scan';
+    return chars && hasPositions(lines(items)) ? 'text' : 'scan';
+  }
+
+  var api = { lines: lines, hasText: hasText, hiddenTextScan: hiddenTextScan, pageMode: pageMode };
   if (isNode) module.exports = api;
   else root.PdfCore = api;
 })(this);

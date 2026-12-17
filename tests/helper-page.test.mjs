@@ -161,7 +161,7 @@ describe('страница помощника', () => {
   });
 
   test('PDF: страницы с текстом — текст как есть, скан — по клеткам; картинки и Ctrl+V — тем же распознаванием', () => {
-    for (const s of ['PdfReader.open(', 'PdfCore.hasText(', 'PdfCore.hiddenTextScan(', '.paint()', 'PdfCore.lines(', 'ScanReader.read(', 'ScanReader.fromBytes(']) assert.ok(html.includes(s), s);
+    for (const s of ['PdfReader.open(', 'PdfCore.pageMode(', 'RF.hasPositions', '.paint()', 'PdfCore.lines(', 'ScanReader.read(', 'ScanReader.fromBytes(']) assert.ok(html.includes(s), s);
     const at = html.indexOf("$('text').addEventListener('paste'");
     assert.ok(html.slice(at, at + 2500).includes('recognizeBytes('), 'Ctrl+V идёт мимо распознавания таблиц');
     const rb = html.slice(html.indexOf('function recognizeBytes('));
