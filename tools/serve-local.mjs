@@ -22,9 +22,10 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const HOST = '127.0.0.1';
 
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.png': 'image/png',
-  '.css': 'text/css; charset=utf-8', '.ico': 'image/x-icon', '.svg': 'image/svg+xml' };
-// Только файл верхнего уровня с простым именем: .git, tests, tools, docs, .md и выход из папки не пройдут
-const SAFE_PATH = /^\/[A-Za-z0-9_-][A-Za-z0-9._-]*$/;
+  '.css': 'text/css; charset=utf-8', '.ico': 'image/x-icon', '.svg': 'image/svg+xml', '.gz': 'application/octet-stream' };
+// Только файл верхнего уровня с простым именем (и файлы распознавания картинок из vendor/tesseract):
+// .git, tests, tools, docs, .md и выход из папки не пройдут
+const SAFE_PATH = /^\/(?:vendor\/tesseract\/)?[A-Za-z0-9_-][A-Za-z0-9._-]*$/;
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 

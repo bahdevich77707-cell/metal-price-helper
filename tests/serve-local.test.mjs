@@ -36,6 +36,20 @@ describe('serve-local: обычный запуск (вход через Google)'
     assert.match(r.headers.get('content-type'), /javascript/);
   });
 
+  test('распознавание картинок: файлы Tesseract из vendor/tesseract отдаются, соседние папки — нет', async () => {
+    const w = await get(srv, '/vendor/tesseract/worker.min.js');
+    assert.equal(w.status, 200);
+    assert.match(w.headers.get('content-type'), /javascript/);
+    const lang = await get(srv, '/vendor/tesseract/rus.traineddata.gz');
+    assert.equal(lang.status, 200);
+    assert.ok((await lang.arrayBuffer()).byteLength > 1e6);
+    for (const p of ['/vendor/../CLAUDE.md', '/vendor/tesseract/../../CLAUDE.md', '/vendor/x/y.js', '/vendor/tesseract/README.md',
+      '/vendor/tesseract/sub/a.js', '/vendor/tesseract/.hidden.js']) {
+      const r = await get(srv, p);
+      assert.ok([403, 404].includes(r.status), p + ' → ' + r.status);
+    }
+  });
+
   test('в обычном режиме страница не изменяется: ни плашки, ни подмены источников', async () => {
     const html = await (await get(srv, '/helper.html')).text();
     assert.ok(!html.includes('ЛОКАЛЬНЫЙ ЗАПУСК'));
