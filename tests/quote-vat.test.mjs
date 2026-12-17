@@ -104,8 +104,8 @@ describe('КП: номер, адресат, условия, подвал', () =>
       assert.equal(Q.clean(undefined)[k], '');
       assert.equal(Q.clean({ [k]: 42 })[k], '');
     });
-    const c = Q.clean({ number: '010935', to: 'ОАО «МДК»', payment: 'x', delivery: 'y', markup: '12', days: '100' });
-    assert.deepEqual([c.number, c.to, c.payment, c.delivery, c.markup, c.days], ['010935', 'ОАО «МДК»', 'x', 'y', '12', '100']);
+    const c = Q.clean({ number: '010935', to: 'ОАО «Заказчик»', payment: 'x', delivery: 'y', markup: '12', days: '100' });
+    assert.deepEqual([c.number, c.to, c.payment, c.delivery, c.markup, c.days], ['010935', 'ОАО «Заказчик»', 'x', 'y', '12', '100']);
   });
 
   test('номер печатается как набран; пусто — пустая строка', () => {
@@ -114,7 +114,7 @@ describe('КП: номер, адресат, условия, подвал', () =>
   });
 
   test('«Кому»: поле → оно; пусто, но есть клиент → «Руководителю <клиент>»; нет ни того ни другого → пусто', () => {
-    assert.equal(build(SAMPLE(), { to: 'Руководителю ОАО «МДК»' }).to, 'Руководителю ОАО «МДК»');
+    assert.equal(build(SAMPLE(), { to: 'Руководителю ОАО «Заказчик»' }).to, 'Руководителю ОАО «Заказчик»');
     assert.equal(build(SAMPLE(), {}, { client: 'ООО Рога' }).to, 'Руководителю ООО Рога');
     assert.equal(build(SAMPLE(), {}, { client: '  ' }).to, '');
   });

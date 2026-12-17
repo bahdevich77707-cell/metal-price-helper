@@ -201,7 +201,7 @@ footer { padding: 24px 0 40px; }
   .qs-foot p { margin: 0; }
   .qs-foot .red { color: #D80000; }
 }
-@media (max-width: 719px) {
+@media screen and (max-width: 719px) {
   .site-header .container { gap: 8px 12px; }
   .nav { margin-left: 0; }
   .rate { max-width: none; }
@@ -810,7 +810,9 @@ footer { padding: 24px 0 40px; }
 
   // Лист КП для печати: шапка с логотипом и контактами, синяя плашка, таблица с тёмной шапкой, оговорка, менеджер
   function sheetHtml(q) {
-    var c = q.company, m = loadManager(), req = loadRequisites().trim();
+    // Данные листа — из полей страницы (что видит менеджер), а не из localStorage: хранилище бывает закрыто (приватное окно)
+    var c = q.company, req = $('quote-requisites').value.trim();
+    var m = { name: $('manager-name').value, position: $('manager-position').value, phone: $('manager-phone').value, email: $('manager-email').value };
     var rows = q.items.map(function (x) {
       return '<tr><td class="num">' + x.no + '</td><td>' + esc(x.printName) + '</td><td></td><td>т</td><td class="num">' + fmt(x.tons, 3, true) +
         '</td><td class="num">' + money2(x.price) + '</td><td class="num">' + money2(x.sum) + '</td><td class="num">' + fmt(q.vatPct, 0) +

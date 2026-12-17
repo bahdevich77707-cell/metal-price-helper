@@ -198,6 +198,21 @@ describe('КП: поля и печатный лист по образцу', () =
     assert.match(sheet, /esc\(/, 'текст реквизитов экранируется');
   });
 
+  // Ревью 2026-12-17: лист брал реквизиты и менеджера из localStorage — при заблокированном хранилище (приватное окно) КП ушло бы
+  // клиенту без УНП, р/с и подписи, а в полях они видны. Лист берёт то, что сейчас в полях; localStorage — только запоминание
+  test('лист КП берёт реквизиты и менеджера из полей страницы, а не из localStorage', () => {
+    assert.ok(!/loadRequisites\(|loadManager\(/.test(sheet), 'лист читает хранилище');
+    ['quote-requisites', 'manager-name', 'manager-position', 'manager-phone', 'manager-email'].forEach((id) => {
+      assert.ok(sheet.includes("$('" + id + "').value"), id);
+    });
+  });
+
+  // Ревью: ширина A4 с полями 12 мм — около 703 px, меньше 719: мобильные правила (таблица блоками) сработали бы в печати
+  test('мобильные правила — только для экрана, в печать не попадают', () => {
+    assert.ok(!/@media \(max-width: 719px\)/.test(html), 'есть @media без screen');
+    assert.ok(html.includes('@media screen and (max-width: 719px)'));
+  });
+
   test('синей плашки и оговорки «ориентировочные» в печатном листе больше нет', () => {
     assert.ok(!html.includes('qs-band'));
     assert.ok(!sheet.includes('q.note'));
