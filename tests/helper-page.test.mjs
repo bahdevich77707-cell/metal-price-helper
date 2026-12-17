@@ -155,6 +155,8 @@ describe('страница помощника', () => {
     assert.match(html, /Ocr\.recognize/);
     assert.match(html, /Не удалось запустить распознавание картинок/);
     assert.match(html, /не нашлось текста/);
+    assert.match(html, /RF\.emptyText\(name, ims\.length, failed\)/, 'пустой итог — причина из ядра');
+    assert.match(html, /skipped: r\.skipped, failed: failed/, 'итог называет пропущенные и непрочитанные картинки');
   });
 
   test('кнопка «Показать расчёт по шагам» раскрывает блок шагов', () => {

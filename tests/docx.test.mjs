@@ -76,6 +76,14 @@ describe('Word → части по порядку документа', () => {
     assert.deepEqual(parts.map((x) => x.text || x.image.name), ['До', 'image1.png', 'После']);
   });
 
+  test('символ «×» из шрифта Symbol и неразрывный дефис не склеивают числа', async () => {
+    const { parts } = await D.readDocx(docx(
+      p(r('Уголок 40'), '<w:r><w:sym w:font="Symbol" w:char="F0B4"/></w:r>', r('4')) +
+      p(r('Лист 3'), '<w:r><w:noBreakHyphen/></w:r>', r('5 мм')) +
+      p(r('Труба 57'), '<w:r><w:sym w:font="Wingdings" w:char="F0FC"/></w:r>', r('3'))));
+    assert.deepEqual(parts.map((x) => x.text), ['Уголок 40×4', 'Лист 3-5 мм', 'Труба 57 3']);
+  });
+
   test('zip без word/document.xml — не Word', async () => {
     await assert.rejects(D.readDocx(makeZip({ 'xl/workbook.xml': '<workbook/>' })), /Не Word/);
   });

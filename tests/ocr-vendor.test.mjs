@@ -41,6 +41,10 @@ describe('ocr.js', () => {
     assert.match(ocr, /preserve_interword_spaces: '1'/);
   });
 
+  test('картинка, которая не прочиталась, даёт null, а не обрывает остальные', () => {
+    assert.match(ocr, /function \(\) \{ out\.push\(null\); return out; \}/);
+  });
+
   test('один воркер на вкладку: создаётся один раз, при отказе загрузки сбрасывается для повтора', () => {
     assert.equal((ocr.match(/createWorker\(/g) || []).length, 1);
     assert.match(ocr, /if \(!workerReady\)/);

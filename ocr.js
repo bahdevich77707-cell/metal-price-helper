@@ -39,13 +39,14 @@
     return workerReady;
   }
 
-  /** Картинки [{ name, bytes }] → Promise<[текст]> по порядку; onProgress(i, n) — перед каждой */
+  /** Картинки [{ name, bytes }] → Promise<[текст | null]> по порядку (null — картинка не прочиталась); onProgress(i, n) — перед каждой */
   function recognize(images, onProgress) {
     return worker().then(function (w) {
       return images.reduce(function (done, im, i) {
         return done.then(function (out) {
           if (onProgress) onProgress(i, images.length);
-          return w.recognize(new Blob([im.bytes])).then(function (r) { out.push(r.data.text || ''); return out; });
+          return w.recognize(new Blob([im.bytes])).then(function (r) { out.push(r.data.text || ''); return out; },
+            function () { out.push(null); return out; }); // битая или непонятная картинка — остальные распознаются
         });
       }, Promise.resolve([]));
     });

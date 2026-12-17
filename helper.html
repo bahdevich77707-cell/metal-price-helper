@@ -1114,17 +1114,21 @@ footer { padding: 24px 0 40px; }
     if (!file) return;
     if (busy) { fileStatus('Дождитесь: распознаём предыдущий файл.', true); return; }
     busy = true;
-    var name = file.name || 'файл', ims = [];
-    file.arrayBuffer().then(function (buf) { return RF.read(new Uint8Array(buf), name); }).then(function (r) {
+    var name = file.name || 'файл', ims = [], r = null, failed = 0;
+    file.arrayBuffer().then(function (buf) { return RF.read(new Uint8Array(buf), name); }).then(function (res) {
+      r = res;
       ims = RF.images(r.parts);
-      return (ims.length ? recognizeImages(ims) : Promise.resolve([])).then(function (texts) { return RF.assemble(r.parts, texts); });
+      return (ims.length ? recognizeImages(ims) : Promise.resolve([])).then(function (texts) {
+        failed = texts.filter(function (t) { return t === null; }).length;
+        return RF.assemble(r.parts, texts);
+      });
     }).then(function (text) {
       busy = false;
-      if (!text) { fileStatus(ims.length ? 'На картинке в «' + name + '» не нашлось текста.' : 'В «' + name + '» нет ни одной заполненной строки.', true); return; }
+      if (!text) { fileStatus(RF.emptyText(name, ims.length, failed), true); return; }
       if ($('text').value.trim() && !window.confirm('Заменить заявку в поле строками из «' + name + '»?')) { fileStatus('', false); return; }
       $('text').value = text;
       $('parse').click();
-      fileStatus(RF.doneText(name, text, ims.length), false);
+      fileStatus(RF.doneText(name, text, ims.length, { skipped: r.skipped, failed: failed }), false);
     }).catch(function (e) {
       busy = false;
       fileStatus('«' + name + '» не прочитан. ' + (e && e.message ? e.message : ''), true);
@@ -1145,13 +1149,13 @@ footer { padding: 24px 0 40px; }
     e.preventDefault();
     if (busy) { fileStatus('Дождитесь: распознаём предыдущий файл.', true); return; }
     busy = true;
-    var ta = $('text'), from = ta.selectionStart, to = ta.selectionEnd, name = 'скриншота из буфера';
+    var ta = $('text'), from = ta.selectionStart, to = ta.selectionEnd, name = 'скриншота из буфера', texts0 = null;
     shot.arrayBuffer().then(function (buf) {
       var parts = [{ image: { name: 'скриншот', bytes: new Uint8Array(buf) } }];
-      return recognizeImages(RF.images(parts)).then(function (texts) { return RF.assemble(parts, texts); });
+      return recognizeImages(RF.images(parts)).then(function (texts) { texts0 = texts; return RF.assemble(parts, texts); });
     }).then(function (text) {
       busy = false;
-      if (!text) { fileStatus('На скриншоте не нашлось текста.', true); return; }
+      if (!text) { fileStatus(texts0 && texts0[0] === null ? 'Скриншот не прочитался — попробуйте сделать его заново.' : 'На скриншоте не нашлось текста.', true); return; }
       var before = ta.value.slice(0, from), after = ta.value.slice(to);
       ta.value = before + (before && !/\n$/.test(before) ? '\n' : '') + text + (after && !/^\n/.test(after) ? '\n' : '') + after;
       $('parse').click();

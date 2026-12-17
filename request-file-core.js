@@ -48,8 +48,12 @@
   function excel(book) { return { kind: 'excel', parts: linesOf(Helper.bookToText(book)) }; }
 
   function word(parts) {
-    if (hasPositions(textLines(parts))) parts = parts.filter(function (p) { return p.text !== undefined; });
-    return { kind: 'word', parts: parts };
+    var skipped = 0;
+    if (hasPositions(textLines(parts))) {
+      skipped = images(parts).length;
+      parts = parts.filter(function (p) { return p.text !== undefined; });
+    }
+    return { kind: 'word', parts: parts, skipped: skipped };
   }
 
   /** Картинки для распознавания по порядку: [{ name, bytes }] */
@@ -71,14 +75,26 @@
     return n > 1 ? 'Распознаём картинку ' + (i + 1) + ' из ' + n + '…' : 'Распознаём картинку…';
   }
 
-  function doneText(name, text, imagesCount) {
-    var n = text.split('\n').length;
-    if (!imagesCount) return 'Загружено из «' + name + '»: ' + n + ' строк. Проверьте разбор: шапка и подписи не металл, они не считаются.';
-    return 'Распознано ' + (imagesCount > 1 ? 'с картинок (' + imagesCount + ')' : 'с картинки') + ' из «' + name + '»: ' + n +
+  /** Итог загрузки. extra: { skipped — картинки Word, не распознанные из-за позиций в тексте; failed — не прочитавшиеся картинки } */
+  function doneText(name, text, imagesCount, extra) {
+    extra = extra || {};
+    var n = text.split('\n').length, out;
+    if (!imagesCount) out = 'Загружено из «' + name + '»: ' + n + ' строк. Проверьте разбор: шапка и подписи не металл, они не считаются.';
+    else out = 'Распознано ' + (imagesCount > 1 ? 'с картинок (' + imagesCount + ')' : 'с картинки') + ' из «' + name + '»: ' + n +
       ' строк — проверьте количества и размеры: распознавание путает похожие буквы и цифры.';
+    if (extra.failed) out += ' Не прочиталась картинка: ' + extra.failed + ' из ' + imagesCount + ' — сделайте её скриншот (Win+Shift+S) и вставьте в поле (Ctrl+V).';
+    if (extra.skipped) out += ' Картинки в файле (' + extra.skipped + ') не распознавались: в тексте уже есть позиции. Если на картинках тоже позиции — скопируйте картинку и вставьте в поле (Ctrl+V).';
+    return out;
   }
 
-  var api = { read: read, hasPositions: hasPositions, images: images, assemble: assemble, progressText: progressText, doneText: doneText };
+  /** Почему из файла ничего не вышло */
+  function emptyText(name, imagesCount, failed) {
+    if (imagesCount && failed >= imagesCount) return 'Картинки в «' + name + '» не прочитались — сделайте скриншот (Win+Shift+S) и вставьте его в поле заявки (Ctrl+V).';
+    if (imagesCount) return 'На картинке в «' + name + '» не нашлось текста.';
+    return 'В «' + name + '» нет ни одной заполненной строки.';
+  }
+
+  var api = { read: read, hasPositions: hasPositions, images: images, assemble: assemble, progressText: progressText, doneText: doneText, emptyText: emptyText };
   if (isNode) module.exports = api;
   else root.RequestFile = api;
 })(this);

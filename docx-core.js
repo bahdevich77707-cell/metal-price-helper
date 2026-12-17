@@ -55,7 +55,12 @@
   }
 
   // Токены документа: текст <w:t>, абзац, таблица/строка/ячейка, табуляция и перенос, картинка (DrawingML и VML)
-  var TOKEN = /<w:t(?:\s[^>]*)?>([\s\S]*?)<\/w:t>|<(\/?)w:(p|tbl|tr|tc)\b[^>]*?(\/?)>|<w:(tab|br|cr)\b[^>]*\/>|<(?:a:blip|v:imagedata)\b[^>]*>/g;
+  var TOKEN = /<w:t(?:\s[^>]*)?>([\s\S]*?)<\/w:t>|<(\/?)w:(p|tbl|tr|tc)\b[^>]*?(\/?)>|<w:(tab|br|cr|noBreakHyphen|softHyphen|sym)\b[^>]*\/>|<(?:a:blip|v:imagedata)\b[^>]*>/g;
+
+  // Символы, которые Word хранит не текстом: «×» из шрифта Symbol (Вставка → Символ), неразрывный и мягкий дефис.
+  // Без них «40×4» стало бы «404». Прочие символы шрифтов — пробел, чтобы числа не склеились.
+  var SYMBOL = { noBreakHyphen: '-', softHyphen: '' };
+  var SYM_CHAR = { F0B4: '×', F0D7: '×', '00D7': '×', F02D: '-', '002D': '-' };
 
   /** Распакованный архив → { parts } */
   function fromFiles(files) {
@@ -82,7 +87,9 @@
     while ((m = TOKEN.exec(xml))) {
       if (m[1] !== undefined) { put(unescapeXml(m[1])); continue; }
       if (m[5]) { // в ячейке таблицы табуляция и перенос — пробел (табуляция делит ячейки)
-        if (depth) cell += ' ';
+        var ch = SYMBOL[m[5]] !== undefined ? SYMBOL[m[5]] : m[5] === 'sym' ? (SYM_CHAR[(attr(m[0], 'w:char') || '').toUpperCase()] || ' ') : null;
+        if (ch !== null) put(ch);
+        else if (depth) cell += ' ';
         else if (m[5] === 'tab') line += '\t';
         else flush();
         continue;

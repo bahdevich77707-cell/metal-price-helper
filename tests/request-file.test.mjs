@@ -41,6 +41,27 @@ describe('заявка файлом: что за файл и что из нег�
       'Вот так заявки приходят в почту\nДобрый день!\nЛист 10 мм - 3 т\nЕщё заявка с почты\nУголок 50х5 - 1 т');
   });
 
+  test('картинки Word, которые не распознавались из-за позиций в тексте, — названы в итоге с подсказкой', async () => {
+    const r = await R.read(docx(p('Арматура 12 - 5 т, остальное на скрине') + img('rId1') + img('rId2')), 'письмо.docx');
+    assert.equal(r.skipped, 2);
+    const done = R.doneText('письмо.docx', 'Арматура 12 - 5 т', 0, { skipped: r.skipped });
+    assert.match(done, /Картинки в файле \(2\) не распознавались/);
+    assert.match(done, /Ctrl\+V/);
+    assert.equal((await R.read(docx(p('Вот так')), 'a.docx')).skipped, 0);
+  });
+
+  test('картинка, которая не прочиталась, не губит остальные: в тексте пусто, в итоге — сколько не прочиталось', () => {
+    const parts = [{ text: 'Заявка' }, { image: { name: 'a.png' } }, { image: { name: 'b.png' } }];
+    assert.equal(R.assemble(parts, [null, 'Лист 6 мм - 2 т']), 'Заявка\nЛист 6 мм - 2 т');
+    assert.match(R.doneText('скрины.docx', 'Заявка\nЛист', 2, { failed: 1 }), /Не прочиталась картинка: 1 из 2/);
+  });
+
+  test('пустой итог — своя причина: нет строк, нет текста на картинке, картинки не прочитались', () => {
+    assert.match(R.emptyText('a.xlsx', 0, 0), /нет ни одной заполненной строки/);
+    assert.match(R.emptyText('a.png', 1, 0), /не нашлось текста/);
+    assert.match(R.emptyText('a.docx', 2, 2), /не прочитались.*Ctrl\+V/);
+  });
+
   test('картинка узнаётся по первым байтам, а не по имени', async () => {
     const r = await R.read(new Uint8Array(PNG), 'скрин.txt');
     assert.equal(r.kind, 'image');
