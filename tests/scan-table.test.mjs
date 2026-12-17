@@ -96,6 +96,22 @@ describe('шапка и строки заявки', () => {
     assert.equal(T.rowText(h, b[3], ['Раздел 2. Арматура']), 'Раздел 2. Арматура');
   });
 
+  test('заголовок на всю ширину над шапкой («Заявка 03.11.2026 …») не приклеивается к названиям колонок', () => {
+    const img = grid(blank(1200, 800), XS, [40, 100], [0]);
+    grid(img, XS, YS);
+    const b = T.findTable(img);
+    assert.deepEqual(b.map((x) => x.cells.length).slice(0, 2), [1, 4]);
+    const h = T.header(b, [['Заявка 03.11.2026 Паркинг'], ['№', 'Наименование', 'Кол-во', 'ед.изм'], ['1', 'Труба', '465', 'м']]);
+    assert.equal(h.rows, 2);
+    assert.equal(T.headerText(h), '№\tНаименование\tКол-во\tед.изм');
+    assert.deepEqual(h.cols.map((c) => c.kind), ['text', 'text', 'qty', 'unit']);
+  });
+
+  test('номер строки таблицы: «1», «12.», «123» — да; «№», «1а», «1234», пусто — нет', () => {
+    for (const t of ['1', '12.', '123', ' 7 ']) assert.equal(T.isRowNo(t), true, t);
+    for (const t of ['№', '1а', '1234', '', null]) assert.equal(T.isRowNo(t), false, String(t));
+  });
+
   test('нет строки с номером сверху — шапки нет (продолжение таблицы со следующей страницы)', () => {
     assert.equal(T.header(bands(), [['1', 'Полоса 40х4', '0,559', 'т']]), null);
   });

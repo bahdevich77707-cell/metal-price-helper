@@ -128,6 +128,7 @@
     for (var i = 1; i < k; i++) if (bands[i].cells.length >= bands[base].cells.length) base = i;
     var cols = bands[base].cells.map(function (c) { return { x1: c.x, x2: c.x + c.w, title: '', kind: 'text' }; });
     for (i = 0; i < k; i++) {
+      if (bands[i].cells.length === 1) continue; // заголовок на всю ширину («Заявка 03.11.2026 …») — не название колонки
       bands[i].cells.forEach(function (c, j) {
         var t = String((texts[i] || [])[j] || '').trim();
         if (!t) return;
@@ -177,7 +178,7 @@
 
   function headerText(hdr) { return joinCells(hdr.cols.map(function (c) { return c.title; })); }
 
-  var api = { skew: skew, rotate: rotate, findTable: findTable, header: header, kindAt: kindAt, rowText: rowText, headerText: headerText, INK_MIN: INK_MIN };
+  var api = { skew: skew, rotate: rotate, findTable: findTable, header: header, kindAt: kindAt, rowText: rowText, headerText: headerText, INK_MIN: INK_MIN, isRowNo: isRowNo };
   if (isNode) module.exports = api;
   else root.ScanTable = api;
 })(this);

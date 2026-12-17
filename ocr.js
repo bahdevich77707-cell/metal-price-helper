@@ -39,14 +39,18 @@
     return workerReady;
   }
 
-  /** Картинки [{ name, bytes }] → Promise<[текст | null]> по порядку (null — картинка не прочиталась); onProgress(i, n) — перед каждой */
+  /** Картинки [{ bytes } или { blob }, по желанию params — настройки Tesseract для неё] → Promise<[текст | null]> по порядку
+      (null — картинка не прочиталась); onProgress(i, n) — перед каждой. Клетка таблицы: params { tessedit_pageseg_mode: '6',
+      tessedit_char_whitelist: '0123…' }; без params — обычное распознавание листа целиком */
   function recognize(images, onProgress) {
     return worker().then(function (w) {
       return images.reduce(function (done, im, i) {
         return done.then(function (out) {
           if (onProgress) onProgress(i, images.length);
-          return w.recognize(new Blob([im.bytes])).then(function (r) { out.push(r.data.text || ''); return out; },
-            function () { out.push(null); return out; }); // битая или непонятная картинка — остальные распознаются
+          var params = Object.assign({ tessedit_pageseg_mode: '3', tessedit_char_whitelist: '' }, im.params || {});
+          return w.setParameters(params).then(function () { return w.recognize(im.blob || new Blob([im.bytes])); })
+            .then(function (r) { out.push(r.data.text || ''); return out; },
+              function () { out.push(null); return out; }); // битая или непонятная картинка — остальные распознаются
         });
       }, Promise.resolve([]));
     });

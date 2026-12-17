@@ -45,6 +45,13 @@ describe('ocr.js', () => {
     assert.match(ocr, /function \(\) \{ out\.push\(null\); return out; \}/);
   });
 
+  test('у картинки свои настройки распознавания (клетка с белым списком), без них — сброс к обычным', () => {
+    assert.match(ocr, /tessedit_pageseg_mode: '3', tessedit_char_whitelist: ''/);
+    assert.match(ocr, /im\.params/);
+    assert.match(ocr, /setParameters\(/);
+    assert.match(ocr, /im\.blob \|\| new Blob\(\[im\.bytes\]\)/);
+  });
+
   test('один воркер на вкладку: создаётся один раз, при отказе загрузки сбрасывается для повтора', () => {
     assert.equal((ocr.match(/createWorker\(/g) || []).length, 1);
     assert.match(ocr, /if \(!workerReady\)/);
