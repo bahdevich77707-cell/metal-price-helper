@@ -66,3 +66,46 @@ describe('в расчёте страницы', () => {
     assert.deepEqual(r.rows.map((row) => row.tons), [0.226, 6.38, 0.139]);
   });
 });
+
+describe('латинская P вместо русской Р в ГОСТ (Word и письма их не различают)', () => {
+  test('«ГОСТ P 57837-2017» (латинская P): тонны и размер 18Б2 на месте', () => {
+    const p = parse('балки двутавровые ГОСТ P 57837-2017 (АСЧМ 20-93) С255 18Б2 дл12м т      0.226');
+    assert.equal(p.key, 'beam:18Б2');
+    assert.equal(p.tons, 0.226);
+    assert.equal(p.note, null);
+    assert.equal(p.gost, 'ГОСТ Р 57837-2017');
+  });
+
+  test('«ГОСТ 35087/P 57837» (латинская P после «/»)', () => {
+    const p = parse('балки двутавровые ГОСТ 35087/P 57837 (АСЧМ 20-93) С355 40Ш1 дл 12м     т      6.380');
+    assert.equal(p.key, 'beam:40Ш1');
+    assert.equal(p.tons, 6.38);
+    assert.match(p.gost, /35087/);
+  });
+
+  test('«ГОСТ P 8509-93» у уголка не мешает разбору', () => {
+    const p = parse('Уголок 50х5 ГОСТ P 8509-93 т 1,2');
+    assert.equal(p.tons, 1.2);
+  });
+});
+
+describe('тонны в заявке — всегда в колонке «Тонны», даже если в строке остались лишние числа', () => {
+  test('«18Б2 12м 0.226 т»: тонны 0,226, но строка помечена на проверку размера', () => {
+    const p = parse('балка 18Б2 12м 0.226 т');
+    assert.equal(p.tons, 0.226);
+    assert.match(p.note, /лишние числа/);
+    const row = H.evaluate({ text: 'балка 18Б2 12м 0.226 т', rate: '3,65' }).rows[0];
+    assert.equal(row.tons, 0.226);
+    assert.equal(row.status, 'unsure');
+  });
+
+  test('метры и штуки с лишним числом тонн не получают: вес не угадываем', () => {
+    const p = parse('балка 18Б2 12м 7 шт 3 ящика');
+    assert.equal(p.tons, null);
+  });
+
+  test('количество неясно (unsure): тонны не берём', () => {
+    const p = parse('Арматура 12 100 т');
+    assert.notEqual(p && p.note, null);
+  });
+});
