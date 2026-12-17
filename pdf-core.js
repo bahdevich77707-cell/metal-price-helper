@@ -1,0 +1,52 @@
+/* PDF с текстом (выгрузка из 1С, Word, Excel): текст берётся из PDF как есть, без распознавания.
+   pdf.js отдаёт куски текста с положением на листе (textContent.items); здесь из них собираются строки заявки:
+   сверху вниз, слева направо, большой разрыв внутри строки — табуляция (колонки таблицы становятся ячейками, как у Excel).
+   Без сети и без DOM. Работает в браузере (window.PdfCore) и в Node (module.exports). */
+(function (root) {
+  'use strict';
+
+  var isNode = typeof module !== 'undefined' && module.exports;
+
+  var TEXT_MIN = 20; // меньше непробельных символов — на странице своего текста нет (скан с подписью или номером)
+
+  var X = function (it) { return it.transform[4]; };
+  var Y = function (it) { return it.transform[5]; };
+  var H = function (it) { return it.height || Math.abs(it.transform[3]) || 10; };
+  var charW = function (it) { var n = it.str.length; return n ? it.width / n : H(it) / 2; };
+
+  /** Куски текста страницы → строки заявки */
+  function lines(items) {
+    var parts = (items || []).filter(function (it) { return it && typeof it.str === 'string' && it.str.trim(); })
+      .sort(function (a, b) { return Y(b) - Y(a) || X(a) - X(b); });
+    var rows = [];
+    parts.forEach(function (it) {
+      var row = rows.length ? rows[rows.length - 1] : null;
+      if (row && Math.abs(row.y - Y(it)) <= Math.max(H(it), row.h) / 2) row.items.push(it);
+      else rows.push({ y: Y(it), h: H(it), items: [it] });
+    });
+    return rows.map(function (row) {
+      var s = '', prev = null;
+      row.items.sort(function (a, b) { return X(a) - X(b); }).forEach(function (it) {
+        if (prev) {
+          var gap = X(it) - (X(prev) + prev.width), cw = charW(prev);
+          if (gap > cw * 2) s = s.replace(/\s+$/, '') + '\t';
+          else if (gap > cw * 0.15 && !/\s$/.test(s) && !/^\s/.test(it.str)) s += ' ';
+        }
+        s += it.str;
+        prev = it;
+      });
+      return s.replace(/[  ]+/g, ' ').replace(/ ?\t ?/g, '\t').trim();
+    }).filter(Boolean);
+  }
+
+  /** Есть ли на странице свой текст (иначе это скан, его надо распознавать) */
+  function hasText(items) {
+    var n = 0;
+    (items || []).forEach(function (it) { n += String(it && it.str || '').replace(/\s/g, '').length; });
+    return n >= TEXT_MIN;
+  }
+
+  var api = { lines: lines, hasText: hasText };
+  if (isNode) module.exports = api;
+  else root.PdfCore = api;
+})(this);
