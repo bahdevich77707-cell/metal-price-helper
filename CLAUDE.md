@@ -209,13 +209,20 @@
   Скрыто, но с причиной: меньше `dealsMinTons`, выгода меньше `dealsMinBenefitPct`, неходовая толщина
   (`commonThickness`: целые 1–120 мм и 0,5/0,8/1,2/1,5/1,8), раскрой меньше 1,5×3; от `dealsPriorityTons` — первыми.
 - `quote-core.js` — КП клиенту (шаг 4): `build(результат evaluate, order.quote, { client, today }) → { rows, items, totals,
-  date, validUntil, validText, company, note, warnings, ready }`. Цена клиенту = `entryPerTon` строки (вход уже с доставкой)
+  date, dateLong, validUntil, validText, daysText, company, number, to, payment, delivery, vatPct, sumWords, vatWords, footer, note, warnings, ready }`. Цена клиенту = `entryPerTon` строки (вход уже с доставкой)
   + наценка %, вверх до `quoteRoundTo` BYN/т (наценка не ниже заданной), без НДС; сумма — до копейки. Наценка — общая (`quoteMarkupPct`), у строки
   своя; ниже `quoteMinMarkupPct` разрешена, но `low` («ниже минимальной наценки»). Без цены, курса или веса — в КП не идёт,
-  с причиной. Состояние `{ markup, days, rows: { id: { off, markup } } }` лежит в заявке (`order.quote`, чистит `clean`) —
+  с причиной. **Форма КП по образцу БелСтальИмпорта** (Андрей 2026-12-17, КП №010935, `docs/superpowers/specs/2026-12-17-quote-form-vat-design.md`): цена клиенту
+  остаётся без НДС; сумма = цена × тонны, НДС `quoteVatPct` (20 %) и «всего с НДС» — **по каждой строке** (`vat`, `total`, в целых копейках), итоги `totals.sum/vat/total` —
+  суммы строк (в образце НДС итого 1 625,80 = 145,00 + 540,00 + 940,80), `moneyWords` — сумма прописью («Девять тысяч семьсот пятьдесят четыре рубля 80 копеек»,
+  копейки цифрами), `dateLong` — «17 декабря 2026 г.». Количество в КП — тонны, единица «т»; просили в метрах/штуках/листах — `printName` с «(в заявке: 120 м)».
+  Поля `number` (как набрано, пусто — «№» не печатается), `to` («Кому»; пусто и есть клиент — «Руководителю <клиент>»), `payment` и `delivery` (пусто — `quoteTerms`
+  из настроек: «Оплата в течение 1 рабочего дня со дня поставки», «Доставка включена»); подвал — `quoteFooter` (рекламный текст, одна строка красная). Оговорка «цены
+  ориентировочные» (`note`) в печатный лист не идёт — только предупреждения на экране. Состояние `{ markup, days, number, to, payment, delivery, rows: { id: { off, markup } } }` лежит в заявке (`order.quote`, чистит `clean`) —
   поэтому сохраняется и в истории; новый разбор сбрасывает `rows`. Шапка компании — `company` в `helper-settings.js`.
-  Страница: кнопка «КП клиенту» у итога, блок `#quote-card`; имя и телефон менеджера — в `localStorage`
-  (`metal-price-helper.manager.v1`), в историю не идут. PDF — печатью браузера: «Печать / сохранить PDF» ставит
+  Страница: кнопка «КП клиенту» у итога, блок `#quote-card`; менеджер (имя, должность, телефон, e-mail) — в `localStorage`
+  (`metal-price-helper.manager.v1`), **реквизиты компании** (УНП, р/с, банк — решение Андрея 2026-12-17: репозиторий публичный, в код их не пишем) — поле
+  `#quote-requisites`, `localStorage` `metal-price-helper.requisites.v1`; в заявку и историю ни то ни другое не идёт. PDF — печатью браузера: «Печать / сохранить PDF» ставит
   `body.print-quote`, и `@media print` печатает только `#quote-sheet` (обычный Ctrl+P печатает страницу как раньше).
 - `tools/serve-local.mjs` — локальный запуск проекта в браузере, чтобы посмотреть ветку вживую: `node tools/serve-local.mjs`
   (цены из общей папки Диска; адрес `http://localhost:8080` должен быть в «Authorized JavaScript origins», см.
