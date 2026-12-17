@@ -98,7 +98,9 @@
     return work;
   }
 
-  var GOST = /(?:ГОСТ|GOST)\s*(Р\s*)?(\d+(?:\.\d+)?)(?:\s*[-–]\s*(\d{1,4}))?/gi;
+  var GOST = /(?:ГОСТ|GOST)\s*(Р\s*)?(\d+(?:\.\d+)?)(?:\s*[-–]\s*(\d{1,4}))?((?:\s*\/\s*Р\s*\d+(?:\.\d+)?(?:\s*[-–]\s*\d{4})?(?![-–\dA-Za-zА-Яа-яЁё]))*)/gi;
+  // Второй и следующие ГОСТ через «/Р»: «ГОСТ 35087/Р 57837» — иначе номер второго читался как размер. Только с «Р»: в «ГОСТ 19903-2015/345-15-09Г2С» после «/» марка ММК
+  var GOST_NEXT = /(Р\s*)?(\d+(?:\.\d+)?)(?:\s*[-–]\s*(\d{1,4}))?/g;
   // Стандарты, кроме ГОСТ: «СТО ММК-7-006-2013», «ТУ 14-1-5555-2000», «ТС 13657842-414-2013»
   var STANDARD = /(?:СТО|ТУ|ТС)\s*[А-ЯЁA-Z]{0,5}[\s-]*\d[\d.\-]*\d/g;
   // Покрытие оцинковки — класс, а не размер: «Zn120», «Zn 275», «Ц100» и «Z140» (класс по EN 10346: Z100, Z140, Z275…; три цифры,
@@ -161,7 +163,7 @@
   // Длина хлыста: «по 12 м», «(12м)», «(6-12м)», «длиной 6000 мм», «L=6000», «12000 мм», «6 м.п.», «6–12 м»
   var BY_PIECE = new RegExp('по\\s*(' + NUM + ')\\s*м(?![' + CYR + '])\\.?', 'gi');
   var PURE_LENGTH = new RegExp('^\\(\\s*(' + NUM + ')(?:\\s*[-–—]\\s*(' + NUM + '))?\\s*(?:' + METERS + ')\\.?\\s*\\)$', 'i');
-  var LENGTH_WORD = new RegExp('(?:длин(?:ой|а)|L\\s*[=:]?)\\s*(' + NUM + ')\\s*(мм|м)?(?![' + CYR + '])\\.?', 'gi');
+  var LENGTH_WORD = new RegExp('(?:длин(?:ой|а)|(?<![' + CYR + 'A-Za-z])дл\\.?\\s*[=:]?|L\\s*[=:]?)\\s*(' + NUM + ')\\s*(мм|м)?(?![' + CYR + '])\\.?', 'gi');
   var LENGTH_MM = new RegExp('(^|\\s)(\\d{4,5})\\s*мм(?![' + CYR + '])\\.?', 'g');
   var BARE_LENGTH = new RegExp('(^|\\s)(' + NUM + ')(?:\\s*[-–—]\\s*(' + NUM + '))?\\s*(' + METERS + ')(?![' + CYR + '])\\.?', 'gi');
 
@@ -462,7 +464,10 @@
     var gosts = [], grades = [];
     function addGost(g) { if (gosts.indexOf(g) < 0) gosts.push(g); }
     function addGrade(g) { if (grades.indexOf(g) < 0) grades.push(g); }
-    work = cut(work, GOST, function (m) { addGost('ГОСТ ' + (m[1] ? 'Р ' : '') + m[2] + (m[3] ? '-' + m[3] : '')); });
+    work = cut(work, GOST, function (m) {
+      addGost('ГОСТ ' + (m[1] ? 'Р ' : '') + m[2] + (m[3] ? '-' + m[3] : ''));
+      (m[4] || '').replace(GOST_NEXT, function (x, r, n, y) { addGost('ГОСТ ' + (r ? 'Р ' : '') + n + (y ? '-' + y : '')); return x; });
+    });
     work = cut(work, STANDARD, function (m) { addGost(m[0].replace(/\s+/g, ' ').trim()); });
     work = cut(work, ZINC_COAT, function () {}, 1);
     work = cut(work, STRENGTH_CLASS, function () {}, 1);
