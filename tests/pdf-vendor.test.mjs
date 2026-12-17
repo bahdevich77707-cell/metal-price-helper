@@ -48,6 +48,12 @@ describe('pdf-reader.js', () => {
     assert.match(reader, /200 \/ 72/);
   });
 
+  test('страница говорит, что на ней нарисовано: картинки и режимы текста (невидимый текст сканера)', () => {
+    assert.match(reader, /getOperatorList\(\)/);
+    assert.match(reader, /OPS\.setTextRenderingMode/);
+    assert.match(reader, /OPS\.paintImageXObject/);
+  });
+
   test('понятные отказы: старый браузер и битый или запароленный PDF', () => {
     assert.match(reader, /PDF не открылся в этом браузере/);
     assert.match(reader, /PDF не открылся: /);

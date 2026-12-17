@@ -8,7 +8,7 @@
   var BASE = 'vendor/pdfjs/';
   var MAX_PIXELS = 9000000; // A4 при 200 dpi — 3,9 млн точек; A3 и сканы 600 dpi уменьшаются до этого предела
   var OLD_BROWSER = 'PDF не открылся в этом браузере — обновите браузер или сделайте скриншот (Win+Shift+S) и вставьте его в поле (Ctrl+V).';
-  var lib = null, worker = null;
+  var lib = null, worker = null, OPS = null;
 
   function url(file) { return new URL(BASE + file, root.location.href).href; }
 
@@ -16,6 +16,7 @@
     if (!lib) {
       lib = import(url('pdf.min.mjs')).then(function (pdfjs) {
         pdfjs.GlobalWorkerOptions.workerSrc = url('pdf.worker.min.mjs');
+        OPS = pdfjs.OPS;
         worker = new pdfjs.PDFWorker(); // один воркер на вкладку: иначе каждый PDF качает и запускает его заново
         return pdfjs;
       });
@@ -28,6 +29,17 @@
     return page.getTextContent().then(function (tc) {
       return {
         items: tc.items,
+        // что нарисовано: картинки и режимы текста (3 и 7 — невидимый текст, его кладёт сканер поверх скана)
+        paint: function () {
+          return page.getOperatorList().then(function (ol) {
+            var images = 0, modes = [];
+            ol.fnArray.forEach(function (fn, k) {
+              if (fn === OPS.paintImageXObject || fn === OPS.paintInlineImageXObject || fn === OPS.paintImageMaskXObject) images++;
+              if (fn === OPS.setTextRenderingMode && modes.indexOf(ol.argsArray[k][0]) < 0) modes.push(ol.argsArray[k][0]);
+            });
+            return { images: images, modes: modes };
+          });
+        },
         image: function () {
           var base = page.getViewport({ scale: 1 }), scale = 200 / 72;
           if (base.width * base.height * scale * scale > MAX_PIXELS) scale = Math.sqrt(MAX_PIXELS / (base.width * base.height));
@@ -46,7 +58,7 @@
     });
   }
 
-  /** Байты PDF → Promise<{ count, page(i) → Promise<{ items, image() → Promise<ImageData> }>, close() }> */
+  /** Байты PDF → Promise<{ count, page(i) → Promise<{ items, paint() → Promise<{ images, modes }>, image() → Promise<ImageData> }>, close() }> */
   function open(bytes) {
     return load().then(function (pdfjs) {
       return pdfjs.getDocument({ data: bytes.slice(), worker: worker, wasmUrl: url('wasm/'), isEvalSupported: false, enableXfa: false }).promise

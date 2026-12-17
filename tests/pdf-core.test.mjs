@@ -35,3 +35,17 @@ describe('текстовый PDF → строки заявки', () => {
     assert.equal(P.hasText([it('Труба ВГП 40х3,5х12000 - 5 тонн', 50, 500)]), true);
   });
 });
+
+// «Заявка (4).pdf»: скан, к которому сканер приложил невидимый распознанный текст (режим отрисовки 3). Слова в нём есть,
+// но ячейки с переносами разорваны на строки — 4 позиции, ни одной с тоннами. Такая страница — скан: таблица по клеткам.
+describe('скан с невидимым текстом сканера', () => {
+  test('картинка и только невидимый текст (режим 3 или 7) — скан', () => {
+    assert.equal(P.hiddenTextScan({ images: 4, modes: [3] }), true);
+    assert.equal(P.hiddenTextScan({ images: 1, modes: [7, 3] }), true);
+  });
+  test('видимый текст (режим 0, 1, 2 или не задан) — текстовый PDF, берётся как есть', () => {
+    assert.equal(P.hiddenTextScan({ images: 1, modes: [] }), false);
+    assert.equal(P.hiddenTextScan({ images: 1, modes: [3, 0] }), false);
+    assert.equal(P.hiddenTextScan({ images: 0, modes: [3] }), false, 'без картинки невидимому тексту не на чем лежать');
+  });
+});

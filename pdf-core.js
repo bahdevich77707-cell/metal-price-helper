@@ -46,7 +46,14 @@
     return n >= TEXT_MIN;
   }
 
-  var api = { lines: lines, hasText: hasText };
+  /** Скан с невидимым текстом сканера: на странице есть картинка, а весь текст нарисован невидимым (режим 3 или 7).
+      Такой текст разрывает ячейки таблицы на строки — страницу лучше распознать по клеткам. modes — режимы отрисовки текста страницы */
+  function hiddenTextScan(page) {
+    var modes = (page && page.modes) || [];
+    return !!(page && page.images > 0 && modes.length && modes.every(function (m) { return m === 3 || m === 7; }));
+  }
+
+  var api = { lines: lines, hasText: hasText, hiddenTextScan: hiddenTextScan };
   if (isNode) module.exports = api;
   else root.PdfCore = api;
 })(this);

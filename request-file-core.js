@@ -76,9 +76,9 @@
 
   /** Итог загрузки. extra: { skipped — картинки Word, не распознанные из-за позиций в тексте; failed — не прочитавшиеся картинки } */
   /** Ход распознавания страницы: total клеток — таблица по клеткам, 0 — страница целиком */
-  function pageProgress(page, pages, done, total) {
+  function pageProgress(page, pages, done, total, noun) {
     var what = total ? 'распознаём таблицу, клетка ' + done + ' из ' + total + '…' : 'распознаём текст…';
-    return pages > 1 ? 'Страница ' + (page + 1) + ' из ' + pages + ': ' + what : what[0].toUpperCase() + what.slice(1);
+    return pages > 1 ? (noun || 'Страница') + ' ' + (page + 1) + ' из ' + pages + ': ' + what : what[0].toUpperCase() + what.slice(1);
   }
 
   function doneText(name, text, imagesCount, extra) {
