@@ -157,15 +157,14 @@ describe('страница помощника', () => {
     assert.match(html, /<input type="radio" name="region" value="moscow" checked>\s*Москва и МО/);
     assert.match(html, /<input type="radio" name="region" value="other">\s*другой регион/);
   });
-  test('КП клиенту: кнопка у итога, наценка, срок, менеджер, таблица и печать; лист КП печатается один', () => {
+  test('КП клиенту: кнопка у итога, наценка, срок, таблица и печать; лист КП печатается один', () => {
     assert.match(html, /<button[^>]*id="quote-open"[^>]*>КП клиенту<\/button>/);
-    for (const id of ['quote-card', 'quote-markup', 'quote-days', 'manager-name', 'manager-phone', 'quote-rows', 'quote-total', 'quote-warnings', 'quote-print'])
+    for (const id of ['quote-card', 'quote-markup', 'quote-days', 'quote-rows', 'quote-total', 'quote-warnings', 'quote-print'])
       assert.ok(html.includes('id="' + id + '"'), id);
     assert.match(html, /<div class="quote-sheet" id="quote-sheet"/);
     assert.match(html, /@media print/);
     assert.ok(html.includes('body.print-quote > *:not(.quote-sheet)'), 'при печати КП всё остальное скрыто');
     assert.ok(html.includes('print-color-adjust: exact'), 'синяя плашка и тёмная шапка таблицы печатаются');
-    assert.ok(html.includes("MANAGER_KEY = 'metal-price-helper.manager.v1'"), 'имя и телефон менеджера — в его браузере');
     assert.ok(html.includes('QuoteCore.clean('), 'КП из памяти и истории — через ядро');
     assert.ok(html.includes('ниже минимальной наценки') || html.includes('lowText'));
   });
@@ -175,8 +174,8 @@ describe('страница помощника', () => {
 describe('КП: поля и печатный лист по образцу', () => {
   const sheet = html.slice(html.indexOf('function sheetHtml'), html.indexOf('function renderQuote'));
 
-  test('поля номера, адресата, оплаты, доставки; реквизиты — textarea; должность и e-mail менеджера', () => {
-    ['quote-number', 'quote-to', 'quote-payment', 'quote-delivery', 'manager-position', 'manager-email'].forEach((id) => {
+  test('поля номера, адресата, оплаты, доставки; реквизиты — textarea', () => {
+    ['quote-number', 'quote-to', 'quote-payment', 'quote-delivery'].forEach((id) => {
       assert.ok(html.includes('id="' + id + '"'), id);
     });
     assert.match(html, /<textarea[^>]*id="quote-requisites"/);
@@ -189,7 +188,7 @@ describe('КП: поля и печатный лист по образцу', () =
   });
 
   test('лист КП: колонки, итоги прописью, условия и подпись — как в образце', () => {
-    ['Склад', 'Ставка НДС', 'Сумма НДС', 'Всего с НДС', 'Сумма Итого', 'В том числе НДС', 'Ваш менеджер', 'Коммерческое предложение'].forEach((w) => {
+    ['Склад', 'Ставка НДС', 'Сумма НДС', 'Всего с НДС', 'Сумма Итого', 'В том числе НДС', 'Коммерческое предложение'].forEach((w) => {
       assert.ok(sheet.includes(w), w);
     });
     assert.match(sheet, /q\.sumWords/);
@@ -200,17 +199,23 @@ describe('КП: поля и печатный лист по образцу', () =
 
   // Ревью 2026-12-17: лист брал реквизиты и менеджера из localStorage — при заблокированном хранилище (приватное окно) КП ушло бы
   // клиенту без УНП, р/с и подписи, а в полях они видны. Лист берёт то, что сейчас в полях; localStorage — только запоминание
-  test('лист КП берёт реквизиты и менеджера из полей страницы, а не из localStorage', () => {
-    assert.ok(!/loadRequisites\(|loadManager\(/.test(sheet), 'лист читает хранилище');
-    ['quote-requisites', 'manager-name', 'manager-position', 'manager-phone', 'manager-email'].forEach((id) => {
-      assert.ok(sheet.includes("$('" + id + "').value"), id);
-    });
+  test('лист КП берёт реквизиты из поля страницы, а не из localStorage', () => {
+    assert.ok(!/loadRequisites\(/.test(sheet), 'лист читает хранилище');
+    assert.ok(sheet.includes("$('quote-requisites').value"));
   });
 
   // Ревью: ширина A4 с полями 12 мм — около 703 px, меньше 719: мобильные правила (таблица блоками) сработали бы в печати
   test('мобильные правила — только для экрана, в печать не попадают', () => {
     assert.ok(!/@media \(max-width: 719px\)/.test(html), 'есть @media без screen');
     assert.ok(html.includes('@media screen and (max-width: 719px)'));
+  });
+
+  // Андрей 2026-12-17: менеджер в КП не указывается — просто коммерческое предложение с контактами компании (они в шапке)
+  test('менеджера в КП нет: ни полей, ни подписи «Ваш менеджер», ни хранения в браузере', () => {
+    ['manager-name', 'manager-position', 'manager-phone', 'manager-email'].forEach((id) => assert.ok(!html.includes('id="' + id + '"'), id));
+    assert.ok(!/MANAGER_KEY|loadManager|saveManager/.test(html));
+    assert.ok(!sheet.includes('Ваш менеджер') && !/qs-sign/.test(html));
+    assert.ok(sheet.includes('q.company') && sheet.includes('c.phones') && sheet.includes('c.email'), 'контакты компании — в шапке листа');
   });
 
   test('синей плашки и оговорки «ориентировочные» в печатном листе больше нет', () => {

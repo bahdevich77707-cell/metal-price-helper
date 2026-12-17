@@ -195,8 +195,6 @@ footer { padding: 24px 0 40px; }
   .qs-table tfoot td { border-top: 1px solid #000; }
   .qs-words { margin: 4px 0 0; font-style: italic; }
   .qs-terms { margin: 4px 0 0; }
-  .qs-sign { margin-top: 28px; }
-  .qs-sign-sub { margin: 2px 0 0; font-size: 8.5pt; }
   .qs-foot { margin-top: 36px; }
   .qs-foot p { margin: 0; }
   .qs-foot .red { color: #D80000; }
@@ -298,8 +296,8 @@ footer { padding: 24px 0 40px; }
     <h2>КП клиенту</h2>
     <p class="muted">Цена клиенту — вход в РБ (с доставкой) плюс наценка, без НДС, с округлением вверх до 10 BYN за тонну. Наценка — на всю заявку; у позиции можно поставить свою.
       Снимите галочку — позиция не войдёт в КП. Клиент видит только цену продажи: вход и наценка в КП не попадают.
-      В печатном КП к цене добавляются НДС 20 % и «всего с НДС» по каждой строке. Данные менеджера и реквизиты компании хранятся в этом
-      браузере (в заявку и историю не идут). Номер, адресат, оплата и доставка сохраняются вместе с заявкой и в истории.</p>
+      В печатном КП к цене добавляются НДС 20 % и «всего с НДС» по каждой строке; менеджер в КП не указывается, контакты — компании. Реквизиты
+      хранятся в этом браузере (в заявку и историю не идут). Номер, адресат, оплата и доставка сохраняются вместе с заявкой и в истории.</p>
     <div class="quote-fields">
       <div><label for="quote-markup">Наценка, %</label><input id="quote-markup" type="text" inputmode="decimal" autocomplete="off"></div>
       <div><label for="quote-days">Действует, дней</label><input id="quote-days" type="text" inputmode="numeric" autocomplete="off"></div>
@@ -307,12 +305,6 @@ footer { padding: 24px 0 40px; }
       <div><label for="quote-to">Кому (адресат)</label><input class="wide" id="quote-to" type="text" autocomplete="off"></div>
       <div><label for="quote-payment">Условия оплаты</label><input class="wide" id="quote-payment" type="text" autocomplete="off"></div>
       <div><label for="quote-delivery">Доставка</label><input class="wide" id="quote-delivery" type="text" autocomplete="off"></div>
-    </div>
-    <div class="quote-fields">
-      <div><label for="manager-name">Менеджер</label><input class="wide" id="manager-name" type="text" autocomplete="name" placeholder="Имя Фамилия"></div>
-      <div><label for="manager-position">Должность</label><input class="wide" id="manager-position" type="text" autocomplete="organization-title" placeholder="Старший специалист по продаже"></div>
-      <div><label for="manager-phone">Телефон менеджера</label><input class="wide" id="manager-phone" type="tel" autocomplete="tel" placeholder="+375 29 …"></div>
-      <div><label for="manager-email">E-mail менеджера</label><input class="wide" id="manager-email" type="email" autocomplete="email"></div>
     </div>
     <div class="quote-fields">
       <div style="flex:1 1 100%"><label for="quote-requisites">Реквизиты компании в шапке КП (УНП, расчётный счёт, банк — как печатать)</label>
@@ -767,21 +759,8 @@ footer { padding: 24px 0 40px; }
   }
 
   // КП клиенту: что в КП и почём, решает QuoteCore; страница показывает настройку и заполняет лист для печати.
-  // Имя и телефон менеджера — в этом браузере, у каждого менеджера свои; в заявку и историю не идут
-  var Q = window.QuoteCore, MANAGER_KEY = 'metal-price-helper.manager.v1', REQ_KEY = 'metal-price-helper.requisites.v1';
-  var NO_MANAGER = { name: '', position: '', phone: '', email: '' };
-  function loadManager() {
-    try {
-      var m = JSON.parse(localStorage.getItem(MANAGER_KEY));
-      return isPlain(m) ? { name: stringOrEmpty(m.name), position: stringOrEmpty(m.position), phone: stringOrEmpty(m.phone), email: stringOrEmpty(m.email) } : NO_MANAGER;
-    } catch (e) { return NO_MANAGER; }
-  }
-  function saveManager() {
-    try {
-      localStorage.setItem(MANAGER_KEY, JSON.stringify({ name: $('manager-name').value, position: $('manager-position').value,
-        phone: $('manager-phone').value, email: $('manager-email').value }));
-    } catch (e) { /* без памяти */ }
-  }
+  // Реквизиты компании — в этом браузере; в заявку и историю не идут. Менеджер в КП не указывается (решение Андрея 2026-12-17)
+  var Q = window.QuoteCore, REQ_KEY = 'metal-price-helper.requisites.v1';
   // Реквизиты (УНП, р/с, банк): в коде и в репозитории их нет — вписываются здесь и живут в браузере; в заявку и историю не идут
   function loadRequisites() { try { return stringOrEmpty(localStorage.getItem(REQ_KEY)); } catch (e) { return ''; } }
   function saveRequisites() { try { localStorage.setItem(REQ_KEY, $('quote-requisites').value); } catch (e) { /* без памяти */ } }
@@ -812,14 +791,11 @@ footer { padding: 24px 0 40px; }
   function sheetHtml(q) {
     // Данные листа — из полей страницы (что видит менеджер), а не из localStorage: хранилище бывает закрыто (приватное окно)
     var c = q.company, req = $('quote-requisites').value.trim();
-    var m = { name: $('manager-name').value, position: $('manager-position').value, phone: $('manager-phone').value, email: $('manager-email').value };
     var rows = q.items.map(function (x) {
       return '<tr><td class="num">' + x.no + '</td><td>' + esc(x.printName) + '</td><td></td><td>т</td><td class="num">' + fmt(x.tons, 3, true) +
         '</td><td class="num">' + money2(x.price) + '</td><td class="num">' + money2(x.sum) + '</td><td class="num">' + fmt(q.vatPct, 0) +
         '</td><td class="num">' + money2(x.vat) + '</td><td class="num">' + money2(x.total) + '</td></tr>';
     }).join('');
-    var who = [m.position.trim(), m.name.trim()].filter(Boolean).map(esc).join(' ');
-    var contacts = [m.phone.trim() && 'тел. ' + m.phone.trim(), m.email.trim()].filter(Boolean).map(esc).join(', ');
     return '<div class="qs-logo"><img src="logo.png" alt="БелСтальИмпорт"></div>' +
       '<div class="qs-top"><div class="qs-meta"><div>' + esc(q.dateLong) + '</div>' + (q.number ? '<div>№' + esc(q.number) + '</div>' : '') + '</div>' +
       '<div class="qs-main"><h1>Коммерческое предложение</h1><div class="qs-company"><strong>' + esc(c.name) + '</strong>' +
@@ -832,7 +808,6 @@ footer { padding: 24px 0 40px; }
       '</td><td></td><td class="num">' + money2(q.totals.vat) + '</td><td class="num">' + money2(q.totals.total) + '</td></tr></tfoot></table>' +
       '<p class="qs-words">Сумма Итого: ' + esc(q.sumWords) + '</p><p class="qs-words">В том числе НДС: ' + esc(q.vatWords) + '</p>' +
       '<p class="qs-terms">Условия оплаты: ' + esc(q.payment) + '</p><p class="qs-terms">Доставка: ' + esc(q.delivery) + '</p>' +
-      '<p class="qs-sign">Ваш менеджер ______________________ ' + who + '</p>' + (contacts ? '<p class="qs-sign-sub">' + contacts + '</p>' : '') +
       '<div class="qs-foot">' + q.footer.map(function (l) { return '<p' + (l.red ? ' class="red"' : '') + '>' + esc(l.text) + '</p>'; }).join('') + '</div>';
   }
 
@@ -877,7 +852,6 @@ footer { padding: 24px 0 40px; }
   [['quote-number', 'number'], ['quote-to', 'to'], ['quote-payment', 'payment'], ['quote-delivery', 'delivery']].forEach(function (p) {
     $(p[0]).addEventListener('input', function (e) { state.quote[p[1]] = e.target.value; renderNumbers(); });
   });
-  ['manager-name', 'manager-position', 'manager-phone', 'manager-email'].forEach(function (id) { $(id).addEventListener('input', function () { saveManager(); renderQuote(); }); });
   $('quote-requisites').addEventListener('input', function () { saveRequisites(); renderQuote(); });
   // Отметка и наценка строки: создаются при первой правке
   var quoteRowOf = function (id) { return state.quote.rows[id] || (state.quote.rows[id] = {}); };
@@ -908,11 +882,6 @@ footer { padding: 24px 0 40px; }
     });
     window.print();
   });
-  var m0 = loadManager();
-  $('manager-name').value = m0.name;
-  $('manager-position').value = m0.position;
-  $('manager-phone').value = m0.phone;
-  $('manager-email').value = m0.email;
   $('quote-requisites').value = loadRequisites();
 
   // Расчёт по шагам из ядра: курс, тоннаж и доставка, шаги каждой позиции, итог, предупреждения
