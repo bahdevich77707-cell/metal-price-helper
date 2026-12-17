@@ -97,15 +97,21 @@
       if (suppliers.indexOf(label) < 0) suppliers.push(label);
       var sheet = sheetInfo(sp);
       // Лист без раскроя — только как стандартный; нестандартный — сначала такой же в МС, иначе стандартный
-      var found = sheet.asStd && !sp.cut ? Match.mcFor(sheet.asStd, mc) : Match.mcFor(sp, mc);
-      if (!found.mc && sheet.asStd && sp.cut) found = Match.mcFor(sheet.asStd, mc);
+      // Позиция без марки сравнивается как рядовая сталь с пометкой (решение Андрея 2026-12-17: у СП Металлоторга почти нет марок)
+      var ASSUME = { assumeOrdinary: true };
+      var found = sheet.asStd && !sp.cut ? Match.mcFor(sheet.asStd, mc, ASSUME) : Match.mcFor(sp, mc, ASSUME);
+      if (!found.mc && sheet.asStd && sp.cut) found = Match.mcFor(sheet.asStd, mc, ASSUME);
       var row = {
         id: i, text: sp.text || sp.name || '', supplier: label, date: src.date || null, tons: sp.tons,
         price: sp.price, mcPrice: null, mcText: null, diffRub: null, pct: null,
         entryOffer: entryOf(sp.price, rate, cfg), entryMc: null, diffByn: null,
         cutOffer: sheet.cutOffer, cutStd: sheet.cutStd,
-        priority: false, shown: true, hidden: [], notes: sheet.notes.slice()
+        priority: false, shown: true, hidden: [], notes: sheet.notes.slice(), gradeAssumed: null
       };
+      if (found.mc && found.assumed) {
+        row.gradeAssumed = found.assumed;
+        row.notes.push('марка в СП не указана — сравнено ' + (/^Ст/.test(found.assumed) ? 'со ' : 'с ') + found.assumed + ', уточните у поставщика');
+      }
       if (found.mc) {
         row.mcPrice = found.mc.price;
         row.mcText = found.mc.text || found.mc.name || '';

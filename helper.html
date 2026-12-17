@@ -1247,7 +1247,7 @@ footer { padding: 24px 0 40px; }
       return '<tr' + (x.shown ? '' : ' class="off"') + '><td class="pos">' + (x.priority ? '<span class="prio">объём</span> ' : '') + esc(x.text) +
         '<span class="src">' + esc(x.supplier) + ' · ' + dayText(x.date) + (x.mcText ? ' · МС: ' + esc(x.mcText) : '') + '</span>' +
         (x.cutStd ? '<span class="cut">раскрой в СП: <strong>' + esc(x.cutOffer || 'не указан') + '</strong> · стандарт: <strong>' + esc(x.cutStd) + '</strong></span>' : '') +
-        (notes.length ? '<span class="why">' + esc(notes.join(' · ')) + '</span>' : '') + '</td>' +
+        (notes.length ? '<span class="why">' + notes.map(function (n) { return /^марка в СП не указана/.test(n) ? '<span class="bad">' + esc(n) + '</span>' : esc(n); }).join(' · ') + '</span>' : '') + '</td>' +
         '<td class="num" data-label="Остаток, т">' + (x.tons === null || x.tons === undefined ? '—' : fmt(x.tons, 3)) + '</td>' +
         '<td class="num" data-label="СП, ₽/т">' + money0(x.price) + '</td>' +
         '<td class="num" data-label="МС, ₽/т">' + money0(x.mcPrice) + '</td>' +

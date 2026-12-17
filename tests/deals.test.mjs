@@ -203,11 +203,13 @@ describe('DealsCore.build: СП дешевле прайса МС', () => {
     assert.match(row.notes.join(), /в СП раскрой не указан — уточните у поставщика/);
   });
 
+  // 2026-12-17: «марка в СП не указана» больше не причина — позиция сравнивается как рядовая сталь (tests/deals-no-grade.test.mjs);
+  // не с чем сравнить остаётся, когда не хватает другого: труба без вида
   test('нет аналога в МС — «не с чем сравнить», без дельты, скрыта', () => {
-    const row = build([offer('Арматура 12', 50000, { tons: 5 })], [MC_REBAR]).rows[0];
+    const row = build([offer('Труба 57х3,5', 50000, { tons: 5 })], [MC_REBAR]).rows[0];
     assert.equal(row.mcPrice, null);
     assert.equal(row.pct, null);
-    assert.match(row.hidden.join(), /не с чем сравнить: марка в СП не указана/);
+    assert.match(row.hidden.join(), /не с чем сравнить: вид трубы в СП не указан/);
   });
 
   test('старое СП — видно с пометкой', () => {
@@ -256,7 +258,7 @@ describe('DealsCore.build: СП дешевле прайса МС', () => {
   });
 
   test('счётчики: всего, показано, с аналогом', () => {
-    const r = build([offer('Арматура 12 А500С', 50000, { tons: 5 }), offer('Арматура 12', 50000, { tons: 5 })], [MC_REBAR]);
+    const r = build([offer('Арматура 12 А500С', 50000, { tons: 5 }), offer('Труба 57х3,5', 50000, { tons: 5 })], [MC_REBAR]);
     assert.deepEqual(r.counts, { total: 2, shown: 1, compared: 1 });
   });
 

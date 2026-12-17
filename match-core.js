@@ -488,8 +488,22 @@
   /** Позиция СП → { mc, reason }: самый дешёвый аналог в прайсе МС по тому же правилу совпадения, что
       у заявки. Чего в СП не хватает для честного сравнения (цены за тонну, марки, вида трубы, раскроя
       чёрного листа), — причина без аналога: ложная выгода хуже, чем «не с чем сравнить» */
-  function mcFor(sp, mc) {
-    var res = { mc: null, reason: null };
+  /** Марка рядовой стали по позиции — как ordinaryFor для заявки, но текстом: ею сравнивается позиция СП без марки. */
+  function ordinaryText(sp) {
+    if (sp.kind === 'rebar') return 'А500С';
+    if (/^sheet-cold:/.test(sp.key)) return '08пс';
+    if (sp.kind === 'pipe' && sp.variant === 'seamless') return 'Ст20';
+    return 'Ст3';
+  }
+
+  /** opts.assumeOrdinary (Андрей 2026-12-17, «Выгодные СП»): позиция СП стали без марки сравнивается как рядовая сталь, res.assumed — какая взята;
+      остальные условия (цена за тонну, вид трубы, раскрой) не снимаются. Без параметра — как раньше: «марка в СП не указана». */
+  function mcFor(sp, mc, opts) {
+    var res = { mc: null, reason: null, assumed: null };
+    if (opts && opts.assumeOrdinary && sp.price !== null && sp.price !== undefined && gradeGroup(sp.grade) === null && (sp.metal || 'steel') === 'steel') {
+      res.assumed = ordinaryText(sp);
+      sp = Object.assign({}, sp, { grade: res.assumed });
+    }
     var black = /^sheet/.test(sp.key) && !/^sheet-zinc/.test(sp.key) && (sp.metal || 'steel') === 'steel' && sp.variant !== 'zinc';
     if (sp.price === null || sp.price === undefined) res.reason = sp.priceNote || 'нет цены за тонну';
     else if (gradeGroup(sp.grade) === null) res.reason = 'марка в СП не указана';
