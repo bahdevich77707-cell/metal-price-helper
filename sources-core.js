@@ -17,13 +17,18 @@
 
   /** Список файлов папки и кеш { id: { name, modifiedTime, result } } → { download, keep, drop }:
       новый или изменённый файл качается заново, неизменный берётся из кеша, исчезнувший удаляется */
+  // Версия разбора файлов: в кеше браузера лежит РАЗОБРАННЫЙ результат, и пока файл на Диске не менялся, он не перечитывался —
+  // улучшенный разбор до менеджера не доходил (Металлоторг, 2026-12-17). Поменяли parse-core / offer-core / mc-price-core / xls-core / zip-core —
+  // поднимите версию (сторож в tests/sources-parser-version.test.mjs подскажет): файлы будут перечитаны при следующем обновлении
+  var PARSER_VERSION = 1;
+
   function plan(driveFiles, cache) {
     cache = cache || {};
     var out = { download: [], keep: [], drop: [] }, seen = {};
     (driveFiles || []).forEach(function (f) {
       seen[f.id] = true;
       var c = cache[f.id];
-      (c && c.modifiedTime === f.modifiedTime ? out.keep : out.download).push(f.id);
+      (c && c.modifiedTime === f.modifiedTime && c.parser === PARSER_VERSION ? out.keep : out.download).push(f.id);
     });
     Object.keys(cache).forEach(function (id) { if (!seen[id]) out.drop.push(id); });
     return out;
@@ -182,7 +187,14 @@
       warning: stale ? 'Источники цен не обновлялись больше ' + hours + ' ч (обновлено ' + when + ')' + button : null };
   }
 
-  var api = { plan: plan, parseFile: parseFile, summary: summary, freshness: freshness, NOT_PARSED: NOT_PARSED };
+  /** Сколько файлов кеша разобрано прежней версией разбора и что сказать менеджеру (их позиции могут не находиться). */
+  function outdated(cache) {
+    var n = Object.keys(cache || {}).filter(function (id) { return cache[id].parser !== PARSER_VERSION; }).length;
+    var d = n % 10, h = n % 100, word = d === 1 && h !== 11 ? 'файл' : d >= 2 && d <= 4 && (h < 12 || h > 14) ? 'файла' : 'файлов';
+    return { count: n, warning: n ? 'Файлы цен разобраны прежней версией помощника (' + n + ' ' + word + ') — нажмите «Войти через Google и обновить», иначе позиции из них могут не находиться или считаться неверно' : null };
+  }
+
+  var api = { plan: plan, parseFile: parseFile, summary: summary, freshness: freshness, outdated: outdated, PARSER_VERSION: PARSER_VERSION, NOT_PARSED: NOT_PARSED };
   if (isNode) module.exports = api;
   else root.SourcesCore = api;
 })(this);

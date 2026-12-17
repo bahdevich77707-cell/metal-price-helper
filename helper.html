@@ -1136,7 +1136,7 @@ footer { padding: 24px 0 40px; }
   // позиций, в localStorage не поместится); что показывать и что качать заново, решает SourcesCore
   var S = window.HelperSettings, SC = window.SourcesCore, DB_NAME = 'metal-price-helper', DB_STORE = 'sources';
   // Кеш — свой у каждой папки: после смены driveFolderId файлы старой папки не показываются.
-  // Запись: { files: { id: { name, modifiedTime, result } }, syncedAt — когда сверялись с папкой }
+  // Запись: { files: { id: { name, modifiedTime, parser, result } }, syncedAt — когда сверялись с папкой }
   var CACHE_KEY = 'cache.v2.' + S.driveFolderId;
   var sourceCache = {}, syncedAt = null, token = null;
   var FRESH_CHECK_MS = 15 * 60 * 1000;
@@ -1179,9 +1179,11 @@ footer { padding: 24px 0 40px; }
   function applySources() {
     state.sources = SC.summary(sourceCache, todayIso(), S);
     var fresh = SC.freshness(syncedAt, new Date().toISOString(), S, Object.keys(sourceCache).length > 0);
-    state.sources.warning = fresh.warning;
-    $('sources-fresh').textContent = fresh.stale ? fresh.warning : fresh.text || '';
-    $('sources-fresh').className = fresh.stale ? 'bad' : 'muted';
+    // Файлы, разобранные прежней версией разбора, — отдельное предупреждение: обновление папки перечитает их (SC.plan)
+    var old = SC.outdated(sourceCache);
+    state.sources.warning = [fresh.warning, old.warning].filter(Boolean).join('. ') || null;
+    $('sources-fresh').textContent = old.warning ? old.warning : fresh.stale ? fresh.warning : fresh.text || '';
+    $('sources-fresh').className = old.warning || fresh.stale ? 'bad' : 'muted';
     renderSources(state.sources.list);
     if (state.text) renderRows(); else renderNumbers();
     renderDeals();
@@ -1200,7 +1202,7 @@ footer { padding: 24px 0 40px; }
           var f = byId[id];
           srcStatus('Загружаем ' + (++done) + ' из ' + plan.download.length + ': ' + f.name + '…');
           return window.Drive.download(id, token, f.exportXlsx).then(function (bytes) { return SC.parseFile(f.name, bytes); })
-            .then(function (result) { sourceCache[id] = { name: f.name, modifiedTime: f.modifiedTime, result: result }; })
+            .then(function (result) { sourceCache[id] = { name: f.name, modifiedTime: f.modifiedTime, parser: SC.PARSER_VERSION, result: result }; })
             .catch(function (e) { failed.push(f.name + ' (' + e.message + ')'); });
         });
       }, Promise.resolve()).then(function () {

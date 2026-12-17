@@ -37,7 +37,7 @@ describe('plan: что скачать, что взять из кеша, что �
     ];
     const cache = {
       changed: { name: 'metserv.zip', modifiedTime: '2026-12-10T09:00:00Z', result: {} },
-      same: { name: 'ОВЧМ.xlsx', modifiedTime: '2026-12-01T08:00:00Z', result: {} },
+      same: { name: 'ОВЧМ.xlsx', modifiedTime: '2026-12-01T08:00:00Z', parser: S.PARSER_VERSION, result: {} },
       gone: { name: 'старое.xls', modifiedTime: '2026-11-01T08:00:00Z', result: {} }
     };
     assert.deepEqual(S.plan(files, cache), { download: ['new', 'changed'], keep: ['same'], drop: ['gone'] });
