@@ -98,6 +98,21 @@
     return work;
   }
 
+  /** Шум распознавания скана и копирования из счёта (Андрей 2026-12-17: «Труба проф ст О9Г2С 180 *180*7,0 12м+нд А 0.883 ТН»):
+      апостроф вместо «×» («20‘4»), русские «З» и «О» вместо 3 и 0 в марке («СтЗ», «Ст О9Г2С», «Ст20хнЗа»). Правила узкие: «О» — только перед цифрой
+      и буквами марки типа «9Г2С», «З» и «О» после «Ст» — только если «Ст» начинает слово («Лист ОЦ» — не «Лист 0Ц») и дальше цифра, заглавная буква или конец слова. */
+  function scanNoise(text) {
+    return String(text)
+      .replace(/(\d)\s*[‘’´`]\s*(?=\d)/g, '$1*').replace(/(\d)\s*[‘’´`]\s*(?=\d)/g, '$1*')
+      .replace(/(?<![А-Яа-яЁёA-Za-z])([Сс]т)(\d{2}[а-яё]{1,4}[ЗО][а-яё]*)(?![а-яёА-ЯЁ\d])/g, function (m, st, g) { return 'Ст' + g.toUpperCase().replace(/З/g, '3').replace(/О/g, '0'); })
+      .replace(/(?<![А-Яа-яЁёA-Za-z])([Сс]т\.?\s?)([ЗО])(?=[\dА-ЯЁ]|(?![А-Яа-яЁё\d]))/g, function (m, st, c) { return st + (c === 'З' ? '3' : '0'); })
+      .replace(new RegExp('(^|[^' + CYR + 'A-Za-z0-9])[OО](?=\\d[ГХСНДТЮФ]\\d?[ГХСНДТЮФ])', 'g'), '$10')
+      // Единица «тонны» после числа: скан даёт «TH», «Til» латиницей
+      .replace(/(\d)([ \t\u00a0]*)(?:TH|TIL|Til|ТH|TН)(?![A-Za-zА-Яа-яЁё])/g, '$1$2тн')
+      // «А» отдельной колонкой (после 2+ пробелов или табуляции — перед тоннами) — отметка склада в счёте, а не серия или класс: «Швеллер 24 А    0.876   тн»
+      .replace(/(?<=[\s])А(?=(?:\t|[ \u00a0]{2,})\d)/g, ' ');
+  }
+
   var GOST = /(?:ГОСТ|GOST)\s*([РP]\s*)?(\d+(?:\.\d+)?)(?:\s*[-–]\s*(\d{1,4}))?((?:\s*\/\s*[РP]\s*\d+(?:\.\d+)?(?:\s*[-–]\s*\d{4})?(?![-–\dA-Za-zА-Яа-яЁё]))*)/gi;
   // «Р» в «ГОСТ Р» бывает латинской P (из Word и писем). Второй и следующие ГОСТ через «/Р»: «ГОСТ 35087/Р 57837» — иначе номер второго читался как размер. Только с «Р»: в «ГОСТ 19903-2015/345-15-09Г2С» после «/» марка ММК
   var GOST_NEXT = /([РP]\s*)?(\d+(?:\.\d+)?)(?:\s*[-–]\s*(\d{1,4}))?/g;
@@ -164,6 +179,9 @@
   // Длина хлыста: «по 12 м», «(12м)», «(6-12м)», «длиной 6000 мм», «L=6000», «12000 мм», «6 м.п.», «6–12 м»
   var BY_PIECE = new RegExp('по\\s*(' + NUM + ')\\s*м(?![' + CYR + '])\\.?', 'gi');
   var PURE_LENGTH = new RegExp('^\\(\\s*(' + NUM + ')(?:\\s*[-–—]\\s*(' + NUM + '))?\\s*(?:' + METERS + ')\\.?\\s*\\)$', 'i');
+  // «12м+нд» — мерная длина 12 м плюс немерная (счета металлобаз); в скобках «(6+нд)» — то же
+  var LENGTH_ND = new RegExp('(^|[\\s(])((' + NUM + ')\\s*(?:м|метр[а-я]*)?\\s*\\+\\s*нд)(?![' + CYR + '])', 'gi');
+  var PURE_LENGTH_ND = new RegExp('^\\(\\s*(' + NUM + ')\\s*(?:м|метр[а-я]*)?\\s*\\+\\s*нд\\s*\\)$', 'i');
   var LENGTH_WORD = new RegExp('(?:длин(?:ой|а)|(?<![' + CYR + 'A-Za-z])дл\\.?\\s*[=:]?|L\\s*[=:]?)\\s*(' + NUM + ')\\s*(мм|м)?(?![' + CYR + '])\\.?', 'gi');
   var LENGTH_MM = new RegExp('(^|\\s)(\\d{4,5})\\s*мм(?![' + CYR + '])\\.?', 'g');
   var BARE_LENGTH = new RegExp('(^|\\s)(' + NUM + ')(?:\\s*[-–—]\\s*(' + NUM + '))?\\s*(' + METERS + ')(?![' + CYR + '])\\.?', 'gi');
@@ -411,6 +429,7 @@
     // «(6 м)» после количества — длина хлыста только у штук: после тонн это метры всего (письмо 2)
     if (!length) length = ctx.pure.filter(function (p) { return p.at < ctx.end || ctx.unit === 'шт'; })[0] || null;
     if (ctx.kind === 'sheet') return { length: length, work: work }; // у листа «1,5×3 м» — размер, а не хлыст
+    work = cut(work, LENGTH_ND, function (m) { if (!length) length = { from: num(m[3]) }; }, 2);
     if (!length) {
       work = cut(work, LENGTH_MM, function (m) { if (!length) length = { from: num(m[2]) / 1000 }; }, 2);
     }
@@ -443,6 +462,7 @@
   /** Строка письма → позиция, { nonMetal: true } для не металла или null, если сортамент
       не узнан. tons — точные тонны или null. */
   function parseLine(line) {
+    line = scanNoise(line);
     var work = line.replace(DATE, function (d) { return spaces(d.length); }).replace(GLUED_QTY, '$1, ');
     var mark = LEAD_MARK.exec(work);
     if (mark) work = blank(work, 0, mark[0].length);
@@ -493,7 +513,7 @@
     var byPiece = null, pure = [];
     work = cut(work, BY_PIECE, function (m) { if (byPiece === null) byPiece = { from: num(m[1]) }; });
     work = cut(work, PARENS, function (m, at) {
-      var p = PURE_LENGTH.exec(m[0]);
+      var p = PURE_LENGTH.exec(m[0]) || PURE_LENGTH_ND.exec(m[0]);
       if (p) pure.push({ at: at, from: num(p[1]), to: p[2] ? num(p[2]) : null });
     });
     var q = findQty(work);
@@ -617,7 +637,7 @@
   }
 
   // NEED_LENGTH — пометка штук без длины хлыста: у такой строки свой статус
-  var api = { parseLine: parseLine, tableHint: tableHint, tableRow: tableRow, startsWithKind: startsWithKind, NEED_LENGTH: NEED_LENGTH };
+  var api = { scanNoise: scanNoise, parseLine: parseLine, tableHint: tableHint, tableRow: tableRow, startsWithKind: startsWithKind, NEED_LENGTH: NEED_LENGTH };
   if (isNode) module.exports = api;
   else root.ParseCore = api;
 })(this);
