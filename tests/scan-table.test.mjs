@@ -1,0 +1,114 @@
+import { test, describe } from 'node:test';
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { blank, grid, word, hline, vline } from './helpers/draw-image.mjs';
+const T = createRequire(import.meta.url)('../scan-table-core.js');
+
+// Таблица заявки со скана: 4 колонки (№ · наименование · количество · единица), 3 строки и строка-заголовок раздела
+const XS = [100, 200, 700, 900, 1100];
+const YS = [100, 160, 220, 280, 340];
+function table() {
+  const img = grid(blank(1200, 800), XS, YS, [3]);
+  word(img, 120, 120, 40); word(img, 220, 120, 200); word(img, 720, 120, 100); // шапка
+  word(img, 120, 180, 20); word(img, 220, 180, 300); word(img, 720, 180, 60); word(img, 920, 180, 20);
+  word(img, 120, 240, 20); word(img, 220, 240, 250); /* количества нет */ word(img, 920, 240, 20);
+  word(img, 300, 300, 300); // заголовок раздела на всю ширину
+  return img;
+}
+const near = (a, b, d = 4) => Math.abs(a - b) <= d;
+
+describe('таблица в рамке: полосы и клетки', () => {
+  test('сетка 4 колонки × 3 строки и строка-заголовок: клетки внутри рамки', () => {
+    const bands = T.findTable(table());
+    assert.equal(bands.length, 4);
+    assert.deepEqual(bands.map((b) => b.cells.length), [4, 4, 4, 1]);
+    const c = bands[1].cells[1];
+    assert.ok(near(c.x, 206) && near(c.x + c.w, 696), JSON.stringify(c));
+    assert.ok(near(c.y, 166) && near(c.y + c.h, 216), JSON.stringify(c));
+  });
+
+  test('пустая клетка — почти без чернил, клетка со словом — с чернилами', () => {
+    const bands = T.findTable(table());
+    assert.ok(bands[2].cells[2].ink < 30, 'пустая клетка количества');
+    assert.ok(bands[1].cells[2].ink >= 30, 'количество есть');
+  });
+
+  test('наклон 1° находится, после выравнивания — та же сетка', () => {
+    const tilted = T.rotate(table(), -1);
+    assert.ok(Math.abs(T.skew(tilted) - 1) <= 0.15, 'наклон ' + T.skew(tilted));
+    assert.ok(Math.abs(T.skew(table())) <= 0.1);
+    const bands = T.findTable(T.rotate(tilted, T.skew(tilted)));
+    assert.deepEqual(bands.map((b) => b.cells.length), [4, 4, 4, 1]);
+  });
+
+  test('страница без рамки (письмо) — не таблица', () => {
+    const img = blank(1200, 800);
+    for (let y = 100; y < 700; y += 40) word(img, 100, y, 900);
+    assert.equal(T.findTable(img), null);
+  });
+
+  test('высокая полоса между линиями (текст между таблицами) — не строка таблицы', () => {
+    const img = grid(blank(1200, 1000), XS, [100, 160, 220]);
+    hline(img, 100, 1100, 520); for (const x of XS) vline(img, x, 220, 520); // полоса 300 px
+    assert.deepEqual(T.findTable(img).map((b) => b.cells.length), [4, 4]);
+  });
+
+  test('одна линия на странице (подчёркивание) — не таблица', () => {
+    const img = blank(1200, 800); hline(img, 100, 1100, 300);
+    assert.equal(T.findTable(img), null);
+  });
+
+  test('rotate не портит размер и заливает углы белым', () => {
+    const r = T.rotate(blank(300, 200), 2);
+    assert.equal(r.width, 300); assert.equal(r.height, 200);
+    assert.equal(r.data[0], 255); assert.equal(r.data[3], 255);
+  });
+});
+
+describe('шапка и строки заявки', () => {
+  const bands = () => T.findTable(table());
+  const TEXTS = [['№ п/п', 'Наименование', 'Кол-во', 'Ед. изм.'], ['1', 'Полоса 40х4', '0,559', 'т']];
+
+  test('шапка до первой строки с номером; колонки по словам шапки', () => {
+    const h = T.header(bands(), TEXTS);
+    assert.equal(h.rows, 1);
+    assert.deepEqual(h.cols.map((c) => c.kind), ['text', 'text', 'qty', 'unit']);
+    assert.equal(T.headerText(h), '№ п/п\tНаименование\tКол-во\tЕд. изм.');
+    assert.equal(T.kindAt(h, bands()[2].cells[2]), 'qty');
+    assert.equal(T.kindAt(h, bands()[2].cells[3]), 'unit');
+  });
+
+  test('двухэтажная шапка: «Количество» над «м.п.» и «Всего, тн» — обе колонки количества', () => {
+    const two =grid(blank(1200, 800), [100, 200, 700, 1100], [100, 160]);
+    grid(two, XS, [160, 220, 280]);
+    const b = T.findTable(two);
+    assert.deepEqual(b.map((x) => x.cells.length), [3, 4, 4]);
+    const h = T.header(b, [['№', 'Наименование', 'Количество'], ['', '', 'м.п.', 'Всего, тн'], ['1', 'Труба ВГП 50х3,5', '2892', '14,11']]);
+    assert.equal(h.rows, 2);
+    assert.deepEqual(h.cols.map((c) => c.kind), ['text', 'text', 'qty', 'qty']);
+    assert.equal(h.cols[3].title, 'Количество Всего, тн');
+  });
+
+  test('строка по колонкам шапки; заголовок раздела — без табуляций; пустой хвост срезан', () => {
+    const b = bands(), h = T.header(b, TEXTS);
+    assert.equal(T.rowText(h, b[1], ['1', 'Полоса 40х4', '0,559', 'т']), '1\tПолоса 40х4\t0,559\tт');
+    assert.equal(T.rowText(h, b[2], ['2', 'Уголок 50х5', '', '']), '2\tУголок 50х5');
+    assert.equal(T.rowText(h, b[3], ['Раздел 2. Арматура']), 'Раздел 2. Арматура');
+  });
+
+  test('нет строки с номером сверху — шапки нет (продолжение таблицы со следующей страницы)', () => {
+    assert.equal(T.header(bands(), [['1', 'Полоса 40х4', '0,559', 'т']]), null);
+  });
+
+  test('шапка прошлой страницы раскладывает строки новой страницы по тем же колонкам', () => {
+    const h = T.header(bands(), TEXTS);
+    const next = grid(blank(1200, 800), [100, 200, 700, 1100], [50, 110]); // на новой странице колонка единицы слилась с количеством
+    const b = T.findTable(grid(next, [100, 200, 700, 1100], [110, 170]));
+    assert.equal(T.rowText(h, b[0], ['7', 'Круг 10', '0,30']), '7\tКруг 10\t0,30');
+  });
+
+  test('без шапки — клетки по порядку через табуляцию', () => {
+    const b = bands();
+    assert.equal(T.rowText(null, b[1], ['1', 'Полоса', '', '']), '1\tПолоса');
+  });
+});
