@@ -42,7 +42,7 @@
       qty: null, unit: null, grade: null, gost: null, beamGost: null, note: null, tons: null, kg: null,
       price: null, priceInfo: null, hint: null, priceNote: null, entryPerTon: null, sum: null, mcLink: null,
       priceFrom: null, offer: null, offerOthers: [], mcPrice: null, mcRange: null, similar: [], matchHint: null, stockNote: null,
-      expiredNote: null, variants: [], pickId: null, pickNote: null, pickMissing: false, picked: null,
+      expiredNote: null, vatNote: null, variants: [], pickId: null, pickNote: null, pickMissing: false, picked: null,
       no: null, joined: 1, orphanQty: false };
   }
 
@@ -296,7 +296,7 @@
       date: date, dateText: d[2] + '.' + d[1],
       stale: offer ? !!src.stale : !!src.stale || daysBetween(date, today) > cfg.priceStaleDays,
       expired: offer && !!src.expired, validTo: offer && src.validTo ? src.validTo : null,
-      priceNote: item.priceNote || null };
+      priceNote: item.priceNote || null, vatNote: item.vatNote || null };
   }
 
   // Раскрой в СП не указан (решение Андрея 2026-12-16): цена показана как ориентир и в расчёт сама не идёт; текст — из ТЗ
@@ -308,6 +308,7 @@
     var item = v.item, view = itemView(item, today, cfg), src = item.source || {};
     var warnings = v.type === 'reference' ? [REFERENCE] : v.diffs.slice();
     if (view.expired) warnings.push(EXPIRED);
+    if (view.vatNote) warnings.push(view.vatNote);
     if (src.type !== 'offer' && view.stale && v.type === 'exact') warnings.push(STALE);
     return { id: view.id, type: v.type, kind: src.type === 'offer' ? 'offer' : 'mc',
       label: view.label, sheet: /^sheet/.test(item.key || ''), size: String(item.key || '').replace(/^[^:]*:/, ''), grade: item.grade || null,
@@ -391,6 +392,8 @@
       ? 'в СП только ' + commaDecimal(round3(chosenView.tons)) + ' т' : null;
     // Цена идёт в расчёт из СП, у которого срок из шапки истёк, — предупреждение у строки, в шагах, в копии и в КП
     row.expiredNote = price && price.source === 'offer' && chosenView.expired ? EXPIRED : null;
+    // В файле СП цена без НДС (счёт на экспорт): в расчёт она идёт, умноженная на НДС России — менеджер видит, откуда число
+    row.vatNote = price && price.source === 'offer' && chosenView.vatNote ? chosenView.vatNote : null;
     row.variants = variantViews(found, chosen, today, cfg);
     row.picked = pickedV ? row.variants.filter(function (x) { return x.inCalc; })[0] || null : null;
     return price;
@@ -426,7 +429,7 @@
   /** Шаги входа одной строки — откуда каждая цифра. BYN — до копеек; каждый шаг считается
       от уже округлённого предыдущего, поэтому цифры сходятся. calc — что посчитал evaluate. */
   function rowSteps(calc, ctx) {
-    return priceSteps(calc, ctx).concat([calc.row.matchHint, calc.row.stockNote, calc.row.expiredNote, calc.row.pickNote].filter(Boolean));
+    return priceSteps(calc, ctx).concat([calc.row.matchHint, calc.row.stockNote, calc.row.expiredNote, calc.row.vatNote, calc.row.pickNote].filter(Boolean));
   }
 
   function priceSteps(calc, ctx) {

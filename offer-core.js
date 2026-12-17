@@ -13,9 +13,11 @@
 
   var isNode = typeof module !== 'undefined' && module.exports;
   var Parse = isNode ? require('./parse-core.js') : root.ParseCore;
+  var Settings = isNode ? require('./helper-settings.js') : root.HelperSettings;
 
   var HEAD_ROWS = 15;
   var NOT_PARSED = 'не разобран, пришлите образец';
+  var VAT_DIVISOR = (Settings && Settings.vatDivisor) || 1.22; // цена без НДС → с НДС России (то же число, на которое помощник делит цены с НДС)
   var LOW_PRICE = 1000; // ₽ — дешевле тонна не бывает: цена за кг, метр или штуку
 
   // Нестандартные раскладки — правилом в коде (решение Андрея: новый поставщик присылает файл,
@@ -157,6 +159,8 @@
   function columnsOf(labels, rule) {
     var notPrice = /мрц|вход|(?:^|[^а-яё])мс(?![а-яё])|разниц/;
     var price = colOf(labels, /(?:цена|прайс).*скидк|скидк.*(?:цена|прайс)/, notPrice);
+    // «Цена без НДС» берём, только если колонки с НДС нет: тогда цена пересчитывается на НДС России (vatOf)
+    if (price < 0) price = colOf(labels, /цена|прайс/, new RegExp(notPrice.source + '|без\\s*ндс'));
     if (price < 0) price = colOf(labels, /цена|прайс/, notPrice);
     var cols = {
       name: colOf(labels, /номенклатур|наименован/),
@@ -175,8 +179,27 @@
   function priceUnitNote(label) {
     if (/(?:^|[^а-яё])кг(?![а-яё])/.test(label)) return 'цена за кг — в расчёт не берём, нужна цена за тонну';
     if (/(?:^|[^а-яё])шт|(?:^|[^а-яё])м\.?п|за\s+м(?![а-яё])/.test(label)) return 'цена не за тонну — в расчёт не берём';
-    if (/без\s*ндс/.test(label)) return 'цена без НДС — в расчёт не берём, нужна с НДС';
     return null;
+  }
+
+  // Цена в файле без НДС (счёт на экспорт с НДС 0% и т. п.): цена с НДС России = цена × делитель, дальше всё по формуле помощника
+  function vatOf(label) { return /без\s*ндс/.test(label || ''); }
+
+  // Счёт из скана («Наименование товара … Сумма …»): распознавание путает знаки. Чистим только такие таблицы:
+  // в обычном СП «З» и «О» в названии — настоящие буквы
+  function isInvoice(labels) {
+    return labels.some(function (l) { return /наименование\s+товара/.test(l || ''); }) && labels.some(function (l) { return /сумма/.test(l || ''); });
+  }
+
+  function invoiceName(name) {
+    return name
+      // «20‘4», «160 ‘120‘4,0» — апостроф вместо «×»
+      .replace(/(\d)\s*[‘’´`]\s*(?=\d)/g, '$1*').replace(/(\d)\s*[‘’´`]\s*(?=\d)/g, '$1*')
+      // «СтЗ», «стО9Г2С», «Ст20хнЗа»: после «Ст» русские «З» и «О» — это 3 и 0; марка с буквами — заглавными
+      .replace(/([Сс]т)(\d{2}[а-яё]{1,4}[ЗО\d]?[а-яё]*)(?![а-яёА-ЯЁ\d])/g, function (m, st, g) { return 'Ст' + g.toUpperCase().replace(/З/g, '3').replace(/О/g, '0'); })
+      .replace(/([Сс]т\.?\s?)([ЗО])(?=[\dА-ЯЁ]|(?![А-Яа-яЁё\d]))/g, function (m, st, c) { return st + (c === 'З' ? '3' : '0'); })
+      // «А» в конце строки — отметка склада, а не серия швеллера или класс
+      .replace(/\s+А-?\s*$/, '');
   }
 
   function firstOf(list, text) {
@@ -198,11 +221,12 @@
   }
 
   /** Строка данных → OfferItem, 'skip' (цена есть, сортамент не узнан) или null (не позиция) */
-  function itemOfRow(row, r, cols, rule, unitNote) {
+  function itemOfRow(row, r, cols, rule, unitNote, noVat) {
     var price = numOf(row[cols.price]);
     if (price === null || price <= 0) return null;
     var cell = function (i) { return i >= 0 ? str(row[i]) : ''; };
     var name = cell(cols.name).replace(/^\*+\s*/, ''), extra = cell(cols.extra), line, text;
+    if (cols.invoice) name = invoiceName(name);
     if (name) {
       line = squash(name + ' ' + extra);
       text = squash(name) + (extra ? ' / ' + squash(extra) : '');
@@ -229,7 +253,8 @@
       key: key, kind: pos.kind, name: pos.name,
       grade: pos.grade || (cell(cols.grade) || null),
       variant: variantOf(pos, all), metal: firstOf(METALS, all) || 'steel', special: firstOf(SPECIAL, all),
-      price: priceNote ? null : price, priceNote: priceNote,
+      price: priceNote ? null : noVat ? Math.round(price * VAT_DIVISOR * 100) / 100 : price, priceNote: priceNote,
+      vatNote: noVat && !priceNote ? 'В файле цена без НДС: пересчитана на НДС России (× ' + String(VAT_DIVISOR).replace('.', ',') + ')' : null,
       tons: cols.tons >= 0 ? numOf(row[cols.tons]) : null,
       row: r + 1, text: text, cut: cut
     };
@@ -252,8 +277,10 @@
       if (cols.price < 0 || (cols.name < 0 && !(sheetRule && cols.t >= 0))) return;
       if (sheetRule) rule = sheetRule;
       var unitNote = priceUnitNote(head.labels[cols.price]);
+      var noVat = vatOf(head.labels[cols.price]);
+      cols.invoice = isInvoice(head.labels);
       for (var r = head.dataFrom; r < rows.length; r++) {
-        var it = itemOfRow(rows[r] || [], r, cols, sheetRule, unitNote);
+        var it = itemOfRow(rows[r] || [], r, cols, sheetRule, unitNote, noVat);
         if (it === 'skip') out.skipped++;
         else if (it) out.items.push(it);
       }

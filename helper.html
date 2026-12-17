@@ -504,6 +504,7 @@ footer { padding: 24px 0 40px; }
     if (row.pickNote) out.push('<p class="v-note bad">' + esc(row.pickNote) + (row.pickMissing ? ' ' + pickButton('unpick', row.id, 'Сбросить выбор') : '') + '</p>');
     if (row.stockNote) out.push('<p class="v-note bad">' + esc(row.stockNote.charAt(0).toUpperCase() + row.stockNote.slice(1)) + ' — проверьте наличие</p>');
     if (row.expiredNote) out.push('<p class="v-note bad">' + esc(row.expiredNote) + '</p>');
+    if (row.vatNote) out.push('<p class="v-note hint">' + esc(row.vatNote) + '</p>');
     if (row.matchHint) out.push('<p class="v-note hint">' + esc(row.matchHint) + '</p>');
     // Сколько строк той же позиции в прайсе МС и в каком разбросе; взята средняя
     if (row.mcPrice && row.mcRange) {

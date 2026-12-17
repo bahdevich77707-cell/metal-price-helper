@@ -168,8 +168,8 @@ describe('OfferCore: цена не за тонну и чужие файлы', ()
     assert.deepEqual(r.items.map((i) => [i.key, i.price, !!i.priceNote]), [['angle:50×5', null, true], ['angle:63×6', 70000, false]]);
   });
 
-  test('единица цены не ₽/т (кг, шт, без НДС) — цену не берём', () => {
-    ['Цена, руб/кг', 'Цена за шт', 'Цена без НДС'].forEach((h) => {
+  test('единица цены не ₽/т (кг, шт) — цену не берём; «без НДС» пересчитывается (offer-invoice-no-vat.test.mjs)', () => {
+    ['Цена, руб/кг', 'Цена за шт'].forEach((h) => {
       const r = O.parseOffer(book([['Наименование', h], ['Уголок 50х5 Ст3', 70000]]), 'склад.xlsx');
       assert.equal(r.items[0].price, null, h);
       assert.ok(r.items[0].priceNote, h);
