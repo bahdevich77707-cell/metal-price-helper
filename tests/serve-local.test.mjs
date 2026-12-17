@@ -50,6 +50,20 @@ describe('serve-local: обычный запуск (вход через Google)'
     }
   });
 
+  test('чтение PDF: файлы pdf.js и его wasm отдаются с правильными типами, соседние пути — нет', async () => {
+    const m = await get(srv, '/vendor/pdfjs/pdf.min.mjs');
+    assert.equal(m.status, 200);
+    assert.match(m.headers.get('content-type'), /javascript/);
+    const w = await get(srv, '/vendor/pdfjs/wasm/jbig2.wasm');
+    assert.equal(w.status, 200);
+    assert.match(w.headers.get('content-type'), /application\/wasm/);
+    for (const p of ['/vendor/pdfjs/../CLAUDE.md', '/vendor/pdfjs/x/y.mjs', '/vendor/pdfjs/README.md', '/vendor/pdfjs/wasm/../../../CLAUDE.md',
+      '/vendor/pdfjs/wasm/sub/a.wasm', '/vendor/other/a.mjs']) {
+      const r = await get(srv, p);
+      assert.ok([403, 404].includes(r.status), p + ' → ' + r.status);
+    }
+  });
+
   test('в обычном режиме страница не изменяется: ни плашки, ни подмены источников', async () => {
     const html = await (await get(srv, '/helper.html')).text();
     assert.ok(!html.includes('ЛОКАЛЬНЫЙ ЗАПУСК'));
