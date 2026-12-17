@@ -69,8 +69,23 @@ describe('заявка файлом: что за файл и что из нег�
     assert.equal(R.assemble(r.parts, ['Лист 6 мм - 2 т']), 'Лист 6 мм - 2 т');
   });
 
-  test('PDF, старый .doc и непонятный файл — понятный отказ с подсказкой', async () => {
-    await assert.rejects(R.read(new TextEncoder().encode('%PDF-1.4 ...'), 'Заявка.pdf'), /PDF пока не читаем.*Ctrl\+V/);
+  test('PDF больше не отказ: kind pdf и те же байты — откроет pdf.js (решение Андрея 2026-12-17)', async () => {
+    const b = new TextEncoder().encode('%PDF-1.4 ...');
+    const r = await R.read(b, 'Заявка.pdf');
+    assert.equal(r.kind, 'pdf');
+    assert.deepEqual([...r.bytes], [...b]);
+    assert.deepEqual(r.parts, []);
+  });
+
+  test('ход по страницам PDF: таблица по клеткам и страница целиком', () => {
+    assert.equal(R.pageProgress(0, 2, 40, 74), 'Страница 1 из 2: распознаём таблицу, клетка 40 из 74…');
+    assert.equal(R.pageProgress(0, 1, 5, 10), 'Распознаём таблицу, клетка 5 из 10…');
+    assert.equal(R.pageProgress(1, 2, 0, 0), 'Страница 2 из 2: распознаём текст…');
+    assert.equal(R.pageProgress(0, 1, 0, 0), 'Распознаём текст…');
+    assert.equal(R.pageProgress(2, 6, 0, 0, 'Картинка'), 'Картинка 3 из 6: распознаём текст…');
+  });
+
+  test('старый .doc и непонятный файл — понятный отказ с подсказкой', async () => {
     const ole = new Uint8Array(1024); ole.set([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]);
     await assert.rejects(R.read(ole, 'заявка.doc'), /\.doc.*\.docx/);
     await assert.rejects(R.read(new Uint8Array([1, 2, 3]), 'что-то.bin'), /Читаем Excel.*Word \(\.docx\)/);

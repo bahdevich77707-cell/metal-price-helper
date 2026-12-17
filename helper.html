@@ -244,12 +244,12 @@ footer { padding: 24px 0 40px; }
     <input id="client" type="text" autocomplete="off" placeholder="например, Стройтрест">
     <label for="text">Заявка клиента</label>
     <textarea id="text" placeholder="Двутавр 30Б2 (12м) С245 — 24 м&#10;Профиль 20×20×2 (6 м.п.) — 5 шт&#10;Лист 16 мм 1,5×3 — 4 листа"></textarea>
-    <p class="muted">Заявку в Excel, Word или скриншот письма можно перетащить сюда или загрузить кнопкой, а скриншот — вставить в поле (Ctrl+V): она станет текстом заявки. Картинки распознаются прямо в браузере, никуда не отправляются. PDF пока не читаем: сделайте скриншот (Win+Shift+S) и вставьте его.</p>
+    <p class="muted">Заявку в Excel, Word, PDF или скриншот письма можно перетащить сюда или загрузить кнопкой, а скриншот — вставить в поле (Ctrl+V): она станет текстом заявки. Сканы и картинки распознаются прямо в браузере, таблица — по клеткам; ничего никуда не отправляется.</p>
     <div class="actions">
       <button class="btn" type="button" id="parse">Разобрать</button>
       <button class="btn secondary" type="button" id="load-file">Загрузить файл</button>
       <button class="btn secondary" type="button" id="new-order">Новая заявка</button>
-      <input type="file" id="request-file" accept=".xlsx,.xls,.docx,.png,.jpg,.jpeg,.bmp,.gif,.webp" hidden>
+      <input type="file" id="request-file" accept=".xlsx,.xls,.docx,.pdf,.png,.jpg,.jpeg,.bmp,.gif,.webp" hidden>
     </div>
     <p class="muted" id="file-status" role="status"></p>
   </section>
@@ -388,6 +388,7 @@ footer { padding: 24px 0 40px; }
 <script src="xls-core.js"></script>
 <script src="zip-core.js"></script>
 <script src="docx-core.js"></script>
+<script src="scan-table-core.js"></script>
 <script src="mc-price-core.js"></script>
 <script src="offer-core.js"></script>
 <script src="match-core.js"></script>
@@ -396,6 +397,9 @@ footer { padding: 24px 0 40px; }
 <script src="helper-core.js"></script>
 <script src="request-file-core.js"></script>
 <script src="ocr.js"></script>
+<script src="pdf-core.js"></script>
+<script src="pdf-reader.js"></script>
+<script src="scan-reader.js"></script>
 <script src="variants-core.js"></script>
 <script src="deals-core.js"></script>
 <script src="history-core.js"></script>
@@ -1098,37 +1102,89 @@ footer { padding: 24px 0 40px; }
     if (input) input.focus();
   });
 
-  // Заявка файлом: Excel, Word, картинка → текст заявки, дальше как вставленный.
-  // Что за файл и что из него брать — RequestFile (ядро, без сети); картинки распознаёт Ocr (Tesseract со своего сайта)
+  // Заявка файлом: Excel, Word, PDF, картинка → текст заявки, дальше как вставленный.
+  // Что за файл и что из него брать — RequestFile (ядро, без сети). PDF открывает PdfReader (pdf.js со своего сайта):
+  // страница с текстом — текст как есть (PdfCore), скан — картинкой. Картинку распознаёт ScanReader: таблица в рамке —
+  // по клеткам, иначе лист целиком (Tesseract со своего сайта). Ничего не уходит из браузера.
   var RF = window.RequestFile;
   var fileStatus = function (text, bad) { $('file-status').textContent = text; $('file-status').className = 'muted' + (bad ? ' bad' : ''); };
   var busy = false; // распознавание идёт минуту-другую: второй файл не запускаем параллельно
-  function recognizeImages(ims) {
-    fileStatus(RF.progressText(0, ims.length), false);
-    return window.Ocr.recognize(ims, function (i, n) { fileStatus(RF.progressText(i, n), false); }).catch(function (e) {
-      throw new Error('Не удалось запустить распознавание картинок' + (e && e.message ? ' (' + e.message + ')' : '') +
-        '. Обновите страницу и попробуйте ещё раз.');
+  var BUSY = 'Дождитесь: распознаём предыдущий файл.';
+  var OCR_FAIL = function (e) {
+    return new Error('Не удалось запустить распознавание картинок' + (e && e.message ? ' (' + e.message + ')' : '') + '. Обновите страницу и попробуйте ещё раз.');
+  };
+
+  /** Одна картинка (ImageData) → { text, failed }; ход — «Страница 1 из 2: распознаём таблицу, клетка 40 из 74…» */
+  function recognizeImage(img, state, i, n, noun) {
+    fileStatus(RF.pageProgress(i, n, 0, 0, noun), false);
+    return window.ScanReader.read(img, state, function (done, total) { fileStatus(RF.pageProgress(i, n, done, total, noun), false); })
+      .catch(function (e) { throw OCR_FAIL(e); });
+  }
+
+  /** Картинки из байтов (Word, файл-картинка, Ctrl+V) → тексты по порядку; не открылась картинка — null */
+  function recognizeBytes(ims, noun) {
+    var state = {}, texts = [];
+    return ims.reduce(function (p, im, i) {
+      return p.then(function () {
+        return window.ScanReader.fromBytes(im.bytes).then(function (img) {
+          return recognizeImage(img, state, i, ims.length, noun).then(function (r) { texts.push(r.failed && !r.text ? null : r.text); });
+        }, function () { texts.push(null); });
+      });
+    }, Promise.resolve()).then(function () { return texts; });
+  }
+
+  /** PDF → { text, recognized: распознанных страниц, failed } */
+  function readPdf(bytes) {
+    if (!window.PdfReader) return Promise.reject(new Error('PDF не открылся в этом браузере — обновите браузер или сделайте скриншот (Win+Shift+S) и вставьте его в поле (Ctrl+V).'));
+    var state = {}, lines = [], recognized = 0, failed = 0;
+    return window.PdfReader.open(bytes).then(function (doc) {
+      var pages = [];
+      for (var i = 0; i < doc.count; i++) pages.push(i);
+      return pages.reduce(function (p, i) {
+        return p.then(function () {
+          return doc.page(i).then(function (page) {
+            // текст как есть или распознать картинкой — решает PdfCore.pageMode (как у Word: картинки — если в тексте нет позиций;
+            // невидимый текст сканера поверх скана разрывает ячейки таблицы — тогда по клеткам)
+            return page.paint().then(function (paint) {
+              var mode = window.PdfCore.pageMode({ items: page.items, images: paint.images, modes: paint.modes }, RF.hasPositions);
+              if (mode === 'skip') return;
+              if (mode === 'text') { lines = lines.concat(window.PdfCore.lines(page.items)); return; }
+              recognized++;
+              return page.image().then(function (img) { return recognizeImage(img, state, i, doc.count); }).then(function (r) {
+                failed += r.failed && !r.text ? 1 : 0;
+                if (r.text) lines.push(r.text);
+              });
+            });
+          });
+        });
+      }, Promise.resolve()).then(function () {
+        doc.close();
+        return { text: RF.assemble(lines.map(function (t) { return { text: t }; }), []), recognized: recognized, failed: failed };
+      }, function (e) { doc.close(); throw e; });
     });
   }
+
   function loadRequestFile(file) {
     if (!file) return;
-    if (busy) { fileStatus('Дождитесь: распознаём предыдущий файл.', true); return; }
+    if (busy) { fileStatus(BUSY, true); return; }
     busy = true;
-    var name = file.name || 'файл', ims = [], r = null, failed = 0;
+    var name = file.name || 'файл', r = null, got = null;
     file.arrayBuffer().then(function (buf) { return RF.read(new Uint8Array(buf), name); }).then(function (res) {
       r = res;
-      ims = RF.images(r.parts);
-      return (ims.length ? recognizeImages(ims) : Promise.resolve([])).then(function (texts) {
-        failed = texts.filter(function (t) { return t === null; }).length;
-        return RF.assemble(r.parts, texts);
+      if (r.kind === 'pdf') return readPdf(r.bytes);
+      var ims = RF.images(r.parts);
+      return (ims.length ? recognizeBytes(ims, 'Картинка') : Promise.resolve([])).then(function (texts) {
+        return { text: RF.assemble(r.parts, texts), recognized: ims.length, failed: texts.filter(function (t) { return t === null; }).length };
       });
-    }).then(function (text) {
+    }).then(function (res) {
       busy = false;
-      if (!text) { fileStatus(RF.emptyText(name, ims.length, failed), true); return; }
+      got = res;
+      var text = got.text;
+      if (!text) { fileStatus(RF.emptyText(name, got.recognized, got.failed), true); return; }
       if ($('text').value.trim() && !window.confirm('Заменить заявку в поле строками из «' + name + '»?')) { fileStatus('', false); return; }
       $('text').value = text;
       $('parse').click();
-      fileStatus(RF.doneText(name, text, ims.length, { skipped: r.skipped, failed: failed }), false);
+      fileStatus(RF.doneText(name, text, got.recognized, { skipped: r.skipped, failed: got.failed }), false);
     }).catch(function (e) {
       busy = false;
       fileStatus('«' + name + '» не прочитан. ' + (e && e.message ? e.message : ''), true);
@@ -1147,12 +1203,11 @@ footer { padding: 24px 0 40px; }
     }
     if (!shot) return;
     e.preventDefault();
-    if (busy) { fileStatus('Дождитесь: распознаём предыдущий файл.', true); return; }
+    if (busy) { fileStatus(BUSY, true); return; }
     busy = true;
     var ta = $('text'), from = ta.selectionStart, to = ta.selectionEnd, name = 'скриншота из буфера', texts0 = null;
     shot.arrayBuffer().then(function (buf) {
-      var parts = [{ image: { name: 'скриншот', bytes: new Uint8Array(buf) } }];
-      return recognizeImages(RF.images(parts)).then(function (texts) { texts0 = texts; return RF.assemble(parts, texts); });
+      return recognizeBytes([{ bytes: new Uint8Array(buf) }]).then(function (texts) { texts0 = texts; return RF.assemble([{ image: {} }], texts); });
     }).then(function (text) {
       busy = false;
       if (!text) { fileStatus(texts0 && texts0[0] === null ? 'Скриншот не прочитался — попробуйте сделать его заново.' : 'На скриншоте не нашлось текста.', true); return; }

@@ -79,8 +79,9 @@ describe('страница помощника', () => {
 
   test('только свои скрипты по порядку зависимостей и существуют: ядра читают друг друга из window', () => {
     const srcs = [...html.matchAll(/<script[^>]*src="([^"]*)"/g)].map((m) => m[1]);
-    assert.deepEqual(srcs, ['calc-core.js', 'helper-settings.js', 'parse-core.js', 'join-core.js', 'xls-core.js', 'zip-core.js', 'docx-core.js',
-      'mc-price-core.js', 'offer-core.js', 'match-core.js', 'sources-core.js', 'drive.js', 'helper-core.js', 'request-file-core.js', 'ocr.js', 'variants-core.js', 'deals-core.js', 'history-core.js', 'quote-core.js']);
+    assert.deepEqual(srcs, ['calc-core.js', 'helper-settings.js', 'parse-core.js', 'join-core.js', 'xls-core.js', 'zip-core.js', 'docx-core.js', 'scan-table-core.js',
+      'mc-price-core.js', 'offer-core.js', 'match-core.js', 'sources-core.js', 'drive.js', 'helper-core.js', 'request-file-core.js', 'ocr.js',
+      'pdf-core.js', 'pdf-reader.js', 'scan-reader.js', 'variants-core.js', 'deals-core.js', 'history-core.js', 'quote-core.js']);
     for (const s of srcs) assert.ok(existsSync(new URL('../' + s, import.meta.url)), `нет файла ${s}`);
   });
 
@@ -129,10 +130,11 @@ describe('страница помощника', () => {
 
   test('заявка файлом: одна кнопка «Загрузить файл» для Excel, Word и картинок; подсказка про скриншот и Ctrl+V', () => {
     assert.match(html, /<button[^>]*id="load-file"[^>]*>Загрузить файл<\/button>/);
-    assert.match(html, /<input[^>]*type="file"[^>]*id="request-file"[^>]*accept="\.xlsx,\.xls,\.docx,\.png,\.jpg,\.jpeg,\.bmp,\.gif,\.webp"/);
+    assert.match(html, /<input[^>]*type="file"[^>]*id="request-file"[^>]*accept="\.xlsx,\.xls,\.docx,\.pdf,\.png,\.jpg,\.jpeg,\.bmp,\.gif,\.webp"/);
     assert.ok(!html.includes('id="load-excel"'), 'старая кнопка «Загрузить Excel» осталась');
     const hint = html.slice(html.indexOf('<textarea id="text"'), html.indexOf('id="parse"'));
-    for (const w of ['Word', 'скриншот', 'Ctrl+V', 'PDF']) assert.ok(hint.includes(w), 'в подсказке нет «' + w + '»');
+    for (const w of ['Word', 'PDF', 'скриншот', 'Ctrl+V']) assert.ok(hint.includes(w), 'в подсказке нет «' + w + '»');
+    assert.ok(!hint.includes('PDF пока не читаем'), 'подсказка всё ещё отказывает PDF');
     assert.match(html, /id="file-status"[^>]*role="status"/);
   });
 
@@ -149,14 +151,23 @@ describe('страница помощника', () => {
     assert.match(html, /Дождитесь/);
   });
 
-  test('распознавание: ход «Распознаём картинку», понятная ошибка загрузки, пустая картинка — «не нашлось текста»', () => {
+  test('распознавание: ход по страницам и клеткам, понятная ошибка загрузки, пустая картинка — «не нашлось текста»', () => {
     assert.match(html, /var RF = window\.RequestFile;/);
-    assert.match(html, /RF\.progressText\(/);
-    assert.match(html, /Ocr\.recognize/);
+    assert.match(html, /RF\.pageProgress\(/);
     assert.match(html, /Не удалось запустить распознавание картинок/);
     assert.match(html, /не нашлось текста/);
-    assert.match(html, /RF\.emptyText\(name, ims\.length, failed\)/, 'пустой итог — причина из ядра');
-    assert.match(html, /skipped: r\.skipped, failed: failed/, 'итог называет пропущенные и непрочитанные картинки');
+    assert.match(html, /RF\.emptyText\(name, got\.recognized, got\.failed\)/, 'пустой итог — причина из ядра');
+    assert.match(html, /skipped: r\.skipped, failed: got\.failed/, 'итог называет пропущенные и непрочитанные картинки');
+  });
+
+  test('PDF: страницы с текстом — текст как есть, скан — по клеткам; картинки и Ctrl+V — тем же распознаванием', () => {
+    for (const s of ['PdfReader.open(', 'PdfCore.pageMode(', 'RF.hasPositions', '.paint()', 'PdfCore.lines(', 'ScanReader.read(', 'ScanReader.fromBytes(']) assert.ok(html.includes(s), s);
+    const at = html.indexOf("$('text').addEventListener('paste'");
+    assert.ok(html.slice(at, at + 2500).includes('recognizeBytes('), 'Ctrl+V идёт мимо распознавания таблиц');
+    const rb = html.slice(html.indexOf('function recognizeBytes('));
+    assert.ok(rb.slice(0, 800).includes('ScanReader.fromBytes('), 'recognizeBytes — через ScanReader');
+    assert.ok(!/Ocr\.recognize\(/.test(html), 'страница зовёт Tesseract мимо ScanReader');
+    assert.match(html, /if \(!window\.PdfReader\)/, 'старый браузер без import() — понятный отказ');
   });
 
   test('кнопка «Показать расчёт по шагам» раскрывает блок шагов', () => {
