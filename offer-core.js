@@ -53,6 +53,8 @@
     [/нерж|AISI|\d{2}Х1[378]Н/i, 'stainless'], [/алюмин|АМг|АД31|АД0/i, 'aluminium'], [/дюрал|Д16/i, 'duralumin'],
     [/латун/i, 'brass'], [/медн|медь/i, 'copper'], [/бронз/i, 'bronze']
   ];
+  // Единица «тонны» в счёте из скана: «тн», «т», «тонн», а распознавание даёт и «TH», «Til»
+  var TONS_UNIT = /^(?:т|тн|тонн\S*|t|th|til)\.?$/i;
   var SEAMLESS = /бесшов|г\/д|х\/д|873[24]/i;
   var WELDED = /э\/?св?(?![а-яё])|электросвар|1070[45]|20295/i;
   // То же слово узнают parse-core.js (ZINC_WORD) и match-core.js — править все три вместе (#27)
@@ -255,7 +257,7 @@
       variant: variantOf(pos, all), metal: firstOf(METALS, all) || 'steel', special: firstOf(SPECIAL, all),
       price: priceNote ? null : noVat ? Math.round(price * VAT_DIVISOR * 100) / 100 : price, priceNote: priceNote,
       vatNote: noVat && !priceNote ? 'В файле цена без НДС: пересчитана на НДС России (× ' + String(VAT_DIVISOR).replace('.', ',') + ')' : null,
-      tons: cols.tons >= 0 ? numOf(row[cols.tons]) : null,
+      tons: cols.tons >= 0 && (cols.tonsUnit === undefined || TONS_UNIT.test(cell(cols.tonsUnit))) ? numOf(row[cols.tons]) : null,
       row: r + 1, text: text, cut: cut
     };
   }
@@ -279,6 +281,11 @@
       var unitNote = priceUnitNote(head.labels[cols.price]);
       var noVat = vatOf(head.labels[cols.price]);
       cols.invoice = isInvoice(head.labels);
+      // Счёт: остаток — колонка «Кол-во», если единица в «Ед.изм» — тонны (иначе это штуки или метры, не остаток в тоннах)
+      if (cols.invoice && cols.tons < 0) {
+        var qtyCol = colOf(head.labels, /^(?:кол-?во|количество)/), unitCol = colOf(head.labels, /ед\.?\s*изм/);
+        if (qtyCol >= 0 && unitCol >= 0) { cols.tons = qtyCol; cols.tonsUnit = unitCol; }
+      }
       for (var r = head.dataFrom; r < rows.length; r++) {
         var it = itemOfRow(rows[r] || [], r, cols, sheetRule, unitNote, noVat);
         if (it === 'skip') out.skipped++;
