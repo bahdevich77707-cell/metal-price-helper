@@ -186,6 +186,7 @@
       dateLong: dateLong(today), sumWords: moneyWords(grand), vatWords: moneyWords(totalVat), footer: cfg.quoteFooter || [],
       markupPct: orderPct, markupBad: markupBad, minMarkupPct: cfg.quoteMinMarkupPct, days: days,
       date: dayText(today), validUntil: dayText(today, days),
+      daysText: days + ' ' + daysWord(days),
       validText: 'действительно до ' + dayText(today, days) + ' (' + days + ' ' + daysWord(days) + ')', client: client, company: cfg.company, note: NOTE,
       warnings: warnings, ready: items.length > 0 };
   }

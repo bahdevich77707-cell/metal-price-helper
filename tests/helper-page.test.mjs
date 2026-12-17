@@ -170,3 +170,36 @@ describe('страница помощника', () => {
     assert.ok(html.includes('ниже минимальной наценки') || html.includes('lowText'));
   });
 });
+
+// КП по форме БелСтальИмпорта (Андрей, 2026-12-17): поля формы, лист как в образце, реквизиты — только в браузере
+describe('КП: поля и печатный лист по образцу', () => {
+  const sheet = html.slice(html.indexOf('function sheetHtml'), html.indexOf('function renderQuote'));
+
+  test('поля номера, адресата, оплаты, доставки; реквизиты — textarea; должность и e-mail менеджера', () => {
+    ['quote-number', 'quote-to', 'quote-payment', 'quote-delivery', 'manager-position', 'manager-email'].forEach((id) => {
+      assert.ok(html.includes('id="' + id + '"'), id);
+    });
+    assert.match(html, /<textarea[^>]*id="quote-requisites"/);
+  });
+
+  test('реквизиты живут в localStorage браузера, а не в коде: ни УНП с цифрами, ни номера счёта', () => {
+    assert.ok(html.includes('metal-price-helper.requisites.v1'));
+    assert.ok(!/УНП\s*\d/.test(html), 'УНП с номером в коде');
+    assert.ok(!/BY\d{2}\s?[A-Z]{4}/.test(html), 'расчётный счёт в коде');
+  });
+
+  test('лист КП: колонки, итоги прописью, условия и подпись — как в образце', () => {
+    ['Склад', 'Ставка НДС', 'Сумма НДС', 'Всего с НДС', 'Сумма Итого', 'В том числе НДС', 'Ваш менеджер', 'Коммерческое предложение'].forEach((w) => {
+      assert.ok(sheet.includes(w), w);
+    });
+    assert.match(sheet, /q\.sumWords/);
+    assert.match(sheet, /q\.vatWords/);
+    assert.match(sheet, /q\.footer/);
+    assert.match(sheet, /esc\(/, 'текст реквизитов экранируется');
+  });
+
+  test('синей плашки и оговорки «ориентировочные» в печатном листе больше нет', () => {
+    assert.ok(!html.includes('qs-band'));
+    assert.ok(!sheet.includes('q.note'));
+  });
+});
