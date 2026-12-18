@@ -38,15 +38,16 @@
     if (!kinds.length) return { kinds: [], kind: null, rows: [] };
     var kind = counts[opts.kind] ? opts.kind : kinds[0].id;
     var want = numsOf(opts.size);
-    var rows = (offers || []).filter(function (x) {
-      if (!x || x.kind !== kind) return false;
-      var have = numsOf(sizeOf(x));
+    // idx — номер позиции в offers: по нему страница берёт вход и цену МС из DealsCore (у его строк id — тот же номер)
+    var rows = (offers || []).map(function (x, i) { return { x: x, i: i }; }).filter(function (p) {
+      if (!p.x || p.x.kind !== kind) return false;
+      var have = numsOf(sizeOf(p.x));
       return want.every(function (n) { return have.indexOf(n) >= 0; });
-    }).map(function (x) {
-      var s = x.source || {};
+    }).map(function (p) {
+      var x = p.x, i = p.i, s = x.source || {};
       return { name: x.name || x.text || '', text: x.text || '', grade: x.grade || null, cut: x.cut || null, special: x.special || null,
         tons: x.tons === undefined ? null : x.tons, price: x.price === undefined ? null : x.price, priceNote: x.priceNote || null,
-        supplier: s.label || 'СП', date: s.date || null, expired: !!s.expired, fileUrl: s.fileUrl || null, fileName: s.fileName || null,
+        idx: i, supplier: s.label || 'СП', date: s.date || null, expired: !!s.expired, fileUrl: s.fileUrl || null, fileName: s.fileName || null,
         nums: numsOf(sizeOf(x)) };
     }).sort(function (a, b) {
       return cmpNums(a.nums, b.nums) || (a.price === null) - (b.price === null) || (a.price || 0) - (b.price || 0);
