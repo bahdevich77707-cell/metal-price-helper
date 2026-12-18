@@ -1,0 +1,133 @@
+/* Динамика цен Металл Сервиса: два прайса МС → индекс изменения по группам (разделам прайса), позиции группы,
+   появившиеся и пропавшие позиции; тренд общего индекса по всем прайсам архива.
+   Правила (дизайн 2026-12-18, решения Андрея): индекс группы — среднее изменение в % по позициям, которые есть в
+   обоих прайсах, без уценки/неконда (special); общий индекс — среднее индексов групп поровну (иначе трубы с сотнями
+   размеров перевешивают всё). Одинаковые строки (швеллер без серии — по две на номер) сопоставляются по порядку;
+   если их число изменилось (партии, склады: «Ст3 н/обр 4» — 2 строки, стало 3), сравнивается «цена от» — самая
+   низкая строка до и после, у позиции rows: [было строк, стало]. Поле группы unmatched оставлено (всегда 0).
+   Работает в браузере (window.DynamicsCore) и в Node. Без сети и DOM. */
+(function (root) {
+  'use strict';
+
+  var isNode = typeof module !== 'undefined' && module.exports;
+  var FIELDS = ['section', 'text', 'grade', 'cut', 'special', 'metal', 'variant', 'price'];
+
+  /** Позиции прайса → копии только с полями динамики (для хранения архива) */
+  function compact(items) {
+    return (items || []).map(function (x) {
+      var c = {};
+      FIELDS.forEach(function (f) { c[f] = x[f] === undefined ? null : x[f]; });
+      return c;
+    });
+  }
+
+  /** Архив { id: { name, modifiedTime, date, items, error } } → прайсы по дате; одна дата — новее по modifiedTime */
+  function prices(archive) {
+    var byDate = {};
+    Object.keys(archive || {}).forEach(function (id) {
+      var r = archive[id];
+      if (!r || r.error || !r.date || !r.items) return;
+      var cur = byDate[r.date];
+      if (cur && String(cur.modifiedTime) >= String(r.modifiedTime)) return;
+      byDate[r.date] = { date: r.date, fileId: id, fileName: r.name, modifiedTime: r.modifiedTime, items: r.items };
+    });
+    return Object.keys(byDate).sort().map(function (d) { return byDate[d]; });
+  }
+
+  /** Файлы архива, не попавшие в сравнение, → ['имя — причина'] (без даты в шапке, ошибка разбора) */
+  function skipped(archive) {
+    var out = [];
+    Object.keys(archive || {}).forEach(function (id) {
+      var r = archive[id];
+      if (!r) return;
+      if (r.error) out.push(r.name + ' — ' + r.error);
+      else if (!r.date) out.push(r.name + ' — нет даты прайса в шапке');
+    });
+    return out;
+  }
+
+  function identity(x) {
+    return [x.section, x.text, x.grade, x.cut, x.special, x.metal, x.variant].map(function (v) { return v == null ? '' : v; }).join('\u0001');
+  }
+
+  function bucket(items) {
+    var out = {}, order = [];
+    items.forEach(function (x) {
+      var k = identity(x);
+      if (!out[k]) { out[k] = []; order.push(k); }
+      out[k].push(x);
+    });
+    return { map: out, order: order };
+  }
+
+  function label(section) {
+    var s = String(section || '').toLowerCase();
+    return s.charAt(0).toUpperCase() + s.slice(1);
+  }
+
+  function minPrice(xs) { return Math.min.apply(null, xs.map(function (x) { return x.price; })); }
+  function mean(xs) { return xs.length ? xs.reduce(function (a, b) { return a + b; }, 0) / xs.length : null; }
+  function byAbs(f) { return function (a, b) { return Math.abs(f(b)) - Math.abs(f(a)); }; }
+  function brief(x) { return { section: x.section, text: x.text, grade: x.grade, price: x.price }; }
+
+  /** Старый и новый прайс → { groups, total, appeared, gone } */
+  function compare(oldItems, newItems) {
+    var olds = bucket(oldItems || []), news = bucket(newItems || []);
+    var groups = {}, groupOrder = [], appeared = [], gone = [];
+    function group(section) {
+      if (!groups[section]) {
+        groups[section] = { section: section, label: label(section), index: null, count: 0, up: 0, down: 0, same: 0,
+          items: [], unmatched: 0, pcts: [] };
+        groupOrder.push(section);
+      }
+      return groups[section];
+    }
+    news.order.forEach(function (k) {
+      var n = news.map[k], o = olds.map[k];
+      if (!o) { n.forEach(function (x) { group(x.section); appeared.push(brief(x)); }); return; }
+      var g = group(n[0].section), pairs;
+      if (o.length === n.length) pairs = n.map(function (x, i) { return [o[i].price, x, null]; });
+      else pairs = [[minPrice(o), { text: n[0].text, grade: n[0].grade, special: n[0].special, price: minPrice(n) }, [o.length, n.length]]];
+      pairs.forEach(function (p) {
+        var was = p[0], x = p[1], diff = x.price - was, pct = was ? diff / was * 100 : 0;
+        var row = { text: x.text, grade: x.grade, special: x.special, old: was, new: x.price, diff: diff, pct: pct };
+        if (p[2]) row.rows = p[2];
+        g.items.push(row);
+        if (x.special) return;
+        g.pcts.push(pct);
+        g.count++;
+        if (diff > 0) g.up++; else if (diff < 0) g.down++; else g.same++;
+      });
+    });
+    olds.order.forEach(function (k) {
+      if (news.map[k]) return;
+      olds.map[k].forEach(function (x) { group(x.section); gone.push(brief(x)); });
+    });
+    var list = groupOrder.map(function (s) {
+      var g = groups[s];
+      g.index = mean(g.pcts);
+      delete g.pcts;
+      g.items.sort(byAbs(function (x) { return x.pct; }));
+      return g;
+    });
+    list.sort(function (a, b) {
+      if (a.index === null || b.index === null) return (a.index === null) - (b.index === null);
+      return Math.abs(b.index) - Math.abs(a.index);
+    });
+    var total = mean(list.filter(function (g) { return g.index !== null; }).map(function (g) { return g.index; }));
+    return { groups: list, total: total, appeared: appeared, gone: gone };
+  }
+
+  /** Прайсы по дате → [{ date, total }] — общий индекс каждого прайса к предыдущему */
+  function trend(list) {
+    var out = [];
+    for (var i = 1; i < (list || []).length; i++) {
+      out.push({ date: list[i].date, total: compare(list[i - 1].items, list[i].items).total });
+    }
+    return out;
+  }
+
+  var api = { compact: compact, prices: prices, skipped: skipped, compare: compare, trend: trend, label: label };
+  if (isNode) module.exports = api;
+  else root.DynamicsCore = api;
+})(this);

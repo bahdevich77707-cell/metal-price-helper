@@ -7,6 +7,7 @@ import { join } from 'node:path';
 const require = createRequire(import.meta.url);
 const { start } = await import('../tools/serve-local.mjs');
 const { makeXlsx } = await import('./helpers/make-xlsx.mjs');
+const { makeZip } = await import('./helpers/make-zip.mjs');
 
 // Локальный запуск ветки для просмотра вживую. Он слушает только 127.0.0.1 (в папке с образцами — цены поставщиков),
 // отдаёт только файлы проекта и не даёт браузеру кешировать: после правки достаточно обновить страницу.
@@ -87,6 +88,9 @@ describe('serve-local: режим образцов (без Google)', () => {
     mkdirSync(join(dir, 'заявки'));
     writeFileSync(join(dir, 'спецпредложения', 'СП Тест 10.12.2026.xlsx'), makeXlsx({ 'Лист1': [
       ['Период: 10.12.2026'], ['Номенклатура', 'Цена', 'Остаток, тн'], ['Лист г/к 6 мм Ст3 1500х6000', 80000, 20]] }));
+    writeFileSync(join(dir, 'metserv.zip'), makeZip({ 'listovojprokat.xlsx': makeXlsx({ 'Лист1': [
+      [null, null, null, null, null, 'Прайс-лист   от   10.12.2026   11:04'], ['Листовой прокат'], ['СТАЛЬ ЛИСТОВАЯ Г/К ОБЫЧ КАЧЕСТВА'],
+      ['Марка', 'толщина', 'Ед.изм', 'Цена'], ['Ст3 н/обр', 2, 'т', 55990]] }) }));
     writeFileSync(join(dir, 'заявки', 'заявка.xlsx'), makeXlsx({ 'Лист1': [['Лист 6 мм', 1]] })); // заявки в источники не идут
     srv = await start({ port: 0, samples: dir });
   });
@@ -105,7 +109,21 @@ describe('serve-local: режим образцов (без Google)', () => {
     assert.equal(data.offers.length, 1);
     assert.equal(data.offers[0].price, 80000);
     assert.equal(data.offers[0].source.fileName, 'СП Тест 10.12.2026.xlsx');
-    assert.equal(data.list.length, 1, 'файл из папки «заявки» в источники не попал');
+    assert.equal(data.list.length, 2, 'прайс МС и СП; файл из папки «заявки» в источники не попал');
+  });
+
+  test('динамика: плашка и архив прайсов МС из образцов', async () => {
+    const html = await (await get(srv, '/dynamics.html')).text();
+    assert.match(html, /ЛОКАЛЬНЫЙ ЗАПУСК/);
+    assert.match(html, /<script src="\/__dynamics\.js"><\/script>/);
+    assert.ok(html.indexOf('/__dynamics.js') < html.indexOf('dynamics-core.js'), 'архив — до ядра динамики');
+    const js = await (await get(srv, '/__dynamics.js')).text();
+    assert.match(js, /^window\.__ARCHIVE=/);
+    const archive = JSON.parse(js.slice(js.indexOf('=') + 1).replace(/;\s*$/, ''));
+    const recs = Object.values(archive);
+    assert.equal(recs.length, 1, 'только прайс МС, без СП');
+    assert.equal(recs[0].date, '2026-12-10');
+    assert.deepEqual(Object.keys(recs[0].items[0]).sort(), ['cut', 'grade', 'metal', 'price', 'section', 'special', 'text', 'variant']);
   });
 
   test('образцы отдаются и отдельно от обычных файлов проекта: чужой путь не открывается', async () => {
