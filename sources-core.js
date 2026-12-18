@@ -22,15 +22,43 @@
   // поднимите версию (сторож в tests/sources-parser-version.test.mjs подскажет): файлы будут перечитаны при следующем обновлении
   var PARSER_VERSION = 6; // 6: названия листа, арматуры и круга («сталь листовая», «прокат арматурный», «сталь сорт констр круг»), «дл.11.7м» — длина, ГОСТ «5781/34028», СТБ, «2ГП»; 5: «Ш» двутавра со скана («251111» = 25Ш1); 4: «Ø» и «$» со скана у арматуры («910 S500», «$240»); 3: шум скана («О9Г2С», «СтЗ», «‘»), длина «12м+нд»; 2: остаток счёта из «Кол-во»
 
-  function plan(driveFiles, cache) {
+  // opts.mcLatestOnly (помощник, 2026-12-18): старые прайсы МС остаются в папке как история для страницы динамики;
+  // помощнику нужен только самый новый — остальные .zip он не качает и убирает из своего кеша, иначе первый вход
+  // и каждая новая версия разбора тянули бы весь архив (через год ~150 файлов). Новый — по modifiedTime: дата прайса
+  // видна только после скачивания
+  function isZip(f) { return extOf(String(f && f.name || '')) === 'zip'; }
+  function latestZipId(driveFiles) {
+    var best = null;
+    (driveFiles || []).forEach(function (f) { if (isZip(f) && (!best || String(f.modifiedTime) > String(best.modifiedTime))) best = f; });
+    return best ? best.id : null;
+  }
+
+  function plan(driveFiles, cache, opts) {
     cache = cache || {};
     var out = { download: [], keep: [], drop: [] }, seen = {};
+    var latest = opts && opts.mcLatestOnly ? latestZipId(driveFiles) : null;
     (driveFiles || []).forEach(function (f) {
+      if (latest && isZip(f) && f.id !== latest) return;
       seen[f.id] = true;
       var c = cache[f.id];
       (c && c.modifiedTime === f.modifiedTime && c.parser === PARSER_VERSION ? out.keep : out.download).push(f.id);
     });
     Object.keys(cache).forEach(function (id) { if (!seen[id]) out.drop.push(id); });
+    return out;
+  }
+
+  /** Страница динамики: папка, архив { id: { modifiedTime, parser } } и since ('ГГГГ-ММ-ДД') → { download, keep, drop }.
+      Только .zip, изменённые не раньше since; в архиве с тем же modifiedTime и версией разбора — оттуда */
+  function planArchive(driveFiles, archive, since) {
+    archive = archive || {};
+    var out = { download: [], keep: [], drop: [] }, seen = {};
+    (driveFiles || []).forEach(function (f) {
+      if (!isZip(f) || String(f.modifiedTime).slice(0, 10) < since) return;
+      seen[f.id] = true;
+      var a = archive[f.id];
+      (a && a.modifiedTime === f.modifiedTime && a.parser === PARSER_VERSION ? out.keep : out.download).push(f.id);
+    });
+    Object.keys(archive).forEach(function (id) { if (!seen[id]) out.drop.push(id); });
     return out;
   }
 
@@ -194,7 +222,7 @@
     return { count: n, warning: n ? 'Файлы цен разобраны прежней версией помощника (' + n + ' ' + word + ') — нажмите «Войти через Google и обновить», иначе позиции из них могут не находиться или считаться неверно' : null };
   }
 
-  var api = { plan: plan, parseFile: parseFile, summary: summary, freshness: freshness, outdated: outdated, PARSER_VERSION: PARSER_VERSION, NOT_PARSED: NOT_PARSED };
+  var api = { plan: plan, planArchive: planArchive, parseFile: parseFile, summary: summary, freshness: freshness, outdated: outdated, PARSER_VERSION: PARSER_VERSION, NOT_PARSED: NOT_PARSED };
   if (isNode) module.exports = api;
   else root.SourcesCore = api;
 })(this);

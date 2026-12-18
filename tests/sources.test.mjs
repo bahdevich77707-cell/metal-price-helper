@@ -48,6 +48,62 @@ describe('plan: что скачать, что взять из кеша, что �
   });
 });
 
+describe('plan: только свежий прайс МС (динамика, 2026-12-18)', () => {
+  const files = [
+    { id: 'mc15', name: 'metserv (2).zip', modifiedTime: '2026-12-15T07:17:23Z' },
+    { id: 'mc17', name: 'metserv 17.12.zip', modifiedTime: '2026-12-17T16:17:53Z' },
+    { id: 'sp', name: 'СП.xlsx', modifiedTime: '2026-12-17T11:46:06Z' }
+  ];
+  const fresh = (f) => ({ name: f.name, modifiedTime: f.modifiedTime, parser: S.PARSER_VERSION, result: {} });
+
+  test('пустой кеш: качаются самый новый zip и СП, старый zip — нет', () => {
+    const p = S.plan(files, {}, { mcLatestOnly: true });
+    assert.deepEqual(p.download.sort(), ['mc17', 'sp']);
+    assert.deepEqual(p.drop, []);
+  });
+
+  test('старый zip в кеше помощника — убирается', () => {
+    const p = S.plan(files, { mc15: fresh(files[0]), mc17: fresh(files[1]), sp: fresh(files[2]) }, { mcLatestOnly: true });
+    assert.deepEqual(p.drop, ['mc15']);
+    assert.deepEqual(p.keep.sort(), ['mc17', 'sp']);
+    assert.deepEqual(p.download, []);
+  });
+
+  test('новая версия разбора: перекачивается только свежий zip, архивный — нет', () => {
+    const old = (f) => ({ ...fresh(f), parser: S.PARSER_VERSION - 1 });
+    const p = S.plan(files, { mc15: old(files[0]), mc17: old(files[1]), sp: fresh(files[2]) }, { mcLatestOnly: true });
+    assert.deepEqual(p.download, ['mc17']);
+    assert.deepEqual(p.drop, ['mc15']);
+  });
+
+  test('без опции — как раньше: качается всё', () => {
+    assert.deepEqual(S.plan(files, {}).download.sort(), ['mc15', 'mc17', 'sp']);
+  });
+});
+
+describe('planArchive: какие прайсы МС качает страница динамики', () => {
+  const files = [
+    { id: 'aug', name: 'metserv.zip', modifiedTime: '2026-08-01T08:00:00Z' },
+    { id: 'dec', name: 'metserv (2).zip', modifiedTime: '2026-12-15T08:00:00Z' },
+    { id: 'dec2', name: 'metserv 17.12.zip', modifiedTime: '2026-12-17T08:00:00Z' },
+    { id: 'sp', name: 'СП.xlsx', modifiedTime: '2026-12-17T08:00:00Z' }
+  ];
+  const rec = (f, parser = S.PARSER_VERSION) => ({ name: f.name, modifiedTime: f.modifiedTime, parser, date: null, items: [] });
+
+  test('только zip не старше since; в архиве с той же версией — из архива, с прежней — заново', () => {
+    const p = S.planArchive(files, { dec: rec(files[1]), dec2: rec(files[2], S.PARSER_VERSION - 1) }, '2026-09-19');
+    assert.deepEqual(p.keep, ['dec']);
+    assert.deepEqual(p.download, ['dec2']);
+    assert.deepEqual(p.drop, []);
+  });
+
+  test('файла больше нет в папке или он старше since — убирается из архива', () => {
+    const p = S.planArchive(files, { gone: { name: 'x.zip', modifiedTime: '2026-12-01T00:00:00Z', parser: S.PARSER_VERSION }, aug: rec(files[0]) }, '2026-09-19');
+    assert.deepEqual(p.drop.sort(), ['aug', 'gone']);
+    assert.deepEqual(p.download.sort(), ['dec', 'dec2']);
+  });
+});
+
 describe('parseFile: файл папки → прайс МС, СП или пропуск', () => {
   test('.xlsx с понятной шапкой — СП', async () => {
     const r = await S.parseFile('Действующие скидки.xlsx', makeXlsx({ 'Лист1': OFFER_ROWS }));
