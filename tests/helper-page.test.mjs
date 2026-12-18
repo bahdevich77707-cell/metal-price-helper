@@ -78,7 +78,7 @@ describe('страница помощника', () => {
   });
 
   test('только свои скрипты по порядку зависимостей и существуют: ядра читают друг друга из window', () => {
-    const srcs = [...html.matchAll(/<script[^>]*src="([^"]*)"/g)].map((m) => m[1]);
+    const srcs = [...html.matchAll(/<script[^>]*src="([^"?]*)/g)].map((m) => m[1]); // без номера версии ?v=
     assert.deepEqual(srcs, ['calc-core.js', 'helper-settings.js', 'parse-core.js', 'join-core.js', 'xls-core.js', 'zip-core.js', 'docx-core.js', 'scan-table-core.js',
       'mc-price-core.js', 'offer-core.js', 'match-core.js', 'sources-core.js', 'drive.js', 'helper-core.js', 'request-file-core.js', 'ocr.js',
       'pdf-core.js', 'pdf-reader.js', 'scan-reader.js', 'variants-core.js', 'deals-core.js', 'history-core.js', 'quote-core.js']);
