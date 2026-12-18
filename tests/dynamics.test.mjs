@@ -120,6 +120,16 @@ describe('prices: список прайсов из архива', () => {
     assert.deepEqual(list.map((p) => [p.date, p.fileId]), [['2026-12-15', 'a'], ['2026-12-17', 'c']]);
   });
 
+  // Ревью 2026-12-18: прайс без даты в шапке или с ошибкой разбора пропускался молча — «прайсов нет», причина не видна
+  test('skipped: файлы архива, не попавшие в сравнение, — с причиной', () => {
+    assert.deepEqual(D.skipped({
+      a: rec('2026-12-15', '2026-12-15T08:00:00Z'),
+      n: { ...rec(null, '2026-12-16T08:00:00Z'), name: 'metserv (4).zip' },
+      e: { ...rec('2026-12-16', '2026-12-16T09:00:00Z', { error: 'не разобран, пришлите образец' }), name: 'metserv (6).zip' }
+    }), ['metserv (4).zip — нет даты прайса в шапке', 'metserv (6).zip — не разобран, пришлите образец']);
+    assert.deepEqual(D.skipped(null), []);
+  });
+
   test('пустой архив', () => {
     assert.deepEqual(D.prices({}), []);
     assert.deepEqual(D.prices(null), []);

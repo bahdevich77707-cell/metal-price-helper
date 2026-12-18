@@ -26,10 +26,11 @@
   // помощнику нужен только самый новый — остальные .zip он не качает и убирает из своего кеша, иначе первый вход
   // и каждая новая версия разбора тянули бы весь архив (через год ~150 файлов). Новый — по modifiedTime: дата прайса
   // видна только после скачивания
-  function isZip(f) { return extOf(String(f && f.name || '')) === 'zip'; }
+  // Прайс МС в архиве — только metserv*.zip: чужой zip (фото, СП в архиве) иначе стал бы «самым новым прайсом» (ревью 2026-12-18)
+  function isMcZip(f) { var n = String(f && f.name || ''); return extOf(n) === 'zip' && /metserv/i.test(n); }
   function latestZipId(driveFiles) {
     var best = null;
-    (driveFiles || []).forEach(function (f) { if (isZip(f) && (!best || String(f.modifiedTime) > String(best.modifiedTime))) best = f; });
+    (driveFiles || []).forEach(function (f) { if (isMcZip(f) && (!best || String(f.modifiedTime) > String(best.modifiedTime))) best = f; });
     return best ? best.id : null;
   }
 
@@ -38,7 +39,7 @@
     var out = { download: [], keep: [], drop: [] }, seen = {};
     var latest = opts && opts.mcLatestOnly ? latestZipId(driveFiles) : null;
     (driveFiles || []).forEach(function (f) {
-      if (latest && isZip(f) && f.id !== latest) return;
+      if (latest && isMcZip(f) && f.id !== latest) return;
       seen[f.id] = true;
       var c = cache[f.id];
       (c && c.modifiedTime === f.modifiedTime && c.parser === PARSER_VERSION ? out.keep : out.download).push(f.id);
@@ -48,12 +49,12 @@
   }
 
   /** Страница динамики: папка, архив { id: { modifiedTime, parser } } и since ('ГГГГ-ММ-ДД') → { download, keep, drop }.
-      Только .zip, изменённые не раньше since; в архиве с тем же modifiedTime и версией разбора — оттуда */
+      Только metserv*.zip, изменённые не раньше since; в архиве с тем же modifiedTime и версией разбора — оттуда */
   function planArchive(driveFiles, archive, since) {
     archive = archive || {};
     var out = { download: [], keep: [], drop: [] }, seen = {};
     (driveFiles || []).forEach(function (f) {
-      if (!isZip(f) || String(f.modifiedTime).slice(0, 10) < since) return;
+      if (!isMcZip(f) || String(f.modifiedTime).slice(0, 10) < since) return;
       seen[f.id] = true;
       var a = archive[f.id];
       (a && a.modifiedTime === f.modifiedTime && a.parser === PARSER_VERSION ? out.keep : out.download).push(f.id);

@@ -34,6 +34,18 @@
     return Object.keys(byDate).sort().map(function (d) { return byDate[d]; });
   }
 
+  /** Файлы архива, не попавшие в сравнение, → ['имя — причина'] (без даты в шапке, ошибка разбора) */
+  function skipped(archive) {
+    var out = [];
+    Object.keys(archive || {}).forEach(function (id) {
+      var r = archive[id];
+      if (!r) return;
+      if (r.error) out.push(r.name + ' — ' + r.error);
+      else if (!r.date) out.push(r.name + ' — нет даты прайса в шапке');
+    });
+    return out;
+  }
+
   function identity(x) {
     return [x.section, x.text, x.grade, x.cut, x.special, x.metal, x.variant].map(function (v) { return v == null ? '' : v; }).join('\u0001');
   }
@@ -115,7 +127,7 @@
     return out;
   }
 
-  var api = { compact: compact, prices: prices, compare: compare, trend: trend, label: label };
+  var api = { compact: compact, prices: prices, skipped: skipped, compare: compare, trend: trend, label: label };
   if (isNode) module.exports = api;
   else root.DynamicsCore = api;
 })(this);

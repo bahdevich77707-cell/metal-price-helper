@@ -76,6 +76,14 @@ describe('plan: только свежий прайс МС (динамика, 202
     assert.deepEqual(p.drop, ['mc15']);
   });
 
+  // Ревью 2026-12-18: «самый новый .zip» без проверки имени — чужой архив в папке (фото, СП в zip) стал бы «прайсом МС»,
+  // настоящий metserv убран из кеша, у всех менеджеров пропала бы цена МС
+  test('правило «только свежий» — только для metserv*.zip; чужой zip новее не вытесняет прайс', () => {
+    const more = files.concat([{ id: 'photo', name: 'фото склада.zip', modifiedTime: '2026-12-18T09:00:00Z' }]);
+    const p = S.plan(more, {}, { mcLatestOnly: true });
+    assert.deepEqual(p.download.sort(), ['mc17', 'photo', 'sp']);
+  });
+
   test('без опции — как раньше: качается всё', () => {
     assert.deepEqual(S.plan(files, {}).download.sort(), ['mc15', 'mc17', 'sp']);
   });
@@ -101,6 +109,11 @@ describe('planArchive: какие прайсы МС качает страниц�
     const p = S.planArchive(files, { gone: { name: 'x.zip', modifiedTime: '2026-12-01T00:00:00Z', parser: S.PARSER_VERSION }, aug: rec(files[0]) }, '2026-09-19');
     assert.deepEqual(p.drop.sort(), ['aug', 'gone']);
     assert.deepEqual(p.download.sort(), ['dec', 'dec2']);
+  });
+
+  test('чужой zip в архив не качается', () => {
+    const p = S.planArchive(files.concat([{ id: 'photo', name: 'фото.zip', modifiedTime: '2026-12-18T08:00:00Z' }]), {}, '2026-09-19');
+    assert.ok(!p.download.includes('photo'));
   });
 });
 

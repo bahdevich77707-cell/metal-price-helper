@@ -119,10 +119,10 @@ footer { padding: 24px 20px 48px; }
 <script src="zip-core.js?v=f4d66220a2"></script>
 <script src="mc-price-core.js?v=2eecff32ca"></script>
 <script src="offer-core.js?v=97167871ea"></script>
-<script src="sources-core.js?v=3cf0157b39"></script>
+<script src="sources-core.js?v=86bbecbbd5"></script>
 <script src="sources-store.js?v=b0331ae777"></script>
 <script src="drive.js?v=1813eb3206"></script>
-<script src="dynamics-core.js?v=1fb1902595"></script>
+<script src="dynamics-core.js?v=030aec1187"></script>
 <script>
 (function () {
   'use strict';
@@ -141,7 +141,7 @@ footer { padding: 24px 20px 48px; }
 
   // Архив прайсов МС — в IndexedDB этого браузера под своим ключом; помощник его не читает и не стирает
   var ARCHIVE_KEY = Store.archiveKey(S.driveFolderId), CACHE_KEY = Store.cacheKey(S.driveFolderId);
-  var archive = {}, syncedAt = null, token = null, samples = !!window.__ARCHIVE;
+  var archive = {}, syncedAt = null, token = null, samples = !!window.__ARCHIVE, trendHtml = '';
 
   var status = function (text, bad) { $('dyn-status').textContent = text; $('dyn-status').className = bad ? 'bad' : 'muted'; };
   function sinceIso() {
@@ -174,6 +174,15 @@ footer { padding: 24px 20px 48px; }
       list('Появились', appeared) + list('Пропали', gone) + '</details>';
   }
 
+  // Архив сменился (загрузка, обновление) → тренд считается один раз: compare по всем парам прайсов дорог для каждого клика.
+  // Файлы, не попавшие в сравнение (нет даты в шапке, ошибка разбора), называются в статусе — иначе «прайсов нет» без причины
+  function archiveChanged() {
+    trendHtml = D.trend(D.prices(archive)).map(function (t) { return '<li>' + dateText(t.date) + ': ' + pctHtml(t.total) + '</li>'; }).join('');
+    var skip = D.skipped(archive);
+    if (skip.length) status('Не вошли в сравнение: ' + skip.join('; '), true);
+    render();
+  }
+
   function render() {
     var list = D.prices(archive), sNew = $('dyn-new'), sOld = $('dyn-old');
     var fresh = SC.freshness(syncedAt, new Date().toISOString(), S, Object.keys(archive).length > 0);
@@ -182,7 +191,7 @@ footer { padding: 24px 20px 48px; }
     var wantOld = sOld.value || (list.length > 1 ? list[list.length - 2].date : '');
     fillSelect(sNew, list, wantNew);
     fillSelect(sOld, list, wantOld);
-    $('dyn-trend').innerHTML = D.trend(list).map(function (t) { return '<li>' + dateText(t.date) + ': ' + pctHtml(t.total) + '</li>'; }).join('');
+    $('dyn-trend').innerHTML = trendHtml;
     if (list.length < 2) {
       $('dyn-total').textContent = '';
       $('dyn-groups').innerHTML = '<p class="muted">' + (list.length ? 'Для сравнения нужен второй прайс — он появится после следующей загрузки. Старые прайсы не удаляйте из папки.'
@@ -228,9 +237,9 @@ footer { padding: 24px 20px 48px; }
       }, Promise.resolve()).then(function () {
         return Store.save(S.driveFolderId, ARCHIVE_KEY, { files: archive, syncedAt: syncedAt });
       }).then(function () {
-        render();
         var n = D.prices(archive).length;
         status(failed.length ? 'Не скачалось: ' + failed.join('; ') : 'Обновлено: прайсов МС за ' + (S.dynamicsDays || 90) + ' дней — ' + n + '.', failed.length > 0);
+        archiveChanged();
       });
     });
   }
@@ -245,13 +254,13 @@ footer { padding: 24px 20px 48px; }
   if (samples) {
     archive = window.__ARCHIVE;
     $('drive-sign').disabled = true;
-    render();
+    archiveChanged();
   } else {
     if (!S.googleClientId || !S.driveFolderId) {
       $('drive-sign').disabled = true;
       status('Источники не настроены: нужны Client ID и ID папки в helper-settings.js.', true);
     }
-    Store.load(ARCHIVE_KEY).then(function (c) { archive = c.files; syncedAt = c.syncedAt; render(); });
+    Store.load(ARCHIVE_KEY).then(function (c) { archive = c.files; syncedAt = c.syncedAt; archiveChanged(); });
   }
 })();
 </script>

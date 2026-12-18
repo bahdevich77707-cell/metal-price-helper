@@ -31,6 +31,13 @@ describe('страница «Динамика цен МС»', () => {
     assert.match(html, /D\.trend\(/);
   });
 
+  // Ревью 2026-12-18: тренд (compare по всем парам) пересчитывался на каждый клик — на 60 прайсах ~0,7 с в Node
+  test('тренд считается при смене архива, а не в render; пропущенные файлы — в статусе', () => {
+    const render = html.slice(html.indexOf('function render()'), html.indexOf('function refresh()'));
+    assert.ok(!render.includes('D.trend('), 'в render тренд не пересчитывается');
+    assert.match(html, /D\.skipped\(archive\)/);
+  });
+
   test('пустые состояния — понятным текстом', () => {
     assert.ok(html.includes('Прайсов МС пока нет — нажмите «Войти через Google и обновить»'));
     assert.ok(html.includes('Для сравнения нужен второй прайс — он появится после следующей загрузки. Старые прайсы не удаляйте из папки.'));
