@@ -214,7 +214,21 @@
     return out;
   }
 
-  var api = { build: build, clean: clean, clientPrice: clientPrice, moneyWords: moneyWords, dateLong: dateLong };
+  /**
+   * Имя файла КП (Андрей, 2026-12-18: КП скачивается файлом, менеджер отправляет его сам — из Битрикса, The Bat, почты в браузере).
+   * Браузер берёт имя PDF из заголовка страницы: «КП 010935 Стройтрест 18.12.2026». Знаки, которые Windows не пускает в имя, убраны.
+   * q — результат build (number, client, date).
+   */
+  function fileName(q) {
+    var tidy = function (s) { return String(s || '').replace(/[\\/]/g, '-').replace(/[:*?"<>|]/g, '').replace(/\s+/g, ' ').trim(); };
+    var head = ['КП', tidy(q.number).replace(/^№\s*/, '')].filter(Boolean).join(' ');
+    var date = String(q.date || ''), client = tidy(q.client);
+    var room = 120 - head.length - date.length - 2;
+    if (client.length > room) client = client.slice(0, Math.max(0, room)).trim();
+    return [head, client, date].filter(Boolean).join(' ');
+  }
+
+  var api = { build: build, clean: clean, clientPrice: clientPrice, moneyWords: moneyWords, dateLong: dateLong, fileName: fileName };
   if (isNode) module.exports = api;
   else root.QuoteCore = api;
 })(this);

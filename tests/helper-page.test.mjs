@@ -266,3 +266,11 @@ describe('helper.html: строка шапки таблицы', () => {
     assert.match(html, /Шапка таблицы — по ней поняты колонки, в расчёт не идёт\./);
   });
 });
+
+describe('helper.html: КП скачивается файлом', () => {
+  test('кнопка «Скачать КП (PDF)», подсказка про «Сохранить как PDF», имя файла — из ядра КП', () => {
+    assert.match(html, /<button[^>]*id="quote-print"[^>]*>Скачать КП \(PDF\)<\/button>/);
+    assert.match(html, /«Сохранить как PDF»/);
+    assert.match(html, /document\.title = window\.QuoteCore\.fileName\(q\)/);
+  });
+});
