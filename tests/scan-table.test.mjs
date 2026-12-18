@@ -65,6 +65,25 @@ describe('таблица в рамке: полосы и клетки', () => {
     assert.ok(near(bands[1].cells[0].x, 104, 6) && near(bands[1].cells[3].x + bands[1].cells[3].w, 1098, 6), JSON.stringify(bands[1].cells));
   });
 
+  test('скриншот обрезал таблицу снизу (или сверху): строка у края без своей линии — тоже строка', () => {
+    // НЗТМ, 6.png: последняя строка «Профиль 120х120х6» — линии под ней нет, вертикали доходят до края картинки
+    const img = blank(1200, 400);
+    for (const y of [40, 100, 160]) hline(img, 100, 1100, y);
+    for (const x of XS) vline(img, x, 40, 399);
+    word(img, 220, 120, 200); word(img, 220, 180, 200);
+    assert.deepEqual(T.findTable(img).map((b) => b.cells.length), [4, 4, 4], 'нижняя строка у края');
+    const top = blank(1200, 400);
+    for (const y of [60, 120]) hline(top, 100, 1100, y);
+    for (const x of XS) vline(top, x, 0, 120);
+    assert.deepEqual(T.findTable(top).map((b) => b.cells.length), [4, 4], 'верхняя строка у края');
+  });
+
+  test('под таблицей текст письма без вертикальных линий — не строка таблицы', () => {
+    const img = grid(blank(1200, 400), XS, [40, 100, 160]);
+    word(img, 120, 200, 600); word(img, 120, 240, 600);
+    assert.deepEqual(T.findTable(img).map((b) => b.cells.length), [4, 4]);
+  });
+
   test('страница без рамки (письмо) — не таблица', () => {
     const img = blank(1200, 800);
     for (let y = 100; y < 700; y += 40) word(img, 100, y, 900);

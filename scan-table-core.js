@@ -91,6 +91,13 @@
       ln.x1 = w; ln.x2 = -1;
       for (var yy = ln.from; yy <= ln.to; yy++) { ln.x1 = Math.min(ln.x1, runs[yy].from); ln.x2 = Math.max(ln.x2, runs[yy].to); }
     });
+    // Скриншот обрезал таблицу сверху или снизу (НЗТМ, 6.png: у последней строки нет нижней линии) — край картинки считается
+    // линией. Строкой таблицы такая полоса станет, только если её пересекают вертикальные линии (иначе это текст письма)
+    if (lines.length) {
+      var first = lines[0], last = lines[lines.length - 1];
+      lines.unshift({ from: -1, to: -1, x1: first.x1, x2: first.x2 });
+      lines.push({ from: m.h, to: m.h, x1: last.x1, x2: last.x2 });
+    }
     for (var r = 0; r + 1 < lines.length; r++) {
       var y1 = lines[r].to + 1, y2 = lines[r + 1].from - 1, bh = y2 - y1 + 1;
       if (bh < BAND_MIN || bh > BAND_MAX) continue;

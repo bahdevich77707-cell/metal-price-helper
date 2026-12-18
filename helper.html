@@ -690,7 +690,9 @@ footer { padding: 24px 0 40px; }
     var focused = document.activeElement, id = focused && focused.getAttribute && focused.getAttribute('data-id');
     var focusedField = id !== null && focused.getAttribute('data-field');
     var sel = id !== null && focused.tagName === 'INPUT' ? [focused.selectionStart, focused.selectionEnd] : null;
-    body.innerHTML = r.rows.length ? r.rows.map(rowHtml).join('')
+    // шапку таблицы не показываем: по ней поняты колонки, а менеджер работает только с позициями (Андрей, 2026-12-18)
+    var shownRows = r.rows.filter(function (row) { return row.status !== 'header'; });
+    body.innerHTML = shownRows.length ? shownRows.map(rowHtml).join('')
       : '<tr><td colspan="7" class="empty">' + (state.text ? 'Ни одной строки' : 'Пока пусто') +
         ' — вставьте заявку и нажмите «Разобрать».</td></tr>';
     var refocus = id !== null && body.querySelector(cellSelector(id, focusedField));
