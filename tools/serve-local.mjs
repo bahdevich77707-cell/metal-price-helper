@@ -23,7 +23,8 @@ const HOST = '127.0.0.1';
 
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.png': 'image/png',
   '.css': 'text/css; charset=utf-8', '.ico': 'image/x-icon', '.svg': 'image/svg+xml', '.gz': 'application/octet-stream',
-  '.mjs': 'text/javascript; charset=utf-8', '.wasm': 'application/wasm' };
+  '.mjs': 'text/javascript; charset=utf-8', '.wasm': 'application/wasm',
+  '.json': 'application/json; charset=utf-8' };
 // Только файл верхнего уровня с простым именем (и файлы распознавания из vendor/tesseract, vendor/pdfjs, vendor/pdfjs/wasm):
 // .git, tests, tools, docs, .md и выход из папки не пройдут
 const SAFE_PATH = /^\/(?:vendor\/(?:tesseract|pdfjs|pdfjs\/wasm)\/)?[A-Za-z0-9_-][A-Za-z0-9._-]*$/;
@@ -89,8 +90,8 @@ export async function start({ port = 8080, samples = null } = {}) {
       if (data && path === '/helper.html') {
         // Образцы вместо Диска: данные подключаются до ядра помощника, SourcesCore.summary отдаёт их, плашка не даёт спутать с рабочей
         body = body.toString('utf8')
-          .replace('<script src="helper-core.js"></script>', '<script src="/__samples.js"></script>' +
-            '<script>SourcesCore.summary=function(){return window.__SRC;};</script>\n<script src="helper-core.js"></script>')
+          .replace(/<script src="helper-core\.js(?:\?v=[0-9a-f]+)?"><\/script>/, (tag) => '<script src="/__samples.js"></script>' +
+            '<script>SourcesCore.summary=function(){return window.__SRC;};</script>\n' + tag)
           .replace(/<body[^>]*>/, (m) => m + banner(samples));
       }
       return send(200, body, { 'Content-Type': TYPES[extname(path)] });

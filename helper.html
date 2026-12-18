@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
+<meta name="app-version" content="c54eed32a3">
 <title>Помощник менеджера: вход в РБ — БелСтальИмпорт</title>
 <style>
 :root {
@@ -109,6 +110,8 @@ tr.match-row > td { padding: 0 6px 12px; }
 .v-actions { margin-top: 2px; }
 .v-actions .link-btn + .link-btn { margin-left: 16px; }
 .drop-over { outline: 3px dashed var(--accent); outline-offset: 2px; }
+.app-update { position: sticky; top: 0; z-index: 10; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: center; padding: 8px 12px; background: #E6F2FB; border-bottom: 1px solid #B5D3EA; font-weight: 600; }
+.app-update[hidden] { display: none; }
 .sources-list { margin: 8px 0 0; padding: 0; list-style: none; font-size: .9375rem; }
 .sources-list li { padding: 4px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
 .sources-list li:last-child { border-bottom: 0; }
@@ -222,6 +225,7 @@ footer { padding: 24px 0 40px; }
 </style>
 </head>
 <body>
+<div class="app-update" id="app-update" role="status" hidden>Помощник обновился — <button class="btn" type="button" id="app-update-go">Обновить страницу</button> <span class="muted">заявка сохранена на этом устройстве</span></div>
 <header class="site-header">
   <div class="container">
     <img class="logo" src="logo.png" alt="" width="40" height="40">
@@ -381,29 +385,29 @@ footer { padding: 24px 0 40px; }
 <!-- Лист КП: на экране скрыт, печатается один (body.print-quote) — его заполняет renderQuote -->
 <div class="quote-sheet" id="quote-sheet"></div>
 
-<script src="calc-core.js"></script>
-<script src="helper-settings.js"></script>
-<script src="parse-core.js"></script>
-<script src="join-core.js"></script>
-<script src="xls-core.js"></script>
-<script src="zip-core.js"></script>
-<script src="docx-core.js"></script>
-<script src="scan-table-core.js"></script>
-<script src="mc-price-core.js"></script>
-<script src="offer-core.js"></script>
-<script src="match-core.js"></script>
-<script src="sources-core.js"></script>
-<script src="drive.js"></script>
-<script src="helper-core.js"></script>
-<script src="request-file-core.js"></script>
-<script src="ocr.js"></script>
-<script src="pdf-core.js"></script>
-<script src="pdf-reader.js"></script>
-<script src="scan-reader.js"></script>
-<script src="variants-core.js"></script>
-<script src="deals-core.js"></script>
-<script src="history-core.js"></script>
-<script src="quote-core.js"></script>
+<script src="calc-core.js?v=4946ae7308"></script>
+<script src="helper-settings.js?v=446c489b68"></script>
+<script src="parse-core.js?v=0cc31a833d"></script>
+<script src="join-core.js?v=decbc0d16d"></script>
+<script src="xls-core.js?v=4ff6d0f51d"></script>
+<script src="zip-core.js?v=f4d66220a2"></script>
+<script src="docx-core.js?v=4f81ed63e0"></script>
+<script src="scan-table-core.js?v=ab1173a921"></script>
+<script src="mc-price-core.js?v=8962509ad3"></script>
+<script src="offer-core.js?v=97167871ea"></script>
+<script src="match-core.js?v=62ee5c760c"></script>
+<script src="sources-core.js?v=c0a1cc87c1"></script>
+<script src="drive.js?v=1813eb3206"></script>
+<script src="helper-core.js?v=837b889194"></script>
+<script src="request-file-core.js?v=1d963a19c5"></script>
+<script src="ocr.js?v=15f283d72c"></script>
+<script src="pdf-core.js?v=3fe2419d81"></script>
+<script src="pdf-reader.js?v=292084dc3b"></script>
+<script src="scan-reader.js?v=8c18e1abc7"></script>
+<script src="variants-core.js?v=7956d0dce4"></script>
+<script src="deals-core.js?v=734302cc47"></script>
+<script src="history-core.js?v=ebdca9ebce"></script>
+<script src="quote-core.js?v=99870b7ca4"></script>
 <script>
 (function () {
   'use strict';
@@ -1419,6 +1423,28 @@ footer { padding: 24px 0 40px; }
   // Сеть вернулась, а курса так и нет — спрашиваем ещё раз
   window.addEventListener('online', function () { if (state.nbrb === 'failed') loadNbrb(true); });
   loadNbrb();
+
+  // Новая версия помощника (Андрей, 2026-12-18): GitHub Pages разрешает браузеру держать файлы до 10 минут, и после выкладки
+  // страница бывала старой, пока не нажать Ctrl+F5. Страница сверяет свою версию (meta app-version) с version.json в обход кеша:
+  // при открытии — перезагружается один раз (заявка сохранена на устройстве), во время работы — полоска с кнопкой, без перезагрузки.
+  (function () {
+    var meta = document.querySelector('meta[name="app-version"]'), mine = meta && meta.content, KEY = 'metal-price-helper.reloadedFor';
+    if (!mine || !window.fetch) return;
+    function check(onOpen) {
+      fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (v) {
+        if (!v || !v.version || v.version === mine) return;
+        var tried = null;
+        try { tried = sessionStorage.getItem(KEY); } catch (e) { /* хранилище недоступно — без перезагрузки */ }
+        if (onOpen && tried !== v.version) {
+          try { sessionStorage.setItem(KEY, v.version); location.reload(); return; } catch (e) { /* покажем полоску */ }
+        }
+        $('app-update').hidden = false;
+      }).catch(function () { /* нет сети — работаем с тем, что есть */ });
+    }
+    check(true);
+    document.addEventListener('visibilitychange', function () { if (!document.hidden) check(false); });
+    $('app-update-go').addEventListener('click', function () { location.reload(); });
+  })();
 })();
 </script>
 </body>
