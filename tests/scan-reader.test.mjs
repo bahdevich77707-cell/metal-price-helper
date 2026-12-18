@@ -11,7 +11,7 @@ describe('scan-reader.js', () => {
 
   test('таблицу ищет и раскладывает ядро: наклон, клетки, шапка, колонки, строки', () => {
     for (const f of ['ScanTable.skew', 'ScanTable.rotate', 'ScanTable.findTable', 'ScanTable.header', 'ScanTable.kindAt',
-      'ScanTable.rowText', 'ScanTable.headerText', 'ScanTable.isRowNo']) assert.ok(src.includes(f), f);
+      'ScanTable.rowText', 'ScanTable.headerText', 'ScanTable.dataStart']) assert.ok(src.includes(f), f);
   });
 
   test('клетка: ×2, белые поля 20, режим блока 6; количество и единица — белыми списками', () => {
@@ -39,6 +39,10 @@ describe('scan-reader.js', () => {
   test('шапка прошлой страницы — только если колонки совпадают; заголовок раздела (одна клетка) — как текст', () => {
     assert.match(src, /ScanTable\.fits\(/);
     assert.match(src, /cells\.length === 1 \? 'text'/);
+  });
+
+  test('клетка, прочитанная для поиска шапки как текст, в колонке количества читается заново цифрами', () => {
+    assert.match(src, /readAs\[bi\]\[ci\] === kind/);
   });
 
   test('пустые клетки не распознаются', () => assert.match(src, /ink < ScanTable\.INK_MIN/));

@@ -69,11 +69,14 @@
       });
     }
     var texts = bands.map(function (b) { return b.cells.map(function () { return null; }); });
+    var readAs = bands.map(function (b) { return b.cells.map(function () { return null; }); }); // каким списком символов прочитана клетка
     var total = 0, done = 0, failed = 0;
     bands.forEach(function (b) { b.cells.forEach(function (c) { if (c.ink >= ScanTable.INK_MIN) total++; }); });
 
     function ocr(bi, ci, kind) {
-      if (texts[bi][ci] !== null) return Promise.resolve(texts[bi][ci]);
+      // уже прочитана тем же способом — не читаем; прочитана для поиска шапки как текст, а это колонка количества — заново цифрами
+      if (texts[bi][ci] !== null && (kind === 'text' || readAs[bi][ci] === kind)) return Promise.resolve(texts[bi][ci]);
+      var again0 = texts[bi][ci] !== null;
       var cell = bands[bi].cells[ci];
       if (cell.ink < ScanTable.INK_MIN) { texts[bi][ci] = ''; return Promise.resolve(''); }
       var list = LISTS[kind] ? { tessedit_char_whitelist: LISTS[kind] } : {};
@@ -84,21 +87,24 @@
           return root.Ocr.recognize([{ blob: blob, params: again }]);
         });
       }).then(function (t) {
-        if (t[0] === null) failed++;
+        if (t[0] === null && !again0) failed++;
         texts[bi][ci] = clean(t[0]);
-        done++;
+        readAs[bi][ci] = kind;
+        if (!again0) done++;
         if (onProgress) onProgress(done, total);
         return texts[bi][ci];
       });
     }
     function seq(list, fn) { return list.reduce(function (p, x) { return p.then(function () { return fn(x); }); }, Promise.resolve()); }
 
-    // 1. Шапка: сверху вниз по первой клетке полосы, пока не встретится номер строки; у полос над ним — все клетки
+    // 1. Шапка: полосы сверху целиком, пока не встретится строка данных (ScanTable.dataStart: номер строки или числа без слов
+    //    шапки — у таблицы бывает и без колонки «№»); полосы над ней — шапка
     var first = -1, k = 0;
     function findFirst() {
       if (k >= bands.length || k >= HEAD_MAX) return Promise.resolve();
-      return ocr(k, 0, 'text').then(function (t) {
-        if (ScanTable.isRowNo(t) && bands[k].cells.length > 1) { first = k; return; }
+      return seq(range(bands[k].cells.length), function (ci) { return ocr(k, ci, 'text'); }).then(function () {
+        var ds = ScanTable.dataStart(bands, texts.slice(0, k + 1));
+        if (ds >= 0) { first = ds; return; }
         k++;
         return findFirst();
       });
