@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
-<meta name="app-version" content="d459c5e792">
+<meta name="app-version" content="3bd44ea3c0">
 <title>Помощник менеджера: вход в РБ — БелСтальИмпорт</title>
 <style>
 :root {
@@ -118,6 +118,10 @@ tr.match-row > td { padding: 0 6px 12px; }
 .file-name { color: var(--muted); font-size: .875rem; }
 .empty { color: var(--muted); }
 .n { display: none; }
+.kinds { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; }
+.kind { min-height: 44px; padding: 6px 14px; font: inherit; color: var(--brand); background: var(--bg); border: 1px solid var(--brand); border-radius: 999px; cursor: pointer; }
+.kind[aria-pressed="true"] { color: #fff; background: var(--brand); }
+.kind:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 .deal-filters { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: flex-end; }
 .deal-filters label { margin: 0; }
 .deal-filters input[type=text] { width: 110px; }
@@ -358,6 +362,23 @@ footer { padding: 24px 0 40px; }
     <ul class="sources-list" id="sources-list"></ul>
   </section>
 
+  <details class="card history" id="catalog-card">
+    <summary>Что есть в СП <span class="muted" id="catalog-badge"></span></summary>
+    <p class="muted">Все позиции загруженных спецпредложений по виду металла — для ответа клиенту «есть ли лист». Ничего не скрыто и не сравнивается с МС;
+      цена — из файла СП (закупка), ₽/т. Размер: «6» — лист 6 мм (но не 16); можно несколько чисел через пробел.</p>
+    <div class="kinds" id="catalog-kinds" role="group" aria-label="Вид металла"></div>
+    <div class="deal-filters">
+      <div><label for="catalog-size">Размер</label><input id="catalog-size" type="text" inputmode="decimal" autocomplete="off"></div>
+    </div>
+    <p class="muted" id="catalog-count" role="status"></p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Позиция СП</th><th>Марка</th><th class="num">Остаток, т</th><th class="num">Цена СП, ₽/т</th><th>Поставщик</th></tr></thead>
+        <tbody id="catalog"><tr><td colspan="5" class="empty">Загрузите источники цен — тогда здесь появятся позиции СП.</td></tr></tbody>
+      </table>
+    </div>
+  </details>
+
   <details class="card history" id="deals-card">
     <summary>Выгодные СП — дешевле прайса МС <span class="muted" id="deals-badge"></span></summary>
     <p class="muted">Каждая позиция спецпредложений сравнивается с той же позицией прайса Металл Сервиса — по тому же правилу, что в заявке: марка, раскрой листа, вид трубы.
@@ -408,6 +429,7 @@ footer { padding: 24px 0 40px; }
 <script src="scan-reader.js?v=8c18e1abc7"></script>
 <script src="variants-core.js?v=7956d0dce4"></script>
 <script src="deals-core.js?v=734302cc47"></script>
+<script src="catalog-core.js?v=45ddf579d1"></script>
 <script src="history-core.js?v=ebdca9ebce"></script>
 <script src="quote-core.js?v=99870b7ca4"></script>
 <script>
@@ -1285,6 +1307,7 @@ footer { padding: 24px 0 40px; }
     renderSources(state.sources.list);
     if (state.text) renderRows(); else renderNumbers();
     renderDeals();
+    renderCatalog();
   }
   // Папка → скачать новое и изменённое, разобрать, убрать исчезнувшее
   function refreshSources() {
@@ -1360,6 +1383,35 @@ footer { padding: 24px 0 40px; }
   $('deal-delivery').textContent = fmt(S.dealsDeliveryPct, 1);
   ['deal-tons', 'deal-pct'].forEach(function (id) { $(id).addEventListener('input', function () { renderDeals(); }); });
   ['deal-supplier', 'deal-all'].forEach(function (id) { $(id).addEventListener('change', function () { renderDeals(); }); });
+
+  // Что есть в СП: все позиции СП выбранного вида металла — ядро отбирает и сортирует, страница показывает
+  var catalogKind = null;
+  function renderCatalog() {
+    var c = window.CatalogCore.build(state.sources.offers, { kind: catalogKind, size: $('catalog-size').value });
+    catalogKind = c.kind;
+    var total = c.kinds.reduce(function (n, k) { return n + k.count; }, 0);
+    $('catalog-badge').textContent = total ? '(' + total + ')' : '';
+    $('catalog-kinds').innerHTML = c.kinds.map(function (k) {
+      return '<button class="kind" type="button" data-kind="' + esc(k.id) + '" aria-pressed="' + (k.id === c.kind) + '">' + esc(k.name) + ' ' + k.count + '</button>';
+    }).join('');
+    $('catalog-count').textContent = c.kind ? 'Показано позиций: ' + c.rows.length + '.' : '';
+    $('catalog').innerHTML = c.rows.length ? c.rows.map(function (x) {
+      return '<tr><td class="pos">' + esc(x.name) + (x.special ? ' <span class="muted">· ' + esc(x.special) + '</span>' : '') +
+        '<span class="src">' + esc(x.text) + '</span></td>' +
+        '<td data-label="Марка">' + esc(x.grade || '—') + '</td>' +
+        '<td class="num" data-label="Остаток, т">' + (x.tons === null ? '—' : fmt(x.tons, 3)) + '</td>' +
+        '<td class="num" data-label="Цена СП, ₽/т">' + (x.price === null ? esc(x.priceNote || '—') : fmt(x.price, 0)) + '</td>' +
+        '<td data-label="Поставщик">' + (x.fileUrl ? '<a href="' + esc(x.fileUrl) + '" target="_blank" rel="noopener">' + esc(x.supplier) + '</a>' : esc(x.supplier)) +
+        '<span class="src">' + dayText(x.date) + '</span>' + (x.expired ? '<span class="bad">срок истёк</span>' : '') + '</td></tr>';
+    }).join('') : '<tr><td colspan="5" class="empty">' + (c.kind ? 'Такого размера в СП нет — очистите поле «Размер».' : 'Загрузите источники цен — тогда здесь появятся позиции СП.') + '</td></tr>';
+  }
+  $('catalog-kinds').addEventListener('click', function (e) {
+    var b = e.target.closest('button[data-kind]');
+    if (!b) return;
+    catalogKind = b.getAttribute('data-kind');
+    renderCatalog();
+  });
+  $('catalog-size').addEventListener('input', function () { renderCatalog(); });
 
   // Сохранённая заявка — на место: поле заявки, свой курс, регион, таблица с правками и ценами
   $('text').value = saved.draft;
