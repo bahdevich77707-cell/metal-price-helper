@@ -10,6 +10,7 @@
   'use strict';
 
   var isNode = typeof module !== 'undefined' && module.exports;
+  var Grades = isNode ? require('./grades-core.js') : root.GradesCore;
 
   // Равенство марок (подтверждено Андреем 2026-12-13). Сравнивается марка целиком после
   // нормализации, не по началу: «Ст3сп5 полимер», «Ст3 ГОСТ 14637» — не рядовая Ст3.
@@ -143,7 +144,8 @@
       variant = SEAMLESS.test(text) ? 'seamless' : 'es';
       assumedVariant = variant === 'es' && !/э\/?св?(?![а-яё])|электросвар|1070[45]|20295/i.test(text);
     }
-    else if (want.kind === 'pipe-prof') variant = 'profile';
+    // «Труба квадратная бесшовная» (пример Андрея, 2026-12-18) — другой товар, чем электросварная профильная МС
+    else if (want.kind === 'pipe-prof') variant = SEAMLESS.test(text) ? 'profile-seamless' : 'profile';
     else if (want.kind === 'vgp') variant = 'vgp';
     else if (want.kind === 'sheet' && RIFLED.test(text)) variant = 'rifled';
     return { base: k.base, cut: k.cut, metal: firstOf(METALS, text) || 'steel', variant: variant,
@@ -161,6 +163,7 @@
   function isOffer(item) { return !!(item.source && item.source.type === 'offer'); }
 
   function variantDiff(kind, wv, iv, offer) {
+    if (wv === 'profile-seamless') return 'в заявке бесшовная профильная труба, у предложения ' + (iv === 'profile' ? 'обычная (электросварная)' : 'вид не указан');
     if (kind === 'pipe' && PIPE_NAME[wv] && PIPE_NAME[iv]) return PIPE_NAME[iv][0] + ' вместо ' + PIPE_NAME[wv][1];
     if (iv === null || iv === undefined) {
       if (kind === 'pipe') return 'вид трубы ' + (offer ? 'в СП' : 'в прайсе') + ' не указан';
@@ -271,9 +274,39 @@
     return diffs;
   }
 
+  var DEGREE_RANK = { direct: 0, close: 1, conditional: 2 };
+  /** Аналог ли марка b марке a по справочнику (в любую сторону; С345 = 09Г2С — по группе) → { degree, why } или null */
+  function analogOf(a, b) {
+    var best = null;
+    [[a, b], [b, a]].forEach(function (p) {
+      if (!Grades.isForeign(p[0])) return;
+      Grades.analogs(p[0]).forEach(function (x) {
+        var same = Grades.isForeign(x.grade) ? normGrade(x.grade) === normGrade(p[1]) : gradeGroup(x.grade) === gradeGroup(p[1]);
+        if (same && (!best || DEGREE_RANK[x.degree] < DEGREE_RANK[best.degree])) best = { degree: x.degree, why: x.why };
+      });
+    });
+    return best;
+  }
+
+  /** Иностранная марка в заявке или у позиции (Андрей, 2026-12-18): рядовой не бывает, то же написание — совпадение,
+      аналог по справочнику — out.analog (вариант «Аналоги марки», цена только по выбору менеджера), прочее — другая марка */
+  function foreignGradeDiffs(want, item, offer, out, ordinaryName) {
+    var wg = want.grade, ig = item.grade || ordinaryName;
+    if (!wg) return ['марка в заявке не указана, у предложения ' + item.grade];
+    if (!ig) return [(offer ? 'марка в СП не указана' : 'марка в прайсе не указана') + ', в заявке ' + wg];
+    if (normGrade(wg) === normGrade(ig) && item.grade) return [];
+    var a = analogOf(wg, ig);
+    if (!a) return ['марка ' + ig + ' вместо ' + wg];
+    out.analog = a;
+    return ['аналог марки: ' + ig + ' вместо ' + wg + ' — ' + Grades.DEGREE_TEXT[a.degree] + ': ' + a.why + (item.grade ? '' : ' (марка в прайсе не указана — рядовая)')];
+  }
+
   function gradeDiffs(w, want, item, offer, out) {
     var steel = w.metal === 'steel';
     var ordinary = ordinaryFor(want, w);
+    if (steel && (Grades.isForeign(want.grade) || Grades.isForeign(item.grade))) {
+      return foreignGradeDiffs(want, item, offer, out, item.grade || offer ? null : ORDINARY[ordinary]);
+    }
     var wg = gradeGroup(want.grade), wantName = want.grade;
     if (wg === null) {
       if (!steel) return ['марка в заявке не указана'];
@@ -325,7 +358,7 @@
     diffs = diffs.concat(tuDiffs(w.base, want, item, offer));
     if (item.special) diffs.push(item.special);
     if (item.price === null || item.price === undefined) diffs.push(item.priceNote || 'нет цены за тонну');
-    return { level: diffs.length ? 'similar' : 'match', diffs: diffs, assumedGrade: out.assumedGrade,
+    return { level: diffs.length ? 'similar' : 'match', diffs: diffs, assumedGrade: out.assumedGrade, analog: out.analog || null,
       cutUnknown: out.cutUnknown, onlyCut: cutList.length > 0 && diffs.length === cutList.length, finishOpen: out.finishOpen };
   }
 
@@ -375,9 +408,11 @@
   // Типы вариантов (решения Андрея 2026-12-16), в порядке показа: точное; точное из СП с истёкшим сроком (в расчёте тоже);
   // другой раскрой; раскрой не указан — ценовой ориентир; прочее (другая марка, вид, покрытие, неконд…).
   // В расчёт автоматически идут только exact и expired: остальное выбирает менеджер
-  var TYPE_ORDER = ['exact', 'expired', 'alt-cut', 'reference', 'other'];
+  var TYPE_ORDER = ['exact', 'expired', 'analog', 'alt-cut', 'reference', 'other'];
 
   function typeOfSimilar(r) {
+    // Аналог марки — только если, кроме марки, всё совпало: иначе это «другое предложение» (с пометкой об аналоге)
+    if (r.analog && r.diffs.length === 1) return 'analog';
     return r.onlyCut ? (r.cutUnknown ? 'reference' : 'alt-cut') : 'other';
   }
 
@@ -460,11 +495,27 @@
     var noCoating = res.similar.filter(function (s) { return s.diffs.indexOf(COATING_UNKNOWN) >= 0; });
     if (noCoating.length) hints.push(coatingHint(noCoating));
     if (assumed) hints.push(NO_GRADE_HINT + assumed);
+    var fh = foreignHint(want.grade);
+    if (fh) hints.push(fh);
     if (want.kind === 'pipe' && wantFacts(want).assumedVariant) hints.push(NO_PIPE_KIND_HINT);
     if (want.seriesAssumed) hints.push(NO_CHANNEL_SERIES_HINT);
     if (finishOpen && (offerMatches.length || mcMatches.length)) hints.push(finishHint(offerMatches.concat(mcMatches)));
     res.hint = hints.length ? hints.join('. ') : null;
     return res;
+  }
+
+  /** Подсказка у строки с иностранной маркой: стандарт, страна и аналоги по степеням; нет в справочнике или аналогов — так и сказать */
+  function foreignHint(grade) {
+    if (!Grades.isForeign(grade)) return null;
+    var f = Grades.find(' ' + grade + ' ');
+    if (!f.known) return 'Марка ' + grade + ' похожа на иностранную, в справочнике её нет — аналог не подбираем, уточните у снабжения';
+    var list = Grades.analogs(grade), head = grade + ' — ' + f.standard + ' (' + f.country + ')';
+    if (!list.length) return head + ': аналогов в справочнике нет — данных мало, уточните у снабжения';
+    var parts = ['direct', 'close', 'conditional'].map(function (d) {
+      var g = list.filter(function (x) { return x.degree === d; }).map(function (x) { return x.grade + (x.standard ? ' (' + x.standard + ')' : ''); });
+      return g.length ? { direct: 'прямое соответствие', close: 'близкий', conditional: 'условный' }[d] + ': ' + g.join(', ') : null;
+    }).filter(Boolean);
+    return head + '. Аналоги — ' + parts.join('; ') + '. Аналог в расчёт сам не идёт — выберите предложение, если клиент согласен';
   }
 
   // Корзина индекса: ключ без раскроя; у швеллера — без серии (П/У), её сверяет channelDiff
