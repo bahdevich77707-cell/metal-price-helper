@@ -121,15 +121,15 @@
   var KNOWN = /(?:^|[^A-Za-z0-9.А-Яа-яЁё])(Q(?:235[BCD]|275|355[BCD]|390|420)|S235(?:JR|J0|J2)|S275JR|S355(?:JR|J0|J2H|J2)|1\.0(?:038|044|045|553|577|576)|St\s?(?:37-2|52-3)|SS400|SM490[ABC]|A36|A572\s?Gr\.?\s?50)(?![A-Za-z0-9А-Яа-яЁё]|[.,]\d)/i;
   var FOREIGN = /(?:^|[^A-Za-z0-9.А-Яа-яЁё])(Q\d{3}[A-Z]{0,3}|S(?!240(?![A-Z])|400(?![A-Z])|500(?![A-Z])|540(?![A-Z])|800(?![A-Z]))\d{3}[A-Z][A-Z0-9]{0,3}|SM\d{3}[A-Z]{0,2}|SS\d{3}|A\d{3}\s?Gr\.?\s?\d{2}|St\s?\d{2}-\d)(?![A-Za-z0-9А-Яа-яЁё]|[.,]\d)/i;
 
-  /** Первая иностранная марка в строке → { grade, standard, country, known } или null */
+  /** Первая иностранная марка в строке → { grade, standard, country, known, at, length } или null (at, length — где она в строке) */
   function find(text) {
     var s = String(text || ''), m = KNOWN.exec(s);
     if (m) {
       var x = BY[norm(m[1])];
-      return { grade: x.grade, standard: x.standard, country: x.country, known: true };
+      return { grade: x.grade, standard: x.standard, country: x.country, known: true, at: m.index + m[0].length - m[1].length, length: m[1].length };
     }
     m = FOREIGN.exec(s);
-    return m ? { grade: m[1].replace(/\s+/g, ' '), standard: null, country: null, known: false } : null;
+    return m ? { grade: m[1].replace(/\s+/g, ' '), standard: null, country: null, known: false, at: m.index + m[0].length - m[1].length, length: m[1].length } : null;
   }
 
   function info(grade) { return BY[norm(grade)] || null; }

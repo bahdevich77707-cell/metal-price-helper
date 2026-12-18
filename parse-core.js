@@ -7,6 +7,7 @@
 
   var isNode = typeof module !== 'undefined' && module.exports;
   var Calc = isNode ? require('./calc-core.js') : root.CalcCore;
+  var Grades = isNode ? require('./grades-core.js') : root.GradesCore;
 
   // Число из письма: «12», «1,5», «0.5»
   var NUM = '\\d+(?:[.,]\\d+)?';
@@ -19,7 +20,7 @@
   // Метры, в том числе погонные: «м», «м.п.», «п.м.», «мп»
   var METERS = 'м\\.?\\s?п\\.?|п\\.?\\s?м\\.?|мп|пм|метр(?:а|ов)?|м';
   // Единицы количества, длинные формы раньше коротких. Килограммы сразу переводятся в тонны
-  var UNIT = 'кг|килограмм(?:а|ов)?|тонн[аы]?|тн|т|' + METERS + '|штук[аи]?|шт|лист(?:ов|а)?';
+  var UNIT = 'кг|килограмм(?:а|ов)?|тонн[аы]?|тн|т|' + METERS + '|штук[аи]?|шт|pcs|pc|лист(?:ов|а)?'; // pcs — «x 20 pcs.» в заявках на английском
 
   function num(s) { return parseFloat(s.replace(/\s/g, '').replace(',', '.')); }
   /** Число так, как его пишет менеджер: 1.5 → «1,5». */
@@ -30,7 +31,7 @@
     var u = s.toLowerCase().replace(/[\s.]/g, '');
     if (/^к/.test(u)) return 'кг';
     if (/^т/.test(u)) return 'т';
-    if (/^шт/.test(u)) return 'шт';
+    if (/^шт|^pc/.test(u)) return 'шт';
     if (/^лист/.test(u)) return 'лист';
     return 'м';
   }
@@ -522,6 +523,9 @@
     // Толщина листа в скобках (ММК) — до того, как скобки сотрутся
     var pt = kind.id === 'sheet' && PAREN_THICK.exec(work.slice(kind.end));
     work = cut(work, MMK_GRADE, function (m) { addGrade(m[1]); });
+    // Иностранная марка (Q355D, S355J2, 1.0577 …) — как в заявке; по справочнику GradesCore. Её цифры — не размер и не количество
+    var foreign = Grades.find(work);
+    if (foreign) { addGrade(foreign.grade); work = blank(work, foreign.at, foreign.length); }
     (kind.id === 'rebar' ? [REBAR_CLASS] : []).concat([ST_ALLOY], GRADES, STAINLESS_GRADES, kind.id === 'sheet' ? [ALLOY_GRADES] : []).forEach(function (re) {
       work = cut(work, re, function (m) {
         // «С 245» и латинские A, C — к одному написанию, остальное — как в письме
