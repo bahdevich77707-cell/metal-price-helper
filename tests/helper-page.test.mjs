@@ -259,3 +259,10 @@ describe('КП: поля и печатный лист по образцу', () =
     assert.ok(!sheet.includes('q.note'));
   });
 });
+
+describe('helper.html: строка шапки таблицы', () => {
+  test('шапка — спокойным цветом и с объяснением, а не «впишите позицию»', () => {
+    assert.match(html, /row\.status === 'nonMetal' \|\| row\.status === 'header' \? ' calm'/);
+    assert.match(html, /Шапка таблицы — по ней поняты колонки, в расчёт не идёт\./);
+  });
+});

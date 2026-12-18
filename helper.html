@@ -610,7 +610,7 @@ footer { padding: 24px 0 40px; }
   function statusHtml(row) {
     if (!row.statusText) return '';
     var why = row.note ? esc(row.note) + (row.metal && row.tons === null ? ' — поправьте строку или впишите вес вручную' : '') : '';
-    return '<span class="status' + (row.status === 'nonMetal' ? ' calm' : '') + '">' +
+    return '<span class="status' + (row.status === 'nonMetal' || row.status === 'header' ? ' calm' : '') + '">' +
       esc(row.statusText.charAt(0).toUpperCase() + row.statusText.slice(1)) + '</span>' +
       (why ? '<span class="why">' + why + '</span>' : '');
   }
@@ -656,6 +656,7 @@ footer { padding: 24px 0 40px; }
     if (!row.metal) {
       return '<tr><td class="idx">' + no + '</td><td class="pos">' + n + status + name + src + del + '</td>' +
         '<td colspan="5" class="muted">' + (row.status === 'nonMetal' ? 'Не металл — в расчёт не идёт.'
+          : row.status === 'header' ? 'Шапка таблицы — по ней поняты колонки, в расчёт не идёт.'
           : row.orphanQty ? 'Не идёт в расчёт: это количество без позиции. Впишите его у нужной позиции.'
           : 'Не идёт в расчёт. Если это металл — впишите позицию, и появятся количество и цена.') + '</td></tr>';
     }

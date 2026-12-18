@@ -8,7 +8,8 @@
 
   var isNode = typeof module !== 'undefined' && module.exports;
 
-  var DARK = 160;           // яркость тёмной точки (линии и буквы скана)
+  var DARK = 160;           // яркость тёмной точки букв (чернила клетки)
+  var LINE_DARK = 200;      // линии рамки светлее: на скриншоте письма они тонкие и серые (НЗТМ, 2026-12-18: 185–190)
   var LINE_GAP = 3;         // разрыв, который линия рамки может иметь на скане; у строки текста разрывы между буквами больше
   var LINE_MIN = 0.15;      // линия рамки — длиннее 15 % ширины листа (рваная линия под частью колонок — «Заявка (4)», 439 точек из 2357)
   var LINE_THICK = 10;      // и не толще 10 точек (строка текста толще)
@@ -17,9 +18,9 @@
   var INSET = 4;            // клетка — внутри рамки, без линий
   var INK_MIN = 30;         // меньше — клетка пустая
 
-  function darkMap(img) {
-    var w = img.width, h = img.height, d = new Uint8Array(w * h), px = img.data;
-    for (var i = 0, n = w * h; i < n; i++) d[i] = (px[i * 4] * 0.3 + px[i * 4 + 1] * 0.59 + px[i * 4 + 2] * 0.11) < DARK ? 1 : 0;
+  function darkMap(img, level) {
+    var w = img.width, h = img.height, d = new Uint8Array(w * h), px = img.data, lim = level || DARK;
+    for (var i = 0, n = w * h; i < n; i++) d[i] = (px[i * 4] * 0.3 + px[i * 4 + 1] * 0.59 + px[i * 4 + 2] * 0.11) < lim ? 1 : 0;
     return { d: d, w: w, h: h };
   }
 
@@ -57,13 +58,13 @@
     return { width: w, height: h, data: out };
   }
 
-  function longestRun(get, n, gap) {
-    var best = 0, start = -1, last = -1e9;
+  function longestRun(get, n, gap) { // → { len, from, to }
+    var best = { len: 0, from: -1, to: -1 }, start = -1, last = -1e9;
     for (var i = 0; i < n; i++) {
       if (!get(i)) continue;
       if (i - last > gap + 1) start = i;
       last = i;
-      if (i - start + 1 > best) best = i - start + 1;
+      if (i - start + 1 > best.len) best = { len: i - start + 1, from: start, to: i };
     }
     return best;
   }
@@ -79,12 +80,17 @@
 
   /** Таблица в рамке → полосы строк [{ y, h, cells: [{ x, y, w, h, ink }] }] сверху вниз или null */
   function findTable(img) {
-    var m = darkMap(img), w = m.w, d = m.d, flags = [], y, x;
+    var m = darkMap(img, LINE_DARK), w = m.w, d = m.d, ink = darkMap(img).d, flags = [], runs = [], y, x;
     for (y = 0; y < m.h; y++) {
       var row = y * w;
-      flags[y] = longestRun(function (i) { return d[row + i]; }, w, LINE_GAP) > w * LINE_MIN;
+      runs[y] = longestRun(function (i) { return d[row + i]; }, w, LINE_GAP);
+      flags[y] = runs[y].len > w * LINE_MIN;
     }
     var lines = groups(flags, LINE_THICK), bands = [];
+    lines.forEach(function (ln) { // где линия начинается и кончается — там край таблицы, даже если скриншот обрезал рамку
+      ln.x1 = w; ln.x2 = -1;
+      for (var yy = ln.from; yy <= ln.to; yy++) { ln.x1 = Math.min(ln.x1, runs[yy].from); ln.x2 = Math.max(ln.x2, runs[yy].to); }
+    });
     for (var r = 0; r + 1 < lines.length; r++) {
       var y1 = lines[r].to + 1, y2 = lines[r + 1].from - 1, bh = y2 - y1 + 1;
       if (bh < BAND_MIN || bh > BAND_MAX) continue;
@@ -95,14 +101,17 @@
         cols[x] = n > bh * SEP_FILL;
       }
       var seps = groups(cols, LINE_THICK);
+      var ex1 = Math.min(lines[r].x1, lines[r + 1].x1), ex2 = Math.max(lines[r].x2, lines[r + 1].x2);
+      if (seps.length && seps[0].from - ex1 > LINE_THICK * 2) seps.unshift({ from: ex1, to: ex1 });                         // рамки слева нет
+      if (seps.length && ex2 - seps[seps.length - 1].to > LINE_THICK * 2) seps.push({ from: ex2, to: ex2 });            // рамки справа нет
       if (seps.length < 2) continue;
       var cells = [];
       for (var c = 0; c + 1 < seps.length; c++) {
         var cx1 = seps[c].to + 1 + INSET, cx2 = seps[c + 1].from - 1 - INSET, cy1 = y1 + INSET, cy2 = y2 - INSET;
         if (cx2 - cx1 < 6 || cy2 - cy1 < 4) continue;
-        var ink = 0;
-        for (y = cy1; y <= cy2; y++) for (x = cx1; x <= cx2; x++) ink += d[y * w + x];
-        cells.push({ x: cx1, y: cy1, w: cx2 - cx1 + 1, h: cy2 - cy1 + 1, ink: ink });
+        var dots = 0;
+        for (y = cy1; y <= cy2; y++) for (x = cx1; x <= cx2; x++) dots += ink[y * w + x];
+        cells.push({ x: cx1, y: cy1, w: cx2 - cx1 + 1, h: cy2 - cy1 + 1, ink: dots });
       }
       if (cells.length) bands.push({ y: y1, h: bh, cells: cells });
     }
@@ -113,7 +122,7 @@
 
   function kindOfTitle(t) {
     if (/изм/i.test(t)) return 'unit';                                   // «Ед. изм.», «Количество / Ед. изм.»
-    if (/кол|всего|(^|[^а-яё])тн([^а-яё]|$)/i.test(t)) return 'qty';   // «Кол-во, ед.» — количество
+    if (/кол|всего|(^|[^а-яёa-z])(тн|th)([^а-яёa-z]|$)/i.test(t)) return 'qty';   // «Кол-во, ед.» — количество; «вес, TH» — «тн» латиницей со скриншота
     if (/(^|[^а-яё])ед([^а-яё]|$)/i.test(t)) return 'unit';
     return 'text';
   }
@@ -123,10 +132,25 @@
 
   var isRowNo = function (t) { return /^\d{1,3}\.?$/.test(String(t || '').trim()); };
 
-  /** Шапка: полосы сверху до первой строки с номером. texts[i][j] — текст клетки j полосы i. Нет шапки сверху — null */
+  /**
+   * Первая строка данных среди полос с текстом (texts[i][j] — текст клетки j полосы i) или -1: в первой клетке номер строки
+   * или в строке есть число, а слов шапки нет (у таблицы бывает и без колонки «№» — письмо НЗТМ: «Двутавр 24М | … | 0,460»).
+   * Заголовок на всю ширину (одна клетка) — не строка данных.
+   */
+  function dataStart(bands, texts) {
+    for (var i = 0; i < texts.length; i++) {
+      var t = (texts[i] || []).map(function (s) { return String(s || ''); });
+      if (!bands[i] || bands[i].cells.length < 2) continue;
+      if (isRowNo(t[0])) return i;
+      if (t.some(function (s) { return /\d/.test(s); }) && !t.some(function (s) { return HEADER_WORDS.test(s); })) return i;
+    }
+    return -1;
+  }
+
+  /** Шапка: полосы сверху до первой строки данных (dataStart). Нет шапки сверху — null */
   function header(bands, texts) {
-    var k = 0;
-    while (k < texts.length && !isRowNo(texts[k][0])) k++;
+    var k = dataStart(bands, texts);
+    if (k < 0) k = texts.length;
     if (k === 0) return null;
     var base = 0;
     for (var i = 1; i < k; i++) if (bands[i].cells.length >= bands[base].cells.length) base = i;
@@ -190,7 +214,7 @@
 
   function headerText(hdr) { return joinCells(hdr.cols.map(function (c) { return c.title; })); }
 
-  var api = { skew: skew, rotate: rotate, findTable: findTable, header: header, kindAt: kindAt, rowText: rowText, headerText: headerText, fits: fits, INK_MIN: INK_MIN, isRowNo: isRowNo };
+  var api = { skew: skew, rotate: rotate, findTable: findTable, header: header, kindAt: kindAt, rowText: rowText, headerText: headerText, fits: fits, dataStart: dataStart, INK_MIN: INK_MIN, isRowNo: isRowNo };
   if (isNode) module.exports = api;
   else root.ScanTable = api;
 })(this);

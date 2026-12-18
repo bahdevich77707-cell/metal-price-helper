@@ -34,7 +34,8 @@
   // ok — вес посчитан или взят из письма; unsure — тонны из письма, а размер не узнан точно;
   // needLength — штуки без длины хлыста; noWeight — металл, вес которого не определён
   var STATUS_TEXT = { ok: null, unsure: 'неуверенное сопоставление', needLength: 'уточните длину',
-    noWeight: 'вес не определён', nonMetal: 'не металл', unrecognized: 'не распознано' };
+    noWeight: 'вес не определён', nonMetal: 'не металл', unrecognized: 'не распознано',
+    header: 'шапка таблицы' };
 
   /** Строка, которую помощник не понял: показываем как есть, в расчёт не идёт. */
   function unrecognizedRow(line) {
@@ -400,7 +401,7 @@
   }
 
   /** Строка — металл: позиция с весом или без, а не «не металл» и не «не распознано». */
-  function isMetal(row) { return row.status !== 'nonMetal' && row.status !== 'unrecognized'; }
+  function isMetal(row) { return row.status !== 'nonMetal' && row.status !== 'unrecognized' && row.status !== 'header'; }
 
   /** BYN в шагах — до копеек: 2393.44 → «2 393,44». */
   function bynText(x) { return numText(x, 2); }
@@ -563,6 +564,8 @@
       // Таблица с колонкой «Кол-во» кончилась на текстовой строке: следующая таблица читается по своей шапке
       else if (hint && hint.qtyCol !== undefined && line.indexOf('\t') < 0) hint = null;
       var row = parseLine(line, edit, hint);
+      // Строка шапки таблицы («Наименование | ГОСТ | … | вес, тн») — не позиция и не ошибка: по ней поняты колонки (Андрей, 2026-12-18)
+      if (found && row.status === 'unrecognized') row.status = 'header';
       row.id = id;
       row.no = n + 1;
       row.joined = group.parts.length;

@@ -11,7 +11,7 @@ const letter = (name) => readFileSync(new URL(`./letters/${name}.txt`, import.me
 
 // Что менеджер видит в строке: позиция, длина хлыста, количество, единица, тонны, марка, ГОСТ
 const view = (row) => [row.name, row.lengthText, row.qty, row.unit, row.tons, row.grade, row.gost];
-const positions = (r) => r.rows.filter((row) => row.status !== 'unrecognized');
+const positions = (r) => r.rows.filter((row) => row.status !== 'unrecognized' && row.status !== 'header'); // шапка таблицы — свой статус (Андрей, 2026-12-18)
 
 describe('письмо 5: таблица из письма, количество в метрах и штуках', () => {
   const r = H.evaluate({ text: letter('5-pismo-zakupka') });
@@ -53,7 +53,7 @@ describe('письмо 1: таблица из Word со штуками', () => {
     const r = H.evaluate({ text: letter('1-word-tablica-profil') });
     assert.deepEqual(positions(r).map(view), [['Труба профильная 100×100×4', '6 м', 30, 'шт', 2.112, null, null]]);
     assert.equal(positions(r)[0].length, 6);
-    assert.equal(r.rows.length, 3); // вступление и шапка таблицы — «не распознано»
+    assert.equal(r.rows.length, 3); // вступление — «не распознано», шапка таблицы — «шапка таблицы»
   });
 });
 
