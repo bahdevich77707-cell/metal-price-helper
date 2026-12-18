@@ -81,7 +81,7 @@ describe('страница помощника', () => {
     const srcs = [...html.matchAll(/<script[^>]*src="([^"?]*)/g)].map((m) => m[1]); // без номера версии ?v=
     assert.deepEqual(srcs, ['calc-core.js', 'helper-settings.js', 'parse-core.js', 'join-core.js', 'xls-core.js', 'zip-core.js', 'docx-core.js', 'scan-table-core.js',
       'mc-price-core.js', 'offer-core.js', 'match-core.js', 'sources-core.js', 'sources-store.js', 'drive.js', 'helper-core.js', 'request-file-core.js', 'ocr.js',
-      'pdf-core.js', 'pdf-reader.js', 'scan-reader.js', 'variants-core.js', 'deals-core.js', 'history-core.js', 'quote-core.js']);
+      'pdf-core.js', 'pdf-reader.js', 'scan-reader.js', 'variants-core.js', 'deals-core.js', 'catalog-core.js', 'history-core.js', 'quote-core.js']);
     for (const s of srcs) assert.ok(existsSync(new URL('../' + s, import.meta.url)), `нет файла ${s}`);
   });
 
@@ -108,7 +108,7 @@ describe('страница помощника', () => {
   });
 
   test('ответ сразу под заявкой: позиции, итог и КП выше истории, источников и свёрнутых «Выгодных СП»', () => {
-    const order = ['order-card', 'rows', 'total', 'quote-card', 'history-card', 'sources-card', 'deals-card'];
+    const order = ['order-card', 'rows', 'total', 'quote-card', 'history-card', 'sources-card', 'catalog-card', 'deals-card'];
     const at = order.map((id) => html.indexOf('id="' + id + '"'));
     at.forEach((i, k) => assert.ok(i > 0, order[k]));
     for (let k = 1; k < at.length; k++) assert.ok(at[k - 1] < at[k], order[k - 1] + ' выше ' + order[k]);
