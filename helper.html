@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
-<meta name="app-version" content="4583b82a4e">
+<meta name="app-version" content="16fb4420b7">
 <title>Помощник менеджера: вход в РБ — БелСтальИмпорт</title>
 <style>
 :root {
@@ -397,6 +397,7 @@ footer { padding: 24px 0 40px; }
 <script src="offer-core.js?v=97167871ea"></script>
 <script src="match-core.js?v=62ee5c760c"></script>
 <script src="sources-core.js?v=3cf0157b39"></script>
+<script src="sources-store.js?v=b0331ae777"></script>
 <script src="drive.js?v=1813eb3206"></script>
 <script src="helper-core.js?v=837b889194"></script>
 <script src="request-file-core.js?v=1d963a19c5"></script>
@@ -1248,36 +1249,17 @@ footer { padding: 24px 0 40px; }
   });
 
   // Источники цен: разобранные файлы общей папки Диска лежат в IndexedDB этого браузера (прайс МС — тысячи
-  // позиций, в localStorage не поместится); что показывать и что качать заново, решает SourcesCore
-  var S = window.HelperSettings, SC = window.SourcesCore, DB_NAME = 'metal-price-helper', DB_STORE = 'sources';
+  // позиций, в localStorage не поместится) — хранилище SourcesStore, общее со страницей динамики;
+  // что показывать и что качать заново, решает SourcesCore
+  var S = window.HelperSettings, SC = window.SourcesCore, Store = window.SourcesStore;
   // Кеш — свой у каждой папки: после смены driveFolderId файлы старой папки не показываются.
   // Запись: { files: { id: { name, modifiedTime, parser, result } }, syncedAt — когда сверялись с папкой }
-  var CACHE_KEY = 'cache.v2.' + S.driveFolderId;
+  var CACHE_KEY = Store.cacheKey(S.driveFolderId);
   var sourceCache = {}, syncedAt = null, token = null;
   var FRESH_CHECK_MS = 15 * 60 * 1000;
-  function withDb(mode, run) {
-    return new Promise(function (resolve, reject) {
-      if (!window.indexedDB) { reject(new Error('нет IndexedDB')); return; }
-      var open = indexedDB.open(DB_NAME, 1);
-      open.onupgradeneeded = function () { open.result.createObjectStore(DB_STORE); };
-      open.onerror = function () { reject(open.error); };
-      open.onsuccess = function () {
-        var tx = open.result.transaction(DB_STORE, mode), req = run(tx.objectStore(DB_STORE));
-        tx.oncomplete = function () { open.result.close(); resolve(req.result); };
-        tx.onerror = tx.onabort = function () { open.result.close(); reject(tx.error); };
-      };
-    });
-  }
-  var cacheLoad = function () {
-    return withDb('readonly', function (st) { return st.get(CACHE_KEY); }).then(function (c) {
-      return isPlain(c) && isPlain(c.files) ? { files: c.files, syncedAt: typeof c.syncedAt === 'string' ? c.syncedAt : null } : { files: {}, syncedAt: null };
-    }, function () { return { files: {}, syncedAt: null }; });
-  };
-  // Перед записью хранилище очищается: кеши других папок и прежнего вида ('cache.v1') не копятся
-  var cacheSave = function () {
-    return withDb('readwrite', function (st) { st.clear(); return st.put({ files: sourceCache, syncedAt: syncedAt }, CACHE_KEY); })
-      .catch(function () { /* без кеша — качаем каждый раз */ });
-  };
+  var cacheLoad = function () { return Store.load(CACHE_KEY); };
+  // Запись убирает кеши других папок и прежнего вида ('cache.v1'), но не архив динамики своей папки
+  var cacheSave = function () { return Store.save(S.driveFolderId, CACHE_KEY, { files: sourceCache, syncedAt: syncedAt }); };
   var srcStatus = function (text, bad) { $('sources-status').textContent = text; $('sources-status').className = 'copy-status ' + (bad ? 'bad' : 'muted'); };
   var todayIso = function () { var d = new Date(), p = function (n) { return (n < 10 ? '0' : '') + n; }; return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()); };
   var dayText = function (iso) { return iso ? iso.slice(8, 10) + '.' + iso.slice(5, 7) : '—'; };
@@ -1307,7 +1289,7 @@ footer { padding: 24px 0 40px; }
   function refreshSources() {
     srcStatus('Читаем папку…');
     return window.Drive.list(S.driveFolderId, token).then(function (files) {
-      var plan = SC.plan(files, sourceCache), byId = {}, failed = [], done = 0;
+      var plan = SC.plan(files, sourceCache, { mcLatestOnly: true }), byId = {}, failed = [], done = 0;
       files.forEach(function (f) { byId[f.id] = f; });
       plan.drop.forEach(function (id) { delete sourceCache[id]; });
       // Список папки прочитан — с ней сверились, даже если какой-то файл не скачается (он будет в статусе)
