@@ -47,6 +47,9 @@
       var x = p.x, i = p.i, s = x.source || {};
       return { name: x.name || x.text || '', text: x.text || '', grade: x.grade || null, cut: x.cut || null, special: x.special || null,
         tons: x.tons === undefined ? null : x.tons, price: x.price === undefined ? null : x.price, priceNote: x.priceNote || null,
+        // Для кнопки «В заявку»: строка заявки без количества и id варианта (как HelperCore itemId) — выбрать именно это предложение
+        line: [x.name || x.text || '', x.grade || ''].join(' ').trim(),
+        variantId: s.fileId && x.fileIdx !== undefined ? s.fileId + ':' + x.fileIdx : null,
         idx: i, supplier: s.label || 'СП', date: s.date || null, expired: !!s.expired, fileUrl: s.fileUrl || null, fileName: s.fileName || null,
         nums: numsOf(sizeOf(x)) };
     }).sort(function (a, b) {

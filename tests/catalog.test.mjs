@@ -59,6 +59,18 @@ describe('Что есть в СП: виды и позиции', () => {
     assert.equal(C.build(OFFERS, { kind: 'beam' }).rows[0].idx, 4);
   });
 
+  // Андрей 2026-12-18: кнопка «В заявку» — строка без количества (тонны впишет менеджер) и выбор именно этого предложения
+  test('строка для заявки — название и марка; id варианта — файл:номер позиции в файле', () => {
+    const offers = [sp('sheet:20 мм', 'Лист 20 мм 1,6×3', 45393, 0.77, { ...MMK, fileId: 'F1' }, { grade: 'Ст3сп-5', fileIdx: 7 }),
+      sp('beam:20Б1', 'Двутавр 20Б1', 70000, 5, MT, { grade: null, fileIdx: 2 })];
+    const [r] = C.build(offers, { kind: 'sheet' }).rows;
+    assert.equal(r.line, 'Лист 20 мм 1,6×3 Ст3сп-5');
+    assert.equal(r.variantId, 'F1:7');
+    const [b] = C.build(offers, { kind: 'beam' }).rows;
+    assert.equal(b.line, 'Двутавр 20Б1');
+    assert.equal(b.variantId, null, 'нет файла — нечего выбирать, кнопки не будет');
+  });
+
   test('пусто — без ошибок; неизвестный вид — первый по числу', () => {
     assert.deepEqual(C.build([], {}), { kinds: [], kind: null, rows: [] });
     assert.deepEqual(C.build(null, { kind: 'sheet' }), { kinds: [], kind: null, rows: [] });
@@ -76,6 +88,17 @@ describe('блок «Что есть в СП» в помощнике', () => {
     assert.match(html, /<input[^>]*id="catalog-size"[^>]*inputmode="decimal"/);
     assert.match(html, /<tbody id="catalog">/);
   });
+  test('кнопка «В заявку»: дописывает строку в конец, не сбрасывая правки, выбирает предложение, ставит курсор в количество', () => {
+    assert.match(html, /data-take="' \+ x\.idx \+ '"[^>]*>В заявку<\/button>/);
+    const take = html.slice(html.indexOf('function takeToOrder('), html.indexOf("$('catalog-kinds').addEventListener"));
+    assert.ok(take.length > 0, 'есть takeToOrder');
+    assert.doesNotMatch(take, /state\.edits = \{\}/, 'правки заявки не сбрасываются');
+    assert.match(take, /editsOf\(id\)\.pick = x\.variantId/);
+    assert.match(take, /editsOf\(id\)\.unit = 'т'/, 'единица — тонны: менеджер впишет тонны');
+    assert.match(take, /cellSelector\(id, 'qty'\)/);
+    assert.match(take, /saveOrder\(\)/);
+  });
+
   test('пересчёт при новых источниках, курсе и при смене вида и размера; вход и МС — из DealsCore', () => {
     assert.match(html, /CatalogCore\.build\(state\.sources\.offers/);
     const deals = html.slice(html.indexOf('function renderDeals('), html.indexOf("$('deal-tons').value"));
