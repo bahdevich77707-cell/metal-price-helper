@@ -52,6 +52,13 @@ describe('Что есть в СП: виды и позиции', () => {
     assert.equal(ch.priceNote, 'цена за м');
   });
 
+  // Андрей 2026-12-18: в строке — вход в РБ и цена МС; их считает DealsCore по номеру позиции в offers
+  test('у строки — номер позиции в offers (idx), чтобы взять вход и МС из DealsCore', () => {
+    const r = C.build(OFFERS, { kind: 'sheet', size: '16' });
+    assert.equal(r.rows[0].idx, 0);
+    assert.equal(C.build(OFFERS, { kind: 'beam' }).rows[0].idx, 4);
+  });
+
   test('пусто — без ошибок; неизвестный вид — первый по числу', () => {
     assert.deepEqual(C.build([], {}), { kinds: [], kind: null, rows: [] });
     assert.deepEqual(C.build(null, { kind: 'sheet' }), { kinds: [], kind: null, rows: [] });
@@ -69,10 +76,12 @@ describe('блок «Что есть в СП» в помощнике', () => {
     assert.match(html, /<input[^>]*id="catalog-size"[^>]*inputmode="decimal"/);
     assert.match(html, /<tbody id="catalog">/);
   });
-  test('пересчёт при новых источниках и при смене вида и размера', () => {
+  test('пересчёт при новых источниках, курсе и при смене вида и размера; вход и МС — из DealsCore', () => {
     assert.match(html, /CatalogCore\.build\(state\.sources\.offers/);
-    const apply = html.slice(html.indexOf('function applySources()'), html.indexOf('function refreshSources()'));
-    assert.match(apply, /renderCatalog\(\)/);
+    const deals = html.slice(html.indexOf('function renderDeals('), html.indexOf("$('deal-tons').value"));
+    assert.match(deals, /catalogDeals = window\.DealsCore\.build\(state\.sources, rate, S, \{\}\)/);
+    assert.match(deals, /renderCatalog\(\)/);
+    assert.match(html, /<th class="num">МС, ₽\/т<\/th><th class="num">Вход СП \/ МС, BYN\/т<\/th><\/tr><\/thead>\s*<tbody id="catalog">/);
     assert.match(html, /\$\('catalog-size'\)\.addEventListener\('input'/);
   });
 });
