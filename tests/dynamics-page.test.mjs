@@ -1,0 +1,51 @@
+import { test, describe } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+const html = readFileSync(new URL('../dynamics.html', import.meta.url), 'utf8');
+const helper = readFileSync(new URL('../helper.html', import.meta.url), 'utf8');
+
+describe('страница «Динамика цен МС»', () => {
+  test('doctype, lang, viewport, noindex', () => {
+    assert.ok(html.startsWith('<!DOCTYPE html>'));
+    assert.ok(html.includes('<html lang="ru">'));
+    assert.ok(html.includes('<meta name="viewport" content="width=device-width, initial-scale=1">'));
+    assert.ok(html.includes('<meta name="robots" content="noindex, nofollow">'));
+  });
+
+  test('свои скрипты по порядку зависимостей', () => {
+    const srcs = [...html.matchAll(/<script[^>]*src="([^"?]*)/g)].map((m) => m[1]);
+    assert.deepEqual(srcs, ['calc-core.js', 'helper-settings.js', 'parse-core.js', 'xls-core.js', 'zip-core.js', 'mc-price-core.js', 'offer-core.js',
+      'sources-core.js', 'sources-store.js', 'drive.js', 'dynamics-core.js']);
+  });
+
+  test('выбор двух прайсов, общий индекс, группы, тренд', () => {
+    assert.match(html, /<h1>Динамика цен Металл Сервиса<\/h1>/);
+    assert.match(html, /<select[^>]*id="dyn-new"/);
+    assert.match(html, /<select[^>]*id="dyn-old"/);
+    assert.match(html, /id="dyn-total"/);
+    assert.match(html, /id="dyn-groups"/);
+    assert.match(html, /id="dyn-trend"/);
+    assert.match(html, /<input[^>]*type="checkbox"[^>]*id="dyn-changed"[^>]*checked/);
+    assert.match(html, /D = window\.DynamicsCore/);
+    assert.match(html, /D\.compare\(/);
+    assert.match(html, /D\.trend\(/);
+  });
+
+  test('пустые состояния — понятным текстом', () => {
+    assert.ok(html.includes('Прайсов МС пока нет — нажмите «Войти через Google и обновить»'));
+    assert.ok(html.includes('Для сравнения нужен второй прайс — он появится после следующей загрузки. Старые прайсы не удаляйте из папки.'));
+  });
+
+  test('обновление: архив за dynamicsDays, свой ключ хранилища, повторно не качает то, что есть у помощника', () => {
+    assert.match(html, /<button[^>]*id="drive-sign"[^>]*>Войти через Google и обновить<\/button>/);
+    assert.match(html, /SC\.planArchive\(/);
+    assert.match(html, /S\.dynamicsDays/);
+    assert.match(html, /Store\.archiveKey\(S\.driveFolderId\)/);
+    assert.match(html, /Store\.cacheKey\(S\.driveFolderId\)/);
+    assert.match(html, /D\.compact\(/);
+  });
+
+  test('помощник ведёт на динамику в новой вкладке', () => {
+    assert.match(helper, /<a[^>]*href="dynamics\.html"[^>]*target="_blank"[^>]*rel="noopener"[^>]*>Динамика цен МС<\/a>/);
+  });
+});

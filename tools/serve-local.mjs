@@ -42,9 +42,11 @@ async function sampleFiles(dir) {
   return out;
 }
 
-/** Образцы → то, что отдаёт SourcesCore.summary: разобрано тем же кодом, что и в странице. Ссылок на Диск у образцов нет */
+/** Образцы → { summary: то, что отдаёт SourcesCore.summary, archive: архив прайсов МС для страницы динамики } —
+    разобрано тем же кодом, что и в страницах. Ссылок на Диск у образцов нет */
 async function samplesData(dir) {
   const Sources = require(join(ROOT, 'sources-core.js'));
+  const Dynamics = require(join(ROOT, 'dynamics-core.js'));
   const cache = {};
   let n = 0;
   for (const path of await sampleFiles(dir)) {
@@ -61,7 +63,14 @@ async function samplesData(dir) {
       return { ...it, source: noLink.get(it.source) };
     });
   }
-  return summary;
+  const archive = {};
+  for (const [id, c] of Object.entries(cache)) {
+    if (c.result.kind !== 'mc' || !/\.zip$/i.test(c.name)) continue;
+    const r = c.result.result;
+    archive[id] = { name: c.name, modifiedTime: c.modifiedTime, parser: Sources.PARSER_VERSION, date: r ? r.date : null,
+      items: r ? Dynamics.compact(r.items) : [], error: c.result.error };
+  }
+  return { summary, archive };
 }
 
 function banner(dir) {
@@ -83,7 +92,10 @@ export async function start({ port = 8080, samples = null } = {}) {
       try { path = decodeURIComponent(new URL(req.url, 'http://localhost').pathname); } catch { return send(400, 'Bad request'); }
       if (path === '/') return send(302, '', { Location: '/helper.html' });
       if (data && path === '/__samples.js') {
-        return send(200, 'window.__SRC=' + JSON.stringify(data) + ';', { 'Content-Type': TYPES['.js'] });
+        return send(200, 'window.__SRC=' + JSON.stringify(data.summary) + ';', { 'Content-Type': TYPES['.js'] });
+      }
+      if (data && path === '/__dynamics.js') {
+        return send(200, 'window.__ARCHIVE=' + JSON.stringify(data.archive) + ';', { 'Content-Type': TYPES['.js'] });
       }
       if (!SAFE_PATH.test(path) || !TYPES[extname(path)]) return send(404, 'Not found');
       let body = await readFile(join(ROOT, path));
@@ -92,6 +104,12 @@ export async function start({ port = 8080, samples = null } = {}) {
         body = body.toString('utf8')
           .replace(/<script src="helper-core\.js(?:\?v=[0-9a-f]+)?"><\/script>/, (tag) => '<script src="/__samples.js"></script>' +
             '<script>SourcesCore.summary=function(){return window.__SRC;};</script>\n' + tag)
+          .replace(/<body[^>]*>/, (m) => m + banner(samples));
+      }
+      if (data && path === '/dynamics.html') {
+        // Архив прайсов МС из образцов — до ядра динамики; страница берёт его вместо IndexedDB
+        body = body.toString('utf8')
+          .replace(/<script src="dynamics-core\.js[^"]*"><\/script>/, (m) => '<script src="/__dynamics.js"></script>\n' + m)
           .replace(/<body[^>]*>/, (m) => m + banner(samples));
       }
       return send(200, body, { 'Content-Type': TYPES[extname(path)] });

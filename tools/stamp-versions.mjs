@@ -26,6 +26,8 @@ export function stampPage(html) {
 if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) {
   const calc = new URL('calc.html', ROOT), helper = new URL('helper.html', ROOT);
   writeFileSync(calc, stampScripts(readFileSync(calc, 'utf8')));
+  const dynamics = new URL('dynamics.html', ROOT);
+  writeFileSync(dynamics, stampScripts(readFileSync(dynamics, 'utf8')));
   const { html, version } = stampPage(readFileSync(helper, 'utf8'));
   writeFileSync(helper, html);
   writeFileSync(new URL('version.json', ROOT), JSON.stringify({ version }) + '\n');

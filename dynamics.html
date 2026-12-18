@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Динамика цен Металл Сервиса — БелСтальИмпорт</title>
+<style>
+:root {
+  --ink: #172F47; --brand: #0271A1; --accent: #0BA7BF;
+  --bg: #FFFFFF; --band: #F2F5F8; --line: rgba(23,47,71,.15); --muted: #4A5D70;
+  --warn: #B42318; --up: #B42318; --down: #067647;
+  color-scheme: light;
+}
+*, *::before, *::after { box-sizing: border-box; }
+body {
+  margin: 0; background: var(--band); color: var(--ink);
+  font: 1.0625rem/1.5 system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  -webkit-text-size-adjust: 100%;
+}
+.container { max-width: 1040px; margin: 0 auto; padding: 0 20px; }
+.site-header { background: var(--bg); border-bottom: 1px solid var(--line); }
+.site-header .container { display: flex; align-items: center; gap: 12px; padding-top: 12px; padding-bottom: 12px; flex-wrap: wrap; }
+.logo { flex: none; }
+.brand { font-weight: 600; }
+.nav { margin-left: auto; display: flex; gap: 16px; flex-wrap: wrap; }
+.nav a { color: var(--brand); }
+h1 { font-size: clamp(1.5rem, 6vw, 2.25rem); line-height: 1.2; margin: 28px 0 6px; overflow-wrap: anywhere; }
+h2 { font-size: 1.25rem; margin: 0 0 12px; }
+.muted { color: var(--muted); font-size: .9375rem; }
+.bad { color: var(--warn); font-weight: 600; }
+.card { background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: 20px; margin: 20px 0; }
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 10px 20px;
+  font: inherit; font-weight: 600; border-radius: 8px; border: 2px solid var(--brand);
+  background: var(--bg); color: var(--brand); cursor: pointer;
+}
+.btn:focus-visible, select:focus-visible, summary:focus-visible, input:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.btn:disabled { opacity: .5; cursor: default; }
+.actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.pick { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+.pick label { font-weight: 600; }
+select { min-height: 44px; padding: 6px 10px; font: inherit; color: var(--ink); background: var(--bg); border: 1px solid rgba(23,47,71,.35); border-radius: 8px; }
+.check { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; }
+.check input { width: 20px; height: 20px; accent-color: var(--brand); }
+.total { font-size: 1.25rem; font-weight: 700; margin: 16px 0 0; }
+.up { color: var(--up); }
+.down { color: var(--down); }
+.grp { border-top: 1px solid var(--line); }
+.grp > summary { display: grid; grid-template-columns: 1fr 90px 110px 120px; gap: 8px; padding: 10px 4px; cursor: pointer; list-style: none; align-items: baseline; }
+.grp > summary::-webkit-details-marker { display: none; }
+.grp > summary::before { content: '▸'; position: absolute; margin-left: -16px; color: var(--muted); }
+.grp[open] > summary::before { content: '▾'; }
+.grp > summary .name { padding-left: 16px; font-weight: 600; overflow-wrap: anywhere; }
+.ghead { display: grid; grid-template-columns: 1fr 90px 110px 120px; gap: 8px; padding: 0 4px 6px; font-size: .875rem; color: var(--muted); }
+.num { text-align: right; white-space: nowrap; }
+.table-wrap { overflow-x: auto; padding: 0 0 12px 20px; }
+table { width: 100%; border-collapse: collapse; font-size: .9375rem; }
+th, td { padding: 6px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+th { font-size: .875rem; color: var(--muted); font-weight: 600; }
+td.num, th.num { text-align: right; white-space: nowrap; }
+.tag { display: inline-block; padding: 0 6px; border-radius: 999px; font-size: .75rem; color: var(--muted); border: 1px solid var(--line); }
+.extra { margin: 6px 0 0 20px; font-size: .9375rem; }
+.extra summary { cursor: pointer; color: var(--brand); min-height: 32px; }
+.extra ul { margin: 4px 0 8px; padding-left: 20px; }
+.trend { display: flex; flex-wrap: wrap; gap: 8px 20px; margin: 0; padding: 0; list-style: none; }
+footer { padding: 24px 20px 48px; }
+@media (max-width: 640px) {
+  .grp > summary, .ghead { grid-template-columns: 1fr 70px 90px; }
+  .grp > summary .ud, .ghead .ud { display: none; }
+}
+</style>
+</head>
+<body>
+<header class="site-header">
+  <div class="container">
+    <img class="logo" src="logo.png" alt="" width="40" height="40">
+    <span class="brand">БелСтальИмпорт · динамика цен</span>
+    <nav class="nav"><a href="helper.html">Помощник менеджера</a><a href="calc.html">Калькулятор веса</a></nav>
+  </div>
+</header>
+
+<main class="container">
+  <h1>Динамика цен Металл Сервиса</h1>
+  <p class="muted">Сравнение прайсов МС из общей папки снабжения: куда идут цены по группам и по каким позициям. Индекс группы — среднее изменение
+    по позициям, которые есть в обоих прайсах (уценка и неконд не учитываются); рынок в целом — среднее по группам. Старые прайсы не удаляйте из папки — это история.</p>
+
+  <section class="card">
+    <div class="actions">
+      <button class="btn" type="button" id="drive-sign">Войти через Google и обновить</button>
+      <span class="muted" id="dyn-status" role="status"></span>
+    </div>
+    <p class="muted" id="dyn-fresh" role="status"></p>
+    <div class="pick">
+      <label for="dyn-new">Сравнить:</label> <select id="dyn-new"></select>
+      <label for="dyn-old">с</label> <select id="dyn-old"></select>
+      <label class="check"><input type="checkbox" id="dyn-changed" checked> только изменившиеся</label>
+    </div>
+    <p class="total" id="dyn-total" role="status"></p>
+  </section>
+
+  <section class="card">
+    <h2>По группам</h2>
+    <div id="dyn-groups"></div>
+  </section>
+
+  <section class="card">
+    <h2>Индекс по прайсам</h2>
+    <p class="muted">Рынок в целом — изменение каждого прайса к предыдущему.</p>
+    <ul class="trend" id="dyn-trend"></ul>
+  </section>
+</main>
+<footer class="container muted">БелСтальИмпорт · внутренний пилот.</footer>
+
+<script src="calc-core.js?v=0db0d4753f"></script>
+<script src="helper-settings.js?v=165dc9f6bc"></script>
+<script src="parse-core.js?v=0cc31a833d"></script>
+<script src="xls-core.js?v=4ff6d0f51d"></script>
+<script src="zip-core.js?v=f4d66220a2"></script>
+<script src="mc-price-core.js?v=2eecff32ca"></script>
+<script src="offer-core.js?v=97167871ea"></script>
+<script src="sources-core.js?v=3cf0157b39"></script>
+<script src="sources-store.js?v=b0331ae777"></script>
+<script src="drive.js?v=1813eb3206"></script>
+<script src="dynamics-core.js?v=1fb1902595"></script>
+<script>
+(function () {
+  'use strict';
+  var S = window.HelperSettings, SC = window.SourcesCore, Store = window.SourcesStore, D = window.DynamicsCore;
+  var $ = function (id) { return document.getElementById(id); };
+  var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
+  var fmt = function (x, d) { return x.toLocaleString('ru-RU', { minimumFractionDigits: d, maximumFractionDigits: d }); };
+  var dateText = function (iso) { return iso.slice(8, 10) + '.' + iso.slice(5, 7) + '.' + iso.slice(0, 4); };
+  var pctHtml = function (p) {
+    if (p === null) return '<span class="muted">—</span>';
+    var r = Math.round(p * 10) / 10;
+    if (r === 0) return '0,0 %';
+    return '<span class="' + (r > 0 ? 'up' : 'down') + '">' + (r > 0 ? '+' : '−') + fmt(Math.abs(r), 1) + ' % ' + (r > 0 ? '▲' : '▼') + '</span>';
+  };
+  var rub = function (x) { return (x < 0 ? '−' : x > 0 ? '+' : '') + fmt(Math.abs(x), 0); };
+
+  // Архив прайсов МС — в IndexedDB этого браузера под своим ключом; помощник его не читает и не стирает
+  var ARCHIVE_KEY = Store.archiveKey(S.driveFolderId), CACHE_KEY = Store.cacheKey(S.driveFolderId);
+  var archive = {}, syncedAt = null, token = null, samples = !!window.__ARCHIVE;
+
+  var status = function (text, bad) { $('dyn-status').textContent = text; $('dyn-status').className = bad ? 'bad' : 'muted'; };
+  function sinceIso() {
+    var d = new Date(Date.now() - (S.dynamicsDays || 90) * 864e5), p = function (n) { return (n < 10 ? '0' : '') + n; };
+    return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
+  }
+
+  function fillSelect(sel, list, want) {
+    sel.innerHTML = list.map(function (p) { return '<option value="' + p.date + '"' + (p.date === want ? ' selected' : '') + '>' + dateText(p.date) + '</option>'; }).join('');
+  }
+
+  function groupHtml(g, appeared, gone, onlyChanged) {
+    var items = g.items.filter(function (x) { return !onlyChanged || x.diff !== 0; });
+    var rows = items.map(function (x) {
+      return '<tr><td>' + esc(x.text.replace(/^[^:]*:\s*/, '')) + (x.special ? ' <span class="tag">' + esc(x.special) + ', не в индексе</span>' : '') +
+        (x.rows ? ' <span class="tag">цена от · строк ' + x.rows[0] + ' → ' + x.rows[1] + '</span>' : '') + '</td>' +
+        '<td>' + esc(x.grade || '') + '</td><td class="num">' + fmt(x.old, 0) + '</td><td class="num">' + fmt(x.new, 0) + '</td>' +
+        '<td class="num">' + rub(x.diff) + '</td><td class="num">' + pctHtml(x.pct) + '</td></tr>';
+    }).join('');
+    var list = function (title, xs) {
+      return xs.length ? '<details class="extra"><summary>' + title + ' (' + xs.length + ')</summary><ul>' + xs.map(function (x) {
+        return '<li>' + esc(x.text.replace(/^[^:]*:\s*/, '')) + (x.grade ? ' · ' + esc(x.grade) : '') + ' — ' + fmt(x.price, 0) + ' ₽/т</li>';
+      }).join('') + '</ul></details>' : '';
+    };
+    return '<details class="grp"><summary><span class="name">' + esc(g.label) + '</span><span class="num">' + g.count + '</span>' +
+      '<span class="num">' + pctHtml(g.index) + '</span><span class="num ud">' + g.up + ' / ' + g.down + '</span></summary>' +
+      (rows ? '<div class="table-wrap"><table><thead><tr><th>Позиция</th><th>Марка</th><th class="num">Было, ₽/т</th><th class="num">Стало, ₽/т</th>' +
+        '<th class="num">Разница, ₽/т</th><th class="num">%</th></tr></thead><tbody>' + rows + '</tbody></table></div>'
+        : '<p class="extra muted">' + (onlyChanged && g.items.length ? 'Цены в группе не изменились.' : 'Общих позиций нет.') + '</p>') +
+      list('Появились', appeared) + list('Пропали', gone) + '</details>';
+  }
+
+  function render() {
+    var list = D.prices(archive), sNew = $('dyn-new'), sOld = $('dyn-old');
+    var fresh = SC.freshness(syncedAt, new Date().toISOString(), S, Object.keys(archive).length > 0);
+    $('dyn-fresh').textContent = samples ? 'Прайсы из образцов' : fresh.text || '';
+    var wantNew = sNew.value || (list.length ? list[list.length - 1].date : '');
+    var wantOld = sOld.value || (list.length > 1 ? list[list.length - 2].date : '');
+    fillSelect(sNew, list, wantNew);
+    fillSelect(sOld, list, wantOld);
+    $('dyn-trend').innerHTML = D.trend(list).map(function (t) { return '<li>' + dateText(t.date) + ': ' + pctHtml(t.total) + '</li>'; }).join('');
+    if (list.length < 2) {
+      $('dyn-total').textContent = '';
+      $('dyn-groups').innerHTML = '<p class="muted">' + (list.length ? 'Для сравнения нужен второй прайс — он появится после следующей загрузки. Старые прайсы не удаляйте из папки.'
+        : 'Прайсов МС пока нет — нажмите «Войти через Google и обновить».') + '</p>';
+      return;
+    }
+    var pNew = list.filter(function (p) { return p.date === sNew.value; })[0], pOld = list.filter(function (p) { return p.date === sOld.value; })[0];
+    if (!pNew || !pOld || pNew.date === pOld.date) {
+      $('dyn-total').textContent = '';
+      $('dyn-groups').innerHTML = '<p class="muted">Выберите два разных прайса.</p>';
+      return;
+    }
+    if (pOld.date > pNew.date) { var t = pOld; pOld = pNew; pNew = t; }
+    var r = D.compare(pOld.items, pNew.items), only = $('dyn-changed').checked;
+    $('dyn-total').innerHTML = 'Рынок в целом с ' + dateText(pOld.date) + ' по ' + dateText(pNew.date) + ': ' + pctHtml(r.total);
+    var by = function (xs, s) { return xs.filter(function (x) { return x.section === s; }); };
+    $('dyn-groups').innerHTML = '<div class="ghead"><span>Группа</span><span class="num">Позиций</span><span class="num">Индекс</span><span class="num ud">Выросло / упало</span></div>' +
+      r.groups.map(function (g) { return groupHtml(g, by(r.appeared, g.section), by(r.gone, g.section), only); }).join('');
+  }
+
+  // Папка → прайсы МС за dynamicsDays: что уже есть у помощника (тот же файл и версия разбора) — без скачивания
+  function refresh() {
+    status('Читаем папку…');
+    return Promise.all([window.Drive.list(S.driveFolderId, token), Store.load(CACHE_KEY)]).then(function (got) {
+      var files = got[0], helperCache = got[1].files, plan = SC.planArchive(files, archive, sinceIso()), byId = {}, failed = [], done = 0;
+      files.forEach(function (f) { byId[f.id] = f; });
+      plan.drop.forEach(function (id) { delete archive[id]; });
+      syncedAt = new Date().toISOString();
+      var put = function (f, parsed) {
+        var r = parsed.result;
+        archive[f.id] = { name: f.name, modifiedTime: f.modifiedTime, parser: SC.PARSER_VERSION, date: r ? r.date : null,
+          items: r && parsed.kind === 'mc' ? D.compact(r.items) : [], error: parsed.kind === 'mc' ? parsed.error : SC.NOT_PARSED };
+      };
+      return plan.download.reduce(function (chain, id) {
+        return chain.then(function () {
+          var f = byId[id], h = helperCache[id];
+          if (h && h.modifiedTime === f.modifiedTime && h.parser === SC.PARSER_VERSION && h.result) { put(f, h.result); return; }
+          status('Загружаем ' + (++done) + ' из ' + plan.download.length + ': ' + f.name + '…');
+          return window.Drive.download(id, token, f.exportXlsx).then(function (bytes) { return SC.parseFile(f.name, bytes); })
+            .then(function (parsed) { put(f, parsed); })
+            .catch(function (e) { failed.push(f.name + ' (' + e.message + ')'); });
+        });
+      }, Promise.resolve()).then(function () {
+        return Store.save(S.driveFolderId, ARCHIVE_KEY, { files: archive, syncedAt: syncedAt });
+      }).then(function () {
+        render();
+        var n = D.prices(archive).length;
+        status(failed.length ? 'Не скачалось: ' + failed.join('; ') : 'Обновлено: прайсов МС за ' + (S.dynamicsDays || 90) + ' дней — ' + n + '.', failed.length > 0);
+      });
+    });
+  }
+
+  $('drive-sign').addEventListener('click', function () {
+    status('Входим через Google…');
+    window.Drive.signIn(S.googleClientId).then(function (t) { token = t.token; return refresh(); })
+      .catch(function (e) { status(e.message, true); });
+  });
+  ['dyn-new', 'dyn-old', 'dyn-changed'].forEach(function (id) { $(id).addEventListener('change', render); });
+
+  if (samples) {
+    archive = window.__ARCHIVE;
+    $('drive-sign').disabled = true;
+    render();
+  } else {
+    if (!S.googleClientId || !S.driveFolderId) {
+      $('drive-sign').disabled = true;
+      status('Источники не настроены: нужны Client ID и ID папки в helper-settings.js.', true);
+    }
+    Store.load(ARCHIVE_KEY).then(function (c) { archive = c.files; syncedAt = c.syncedAt; render(); });
+  }
+})();
+</script>
+</body>
+</html>
