@@ -152,14 +152,16 @@
       }
       if (x.price !== null && x.tons !== null) x.sum = round2(x.price * x.tons);
       if (x.sum !== null) { x.vat = vatOf(x.sum, vatPct); x.total = round2(x.sum + x.vat); }
+      // Прибыль строки (Андрей 2026-12-19) — от прихода: (цена клиенту − вход) × тонны, без НДС; клиент её не видит
+      x.profit = x.sum !== null && x.entry !== null ? round2((x.price - x.entry) * x.tons) : null;
       // Количество в КП — тонны; просили в других единицах — это видно в названии
       x.printName = x.name + (row.unit && row.unit !== 'т' && row.qty !== null ? ' (в заявке: ' + x.qtyText.trim() + ')' : '');
       return x;
     });
 
     var items = rows.filter(function (x) { return x.included; }).map(function (x, i) { return Object.assign({ no: i + 1 }, x); });
-    var tons = 0, sum = 0, vat = 0;
-    items.forEach(function (x) { tons += x.tons; sum += x.sum; vat += x.vat; });
+    var tons = 0, sum = 0, vat = 0, profit = 0;
+    items.forEach(function (x) { tons += x.tons; sum += x.sum; vat += x.vat; profit += x.profit; });
     var low = items.filter(function (x) { return x.low; }).length;
     if (low) warnings.push('Наценка ниже минимальной (' + H.numText(cfg.quoteMinMarkupPct) + ' %) у ' + low + ' поз.');
     // Цена в КП из СП с истёкшим сроком: клиенту её не отдать, пока поставщик не подтвердил (текст — из ядра помощника)
@@ -183,7 +185,9 @@
     var totalSum = round2(sum), totalVat = round2(vat), grand = round2(totalSum + totalVat);
     var terms = cfg.quoteTerms || {};
     var to = q.to.trim() || (client ? 'Руководителю ' + client : '');
-    return { rows: rows, items: items, totals: { tons: round3(tons), sum: totalSum, vat: totalVat, total: grand, count: items.length },
+    return { rows: rows, items: items, totals: { tons: round3(tons), sum: totalSum, vat: totalVat, total: grand, count: items.length,
+      // Маржа — доля прибыли в сумме продажи без НДС, %
+      profit: round2(profit), margin: totalSum ? Math.round(profit / totalSum * 1000) / 10 : null },
       vatPct: vatPct, number: q.number.trim(), to: to, payment: q.payment.trim() || str(terms.payment), delivery: q.delivery.trim() || str(terms.delivery),
       dateLong: dateLong(today), sumWords: moneyWords(grand), vatWords: moneyWords(totalVat), footer: cfg.quoteFooter || [],
       markupPct: orderPct, markupBad: markupBad, minMarkupPct: cfg.quoteMinMarkupPct, days: days,

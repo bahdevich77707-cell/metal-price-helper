@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
-<meta name="app-version" content="5a1668cec1">
+<meta name="app-version" content="76df902503">
 <title>Помощник менеджера: вход в РБ — БелСтальИмпорт</title>
 <style>
 :root {
@@ -330,7 +330,8 @@ footer { padding: 24px 0 40px; }
       <div><label for="quote-number">№ КП</label><input id="quote-number" type="text" autocomplete="off" placeholder="010935"></div>
       <div><label for="quote-to">Кому (адресат)</label><input class="wide" id="quote-to" type="text" autocomplete="off"></div>
       <div><label for="quote-payment">Условия оплаты</label><input class="wide" id="quote-payment" type="text" autocomplete="off"></div>
-      <div><label for="quote-delivery">Доставка</label><input class="wide" id="quote-delivery" type="text" autocomplete="off"></div>
+      <div><label for="quote-delivery-pick">Доставка</label><select id="quote-delivery-pick"></select>
+        <input class="wide" id="quote-delivery" type="text" autocomplete="off" aria-label="Доставка — свой вариант" hidden></div>
     </div>
     <div class="quote-fields">
       <div style="flex:1 1 100%"><label for="quote-requisites">Реквизиты компании в шапке КП (УНП, расчётный счёт, банк — как печатать)</label>
@@ -339,7 +340,7 @@ footer { padding: 24px 0 40px; }
     <div class="table-wrap">
       <table>
         <thead><tr><th>В КП</th><th>Позиция</th><th class="num">Тонны</th><th class="num">Вход, BYN/т</th><th>Наценка, %</th>
-          <th class="num">Цена клиенту, BYN/т</th><th class="num">Сумма, BYN</th></tr></thead>
+          <th class="num">Цена клиенту, BYN/т</th><th class="num">Сумма, BYN</th><th class="num">Прибыль, BYN</th></tr></thead>
         <tbody id="quote-rows"></tbody>
       </table>
     </div>
@@ -424,7 +425,7 @@ footer { padding: 24px 0 40px; }
 <div class="quote-sheet" id="quote-sheet"></div>
 
 <script src="calc-core.js?v=0db0d4753f"></script>
-<script src="helper-settings.js?v=165dc9f6bc"></script>
+<script src="helper-settings.js?v=fa25d842be"></script>
 <script src="grades-core.js?v=5d0c0d6bc9"></script>
 <script src="parse-core.js?v=d0c6fcec21"></script>
 <script src="join-core.js?v=decbc0d16d"></script>
@@ -438,7 +439,7 @@ footer { padding: 24px 0 40px; }
 <script src="sources-core.js?v=71969ab561"></script>
 <script src="sources-store.js?v=b0331ae777"></script>
 <script src="drive.js?v=1813eb3206"></script>
-<script src="helper-core.js?v=74d6453adb"></script>
+<script src="helper-core.js?v=de59cd5178"></script>
 <script src="request-file-core.js?v=1d963a19c5"></script>
 <script src="ocr.js?v=15f283d72c"></script>
 <script src="pdf-core.js?v=3fe2419d81"></script>
@@ -448,7 +449,7 @@ footer { padding: 24px 0 40px; }
 <script src="deals-core.js?v=734302cc47"></script>
 <script src="catalog-core.js?v=f69abb74b8"></script>
 <script src="history-core.js?v=ebdca9ebce"></script>
-<script src="quote-core.js?v=d64f5ea200"></script>
+<script src="quote-core.js?v=b1e105737c"></script>
 <script>
 (function () {
   'use strict';
@@ -842,7 +843,9 @@ footer { padding: 24px 0 40px; }
       '<td class="num" data-label="Вход, BYN/т">' + numberOrDash(x.entry, 0) + '</td>' +
       '<td class="mk" data-label="Наценка, %">' + mk + '</td>' +
       '<td class="num" data-label="Цена клиенту, BYN/т"' + (x.why ? ' title="' + esc(x.why) + '"' : '') + '>' + numberOrDash(x.price, 0) + '</td>' +
-      '<td class="num" data-label="Сумма, BYN">' + (x.sum === null ? '—' : money2(x.sum)) + '</td></tr>';
+      '<td class="num" data-label="Сумма, BYN">' + (x.sum === null ? '—' : money2(x.sum)) + '</td>' +
+      // Прибыль от прихода — только менеджеру, в печатное КП не идёт
+      '<td class="num" data-label="Прибыль, BYN">' + numberOrDash(x.profit, 0) + '</td></tr>';
   }
 
   // Лист КП для печати: шапка с логотипом и контактами, синяя плашка, таблица с тёмной шапкой, оговорка, менеджер
@@ -874,7 +877,7 @@ footer { padding: 24px 0 40px; }
     var q = quoteOf(r || H.evaluate(state)), body = $('quote-rows');
     var f = document.activeElement, fid = f && f.getAttribute && f.getAttribute('data-qid'), ffield = fid !== null && f.getAttribute('data-qfield');
     var sel = fid !== null && f.type === 'text' ? [f.selectionStart, f.selectionEnd] : null;
-    body.innerHTML = q.rows.length ? q.rows.map(quoteRowHtml).join('') : '<tr><td colspan="7" class="empty">В заявке нет металла.</td></tr>';
+    body.innerHTML = q.rows.length ? q.rows.map(quoteRowHtml).join('') : '<tr><td colspan="8" class="empty">В заявке нет металла.</td></tr>';
     var back = fid !== null && body.querySelector('[data-qid="' + fid + '"][data-qfield="' + ffield + '"]');
     if (back) { back.focus(); if (sel) back.setSelectionRange(sel[0], sel[1]); }
     if ($('quote-markup') !== document.activeElement) $('quote-markup').value = state.quote.markup;
@@ -884,11 +887,19 @@ footer { padding: 24px 0 40px; }
     });
     $('quote-to').placeholder = q.client ? 'Руководителю ' + q.client : 'Руководителю …';
     $('quote-payment').placeholder = window.HelperSettings.quoteTerms.payment;
-    $('quote-delivery').placeholder = window.HelperSettings.quoteTerms.delivery;
+    $('quote-delivery').placeholder = 'впишите условия доставки';
+    // Доставка — выбором (Андрей 2026-12-19); пусто — первый вариант (по умолчанию), не из списка — «Другое» и своё поле
+    var dOpts = window.HelperSettings.quoteDeliveryOptions || [], dCur = state.quote.delivery.trim();
+    var dPick = !dCur ? dOpts[0] : dOpts.indexOf(dCur) >= 0 ? dCur : 'other';
+    if (deliveryOther) dPick = 'other';
+    $('quote-delivery-pick').innerHTML = dOpts.map(function (o) { return '<option' + (o === dPick ? ' selected' : '') + '>' + esc(o) + '</option>'; }).join('') +
+      '<option value="other"' + (dPick === 'other' ? ' selected' : '') + '>Другое — вписать</option>';
+    $('quote-delivery').hidden = dPick !== 'other';
     $('quote-markup').placeholder = fmt(window.HelperSettings.quoteMarkupPct, 2);
     $('quote-days').placeholder = String(window.HelperSettings.quoteValidDays);
     $('quote-total').textContent = q.ready ? 'В КП: ' + q.totals.count + ' поз., ' + fmt(q.totals.tons, 3) + ' т — ' + money2(q.totals.sum) +
-      ' BYN без НДС; ' + q.validText + '.' : 'В КП пока нет ни одной позиции.';
+      ' BYN без НДС; ' + q.validText + '. ' + 'Прибыль ' + fmt(q.totals.profit, 0) + ' BYN' + (q.totals.margin === null ? '' : ', маржа ' + fmt(q.totals.margin, 1) + ' %') +
+      ' — только для вас, в КП не печатается.' : 'В КП пока нет ни одной позиции.';
     $('quote-warnings').innerHTML = q.warnings.map(function (w) { return '<li>' + esc(w) + '</li>'; }).join('');
     $('quote-print').disabled = !q.ready;
     $('quote-sheet').innerHTML = q.ready ? sheetHtml(q) : '';
@@ -911,6 +922,13 @@ footer { padding: 24px 0 40px; }
     $(p[0]).addEventListener('input', function (e) { state.quote[p[1]] = e.target.value; renderNumbers(); });
   });
   $('quote-requisites').addEventListener('input', function () { saveRequisites(); renderQuote(); });
+  var deliveryOther = false;
+  $('quote-delivery-pick').addEventListener('change', function (e) {
+    deliveryOther = e.target.value === 'other';
+    state.quote.delivery = deliveryOther ? '' : e.target.value;
+    renderNumbers();
+    if (deliveryOther) $('quote-delivery').focus();
+  });
   // Отметка и наценка строки: создаются при первой правке
   var quoteRowOf = function (id) { return state.quote.rows[id] || (state.quote.rows[id] = {}); };
   $('quote-rows').addEventListener('input', function (e) {
@@ -1498,9 +1516,12 @@ footer { padding: 24px 0 40px; }
     $('order-bar').hidden = !show;
     document.body.classList.toggle('has-order-bar', show);
     if (!show) return;
+    // Прибыль при текущей наценке КП — видна, пока комплектуется заявка (Андрей 2026-12-19)
+    var qb = quoteOf(r || H.evaluate(state));
     $('order-bar-text').textContent = 'В заявке: ' + sm.count + ' ' + (sm.count % 10 === 1 && sm.count % 100 !== 11 ? 'позиция'
       : sm.count % 10 >= 2 && sm.count % 10 <= 4 && (sm.count % 100 < 12 || sm.count % 100 > 14) ? 'позиции' : 'позиций') +
-      ' · ' + fmt(sm.tons, 3) + ' т' + (sm.sum === null ? '' : ' · ' + fmt(sm.sum, 0) + ' BYN');
+      ' · ' + fmt(sm.tons, 3) + ' т' + (sm.sum === null ? '' : ' · вход ' + fmt(sm.sum, 0) + ' BYN') +
+      (qb.ready ? ' · прибыль ' + fmt(qb.totals.profit, 0) + ' BYN' + (qb.totals.margin === null ? '' : ' (' + fmt(qb.totals.margin, 1) + ' %)') : '');
   }
   $('order-bar-go').addEventListener('click', function () { $('rows').closest('.card').scrollIntoView({ block: 'start' }); });
   $('catalog-card').addEventListener('toggle', function () { if ($('catalog-card').open) renderCatalog(); updateOrderBar(); });
