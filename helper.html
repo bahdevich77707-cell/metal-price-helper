@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
-<meta name="app-version" content="99117353e1">
+<meta name="app-version" content="155debc67b">
 <title>Помощник менеджера: вход в РБ — БелСтальИмпорт</title>
 <style>
 :root {
@@ -118,7 +118,15 @@ tr.match-row > td { padding: 0 6px 12px; }
 .file-name { color: var(--muted); font-size: .875rem; }
 .empty { color: var(--muted); }
 .n { display: none; }
-.take { min-height: 36px; padding: 4px 12px; margin-top: 6px; font-size: .875rem; }
+.take { min-height: 40px; padding: 4px 14px; font-size: .9375rem; }
+.kind.none { color: var(--muted); border-color: var(--line); }
+.cat-item { padding: 10px 0; border-bottom: 1px solid var(--line); }
+.cat-main { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.cat-name { font-weight: 600; }
+.cat-grade, .cat-tons { color: var(--muted); }
+.cat-price { margin-left: auto; font-weight: 700; white-space: nowrap; }
+.cat-more { font-size: .9375rem; margin-top: 2px; }
+.cat-src { font-size: .8125rem; color: var(--muted); overflow-wrap: anywhere; }
 .kinds { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; }
 .kind { min-height: 44px; padding: 6px 14px; font: inherit; color: var(--brand); background: var(--bg); border: 1px solid var(--brand); border-radius: 999px; cursor: pointer; }
 .kind[aria-pressed="true"] { color: #fff; background: var(--brand); }
@@ -366,18 +374,14 @@ footer { padding: 24px 0 40px; }
   <details class="card history" id="catalog-card">
     <summary>Что есть в СП <span class="muted" id="catalog-badge"></span></summary>
     <p class="muted">Все позиции загруженных спецпредложений по виду металла — для ответа клиенту «есть ли лист». Ничего не скрыто. Цена СП — из файла (закупка), ₽/т; рядом — та же позиция в прайсе МС
-      (правило как в «Выгодных СП») и вход в РБ без НДС: цена / 1,22 × курс из блока «Позиции» + доставка <span id="catalog-delivery"></span>%. Размер: «6» — лист 6 мм (но не 16); можно несколько чисел через пробел.</p>
+      (правило как в «Выгодных СП») и вход в РБ без НДС: цена / 1,22 × курс из блока «Позиции» + доставка <span id="catalog-delivery"></span>%. Размер: «6» — лист 6 мм (но не 16); можно несколько чисел через пробел.
+      Виды с «0» есть только в прайсе МС — по ним показаны цены Металл Сервиса.</p>
     <div class="kinds" id="catalog-kinds" role="group" aria-label="Вид металла"></div>
     <div class="deal-filters">
       <div><label for="catalog-size">Размер</label><input id="catalog-size" type="text" inputmode="decimal" autocomplete="off"></div>
     </div>
     <p class="muted" id="catalog-count" role="status"></p>
-    <div class="table-wrap">
-      <table>
-        <thead><tr><th>Позиция СП</th><th>Марка</th><th class="num">Остаток, т</th><th>Поставщик</th><th class="num">СП, ₽/т</th><th class="num">МС, ₽/т</th><th class="num">Вход СП / МС, BYN/т</th></tr></thead>
-        <tbody id="catalog"><tr><td colspan="7" class="empty">Загрузите источники цен — тогда здесь появятся позиции СП.</td></tr></tbody>
-      </table>
-    </div>
+    <div class="cat-list" id="catalog"><p class="empty">Загрузите источники цен — тогда здесь появятся позиции СП.</p></div>
   </details>
 
   <details class="card history" id="deals-card">
@@ -431,7 +435,7 @@ footer { padding: 24px 0 40px; }
 <script src="scan-reader.js?v=8c18e1abc7"></script>
 <script src="variants-core.js?v=548e2fe478"></script>
 <script src="deals-core.js?v=734302cc47"></script>
-<script src="catalog-core.js?v=a2edc935f1"></script>
+<script src="catalog-core.js?v=d3bcf5bfa3"></script>
 <script src="history-core.js?v=ebdca9ebce"></script>
 <script src="quote-core.js?v=d64f5ea200"></script>
 <script>
@@ -1393,39 +1397,57 @@ footer { padding: 24px 0 40px; }
 
   // Что есть в СП: все позиции СП выбранного вида металла — ядро отбирает и сортирует, страница показывает
   var catalogKind = null, lastCatalog = { rows: [] };
+  // Карточка позиции (Андрей 2026-12-19: таблицу приходилось прокручивать вправо до «В заявку»): первая строка — что нужно
+  // во время звонка (название, марка, остаток, цена, кнопка), вторая — поставщик, сравнение с МС и вход, ниже — исходная строка
+  function catalogCard(x, d) {
+    var money0 = function (v) { return v === null || v === undefined ? '—' : fmt(v, 0); };
+    var price = x.price === null ? esc(x.priceNote || 'цена не указана') : fmt(x.price, 0) + ' ₽/т';
+    var who = (x.fileUrl ? '<a href="' + esc(x.fileUrl) + '" target="_blank" rel="noopener">' + esc(x.supplier) + '</a>' : esc(x.supplier)) +
+      (x.date ? ', ' + dayText(x.date) : '') + (x.expired ? ' <span class="bad">срок истёк</span>' : '');
+    var more = [who];
+    if (x.mc) {
+      // Строка прайса МС (вида нет в СП): вход по той же формуле — цена / 1,22 × курс + доставка
+      var e = catalogFor.rate ? H.entryByn(x.price, catalogFor.rate, S) : null;
+      more.push('вход ' + money0(e === null ? null : e * (1 + (S.dealsDeliveryPct || 0) / 100)) + ' BYN/т');
+    } else {
+      var noMc = d.mcPrice === null && d.hidden ? d.hidden.filter(function (h) { return /^не с чем сравнить/.test(h); })[0] : null;
+      if (d.mcPrice !== null && d.mcPrice !== undefined) {
+        more.push('МС ' + money0(d.mcPrice) + (d.pct === null || d.pct === undefined ? '' : ' <span class="' + (d.pct > 0 ? 'good' : 'bad') + '">(СП ' +
+          (d.pct > 0 ? 'дешевле' : 'дороже') + ' на ' + fmt(Math.abs(d.pct), 1) + '%)</span>'));
+      } else if (noMc) more.push(esc(noMc));
+      more.push('вход СП / МС ' + money0(d.entryOffer) + ' / ' + money0(d.entryMc) + ' BYN/т' +
+        (d.diffByn === null || d.diffByn === undefined ? '' : ' (разница ' + (d.diffByn > 0 ? '+' : d.diffByn < 0 ? '−' : '') + fmt(Math.abs(d.diffByn), 0) + ')'));
+    }
+    // Нестандартный раскрой — только плашкой (раньше дублировался текстом)
+    var notes = (d.notes || []).filter(function (n) { return !/^раскрой/.test(n); });
+    return '<div class="cat-item"><div class="cat-main"><span class="cat-name">' + esc(x.name) + '</span>' +
+      (x.grade ? ' <span class="cat-grade">' + esc(x.grade) + '</span>' : '') +
+      (x.special ? ' <span class="muted">· ' + esc(x.special) + '</span>' : '') +
+      (x.tons === null ? '' : ' <span class="cat-tons">· ' + fmt(x.tons, 3) + ' т</span>') +
+      '<span class="cat-price">' + price + '</span>' +
+      (x.variantId && x.price !== null ? '<button class="btn secondary take" type="button" data-take="' + x.idx + '">В заявку</button>' : '') + '</div>' +
+      '<div class="cat-more">' + more.join(' · ') + '</div>' +
+      '<div class="cat-src">' + esc(x.text) + (d.mcText ? ' · МС: ' + esc(d.mcText) : '') + '</div>' +
+      (d.cutStd ? '<span class="cut">раскрой в СП: <strong>' + esc(d.cutOffer || 'не указан') + '</strong> · стандарт: <strong>' + esc(d.cutStd) + '</strong></span>' : '') +
+      (notes.length ? '<span class="why">' + notes.map(function (n) { return /^марка в СП не указана/.test(n) ? '<span class="bad">' + esc(n) + '</span>' : esc(n); }).join(' · ') + '</span>' : '') +
+      '</div>';
+  }
   function renderCatalog() {
-    var c = window.CatalogCore.build(state.sources.offers, { kind: catalogKind, size: $('catalog-size').value });
+    var c = window.CatalogCore.build(state.sources.offers, { kind: catalogKind, size: $('catalog-size').value }, state.sources.mc);
     catalogKind = c.kind;
     lastCatalog = c;
     var total = c.kinds.reduce(function (n, k) { return n + k.count; }, 0);
     $('catalog-badge').textContent = total ? '(' + total + ')' : '';
     $('catalog-kinds').innerHTML = c.kinds.map(function (k) {
-      return '<button class="kind" type="button" data-kind="' + esc(k.id) + '" aria-pressed="' + (k.id === c.kind) + '">' + esc(k.name) + ' ' + k.count + '</button>';
+      return '<button class="kind' + (k.count ? '' : ' none') + '" type="button" data-kind="' + esc(k.id) + '" aria-pressed="' + (k.id === c.kind) + '">' + esc(k.name) + ' ' + k.count + '</button>';
     }).join('');
-    $('catalog-count').textContent = c.kind ? 'Показано позиций: ' + c.rows.length + '.' : '';
-    var money0 = function (v) { return v === null || v === undefined ? '—' : fmt(v, 0); };
+    $('catalog-count').innerHTML = !c.kind ? '' : c.from === 'mc'
+      ? '<span class="bad">В СП нет — цены Металл Сервиса</span> (позиций: ' + c.rows.length + '). В заявку пойдёт цена МС.'
+      : 'Показано позиций: ' + c.rows.length + '.';
     var deal = {};
     ((catalogDeals && catalogDeals.rows) || []).forEach(function (d) { deal[d.id] = d; });
-    $('catalog').innerHTML = c.rows.length ? c.rows.map(function (x) {
-      var d = deal[x.idx] || {};
-      // Разница: насколько СП дешевле МС (+) или дороже (−), в % от МС; без аналога в МС — причина под ценой
-      var vs = d.pct === null || d.pct === undefined ? '' : '<span class="src ' + (d.pct > 0 ? 'good' : 'bad') + '">' + (d.pct > 0 ? 'СП дешевле на ' : 'СП дороже на ') + fmt(Math.abs(d.pct), 1) + '%</span>';
-      var noMc = d.mcPrice === null && d.hidden ? d.hidden.filter(function (h) { return /^не с чем сравнить/.test(h); })[0] : null;
-      return '<tr><td class="pos">' + esc(x.name) + (x.special ? ' <span class="muted">· ' + esc(x.special) + '</span>' : '') +
-        '<span class="src">' + esc(x.text) + '</span>' +
-        (d.mcText ? '<span class="src">МС: ' + esc(d.mcText) + '</span>' : '') +
-        (d.cutStd ? '<span class="cut">раскрой в СП: <strong>' + esc(d.cutOffer || 'не указан') + '</strong> · стандарт: <strong>' + esc(d.cutStd) + '</strong></span>' : '') +
-        ((d.notes || []).length ? '<span class="why">' + d.notes.map(function (n) { return /^марка в СП не указана/.test(n) ? '<span class="bad">' + esc(n) + '</span>' : esc(n); }).join(' · ') + '</span>' : '') + '</td>' +
-        '<td data-label="Марка">' + esc(x.grade || '—') + '</td>' +
-        '<td class="num" data-label="Остаток, т">' + (x.tons === null ? '—' : fmt(x.tons, 3)) + '</td>' +
-        '<td data-label="Поставщик">' + (x.fileUrl ? '<a href="' + esc(x.fileUrl) + '" target="_blank" rel="noopener">' + esc(x.supplier) + '</a>' : esc(x.supplier)) +
-        '<span class="src">' + dayText(x.date) + '</span>' + (x.expired ? '<span class="bad">срок истёк</span>' : '') + '</td>' +
-        '<td class="num" data-label="СП, ₽/т">' + (x.price === null ? esc(x.priceNote || '—') : fmt(x.price, 0)) + '</td>' +
-        '<td class="num" data-label="МС, ₽/т">' + money0(d.mcPrice) + vs + (noMc ? '<span class="src">' + esc(noMc) + '</span>' : '') + '</td>' +
-        '<td class="num" data-label="Вход СП / МС, BYN/т">' + money0(d.entryOffer) + ' / ' + money0(d.entryMc) +
-        (d.diffByn === null || d.diffByn === undefined ? '' : '<span class="src">разница ' + (d.diffByn > 0 ? '+' : d.diffByn < 0 ? '−' : '') + fmt(Math.abs(d.diffByn), 0) + '</span>') +
-        (x.variantId && x.price !== null ? '<button class="btn secondary take" type="button" data-take="' + x.idx + '">В заявку</button>' : '') + '</td></tr>';
-    }).join('') : '<tr><td colspan="7" class="empty">' + (c.kind ? 'Такого размера в СП нет — очистите поле «Размер».' : 'Загрузите источники цен — тогда здесь появятся позиции СП.') + '</td></tr>';
+    $('catalog').innerHTML = c.rows.length ? c.rows.map(function (x) { return catalogCard(x, x.mc ? {} : deal[x.idx] || {}); }).join('')
+      : '<p class="empty">' + (c.kind ? 'Такого размера нет — очистите поле «Размер».' : 'Загрузите источники цен — тогда здесь появятся позиции СП.') + '</p>';
   }
   // «В заявку» (Андрей 2026-12-18): позиция СП дописывается в конец заявки без количества — тонны впишет менеджер.
   // Строки заявки привязаны к номеру строки текста, поэтому строка в конце не сдвигает прежние правки; в расчёт ставится
