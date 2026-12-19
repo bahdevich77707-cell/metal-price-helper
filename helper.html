@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
-<meta name="app-version" content="155debc67b">
+<meta name="app-version" content="4b3f9c0811">
 <title>Помощник менеджера: вход в РБ — БелСтальИмпорт</title>
 <style>
 :root {
@@ -125,6 +125,7 @@ tr.match-row > td { padding: 0 6px 12px; }
 .cat-name { font-weight: 600; }
 .cat-grade, .cat-tons { color: var(--muted); }
 .cat-price { margin-left: auto; font-weight: 700; white-space: nowrap; }
+.cat-entry { font-weight: 700; color: var(--brand); white-space: nowrap; }
 .cat-more { font-size: .9375rem; margin-top: 2px; }
 .cat-src { font-size: .8125rem; color: var(--muted); overflow-wrap: anywhere; }
 .kinds { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; }
@@ -435,7 +436,7 @@ footer { padding: 24px 0 40px; }
 <script src="scan-reader.js?v=8c18e1abc7"></script>
 <script src="variants-core.js?v=548e2fe478"></script>
 <script src="deals-core.js?v=734302cc47"></script>
-<script src="catalog-core.js?v=d3bcf5bfa3"></script>
+<script src="catalog-core.js?v=813c2df900"></script>
 <script src="history-core.js?v=ebdca9ebce"></script>
 <script src="quote-core.js?v=d64f5ea200"></script>
 <script>
@@ -1404,18 +1405,19 @@ footer { padding: 24px 0 40px; }
     var price = x.price === null ? esc(x.priceNote || 'цена не указана') : fmt(x.price, 0) + ' ₽/т';
     var who = (x.fileUrl ? '<a href="' + esc(x.fileUrl) + '" target="_blank" rel="noopener">' + esc(x.supplier) + '</a>' : esc(x.supplier)) +
       (x.date ? ', ' + dayText(x.date) : '') + (x.expired ? ' <span class="bad">срок истёк</span>' : '');
-    var more = [who];
+    var more = [who], entry;
     if (x.mc) {
       // Строка прайса МС (вида нет в СП): вход по той же формуле — цена / 1,22 × курс + доставка
-      var e = catalogFor.rate ? H.entryByn(x.price, catalogFor.rate, S) : null;
-      more.push('вход ' + money0(e === null ? null : e * (1 + (S.dealsDeliveryPct || 0) / 100)) + ' BYN/т');
+      var e = catalogFor.rate && x.price !== null ? H.entryByn(x.price, catalogFor.rate, S) : null;
+      entry = e === null ? null : e * (1 + (S.dealsDeliveryPct || 0) / 100);
     } else {
+      entry = d.entryOffer;
       var noMc = d.mcPrice === null && d.hidden ? d.hidden.filter(function (h) { return /^не с чем сравнить/.test(h); })[0] : null;
       if (d.mcPrice !== null && d.mcPrice !== undefined) {
         more.push('МС ' + money0(d.mcPrice) + (d.pct === null || d.pct === undefined ? '' : ' <span class="' + (d.pct > 0 ? 'good' : 'bad') + '">(СП ' +
           (d.pct > 0 ? 'дешевле' : 'дороже') + ' на ' + fmt(Math.abs(d.pct), 1) + '%)</span>'));
       } else if (noMc) more.push(esc(noMc));
-      more.push('вход СП / МС ' + money0(d.entryOffer) + ' / ' + money0(d.entryMc) + ' BYN/т' +
+      if (d.entryMc !== null && d.entryMc !== undefined) more.push('вход МС ' + money0(d.entryMc) + ' BYN/т' +
         (d.diffByn === null || d.diffByn === undefined ? '' : ' (разница ' + (d.diffByn > 0 ? '+' : d.diffByn < 0 ? '−' : '') + fmt(Math.abs(d.diffByn), 0) + ')'));
     }
     // Нестандартный раскрой — только плашкой (раньше дублировался текстом)
@@ -1425,6 +1427,8 @@ footer { padding: 24px 0 40px; }
       (x.special ? ' <span class="muted">· ' + esc(x.special) + '</span>' : '') +
       (x.tons === null ? '' : ' <span class="cat-tons">· ' + fmt(x.tons, 3) + ' т</span>') +
       '<span class="cat-price">' + price + '</span>' +
+      // Вход в РБ — на виду, рядом с ценой (Андрей 2026-12-19)
+      (entry === null || entry === undefined ? '' : '<span class="cat-entry">вход ' + money0(entry) + ' BYN/т</span>') +
       (x.variantId && x.price !== null ? '<button class="btn secondary take" type="button" data-take="' + x.idx + '">В заявку</button>' : '') + '</div>' +
       '<div class="cat-more">' + more.join(' · ') + '</div>' +
       '<div class="cat-src">' + esc(x.text) + (d.mcText ? ' · МС: ' + esc(d.mcText) : '') + '</div>' +
@@ -1460,6 +1464,8 @@ footer { padding: 24px 0 40px; }
     if (id === null) return;
     editsOf(id).pick = x.variantId;
     editsOf(id).unit = 'т';
+    // Количество — сразу тоннаж из СП (Андрей 2026-12-19); у строк МС остатка нет — тонны впишет менеджер
+    if (x.tons !== null) editsOf(id).qty = String(x.tons).replace('.', ',');
     saveOrder();
     renderRows();
     var qty = document.querySelector(cellSelector(id, 'qty'));

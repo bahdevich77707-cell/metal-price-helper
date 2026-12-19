@@ -8,10 +8,15 @@
 
   var isNode = typeof module !== 'undefined' && module.exports;
   // Названия видов — как в parse-core (KINDS); двутавр менеджеры зовут балкой
-  var NAMES = { sheet: 'Лист', pipe: 'Труба', 'pipe-prof': 'Труба профильная', vgp: 'Труба ВГП', beam: 'Балка (двутавр)',
-    channel: 'Швеллер', angle: 'Уголок', rebar: 'Арматура', round: 'Круг', square: 'Квадрат', hex: 'Шестигранник', strip: 'Полоса' };
+  var NAMES = { 'rebar-smooth': 'Арматура А240 (гладкая)', sheet: 'Лист', pipe: 'Труба', 'pipe-prof': 'Труба профильная', vgp: 'Труба ВГП', beam: 'Балка (двутавр)',
+    channel: 'Швеллер', angle: 'Уголок', rebar: 'Арматура А500 (рифлёная)', round: 'Круг', square: 'Квадрат', hex: 'Шестигранник', strip: 'Полоса' };
   // Порядок кнопок видов, которых нет в СП (как разделы прайса МС)
-  var KIND_ORDER = ['sheet', 'pipe', 'pipe-prof', 'vgp', 'rebar', 'angle', 'channel', 'beam', 'round', 'square', 'hex', 'strip'];
+  var KIND_ORDER = ['sheet', 'pipe', 'pipe-prof', 'vgp', 'rebar', 'rebar-smooth', 'angle', 'channel', 'beam', 'round', 'square', 'hex', 'strip'];
+
+  // Вид для кнопок: арматура делится на рифлёную (А500С, А400, А3, без класса — рядовая А500) и гладкую (А1, А240) —
+  // Андрей 2026-12-19: в СП была только гладкая А1, и рифлёной из МС не было видно
+  var SMOOTH = /(?:^|[^0-9A-Za-zА-Яа-я])(?:[AА]-?I(?![IV])|[AА]1(?!\d)|[AА]240)/;
+  function kindOf(x) { return x.kind === 'rebar' && SMOOTH.test(String(x.grade || '')) ? 'rebar-smooth' : x.kind; }
 
   function numsOf(s) {
     return (String(s || '').match(/\d+(?:[.,]\d+)?/g) || []).map(function (x) { return parseFloat(x.replace(',', '.')); });
@@ -45,14 +50,14 @@
     opts = opts || {};
     var counts = {}, order = [];
     (offers || []).forEach(function (x) {
-      if (!x || !x.kind) return;
-      if (!counts[x.kind]) { counts[x.kind] = 0; order.push(x.kind); }
-      counts[x.kind]++;
+      if (!x || !kindOf(x)) return;
+      if (!counts[kindOf(x)]) { counts[kindOf(x)] = 0; order.push(kindOf(x)); }
+      counts[kindOf(x)]++;
     });
     var kinds = order.map(function (id) { return { id: id, name: NAMES[id] || id, count: counts[id] }; })
       .sort(function (a, b) { return b.count - a.count; });
     var mcOrder = [];
-    (mc || []).forEach(function (x) { if (x && x.kind && !counts[x.kind] && mcOrder.indexOf(x.kind) < 0) mcOrder.push(x.kind); });
+    (mc || []).forEach(function (x) { if (x && kindOf(x) && !counts[kindOf(x)] && mcOrder.indexOf(kindOf(x)) < 0) mcOrder.push(kindOf(x)); });
     mcOrder.sort(function (a, b) { return KIND_ORDER.indexOf(a) - KIND_ORDER.indexOf(b); });
     kinds = kinds.concat(mcOrder.map(function (id) { return { id: id, name: NAMES[id] || id, count: 0 }; }));
     if (!kinds.length) return { kinds: [], kind: null, from: null, rows: [] };
@@ -60,11 +65,12 @@
     var kind = known ? opts.kind : kinds[0].id, fromMc = !counts[kind];
     var want = numsOf(opts.size);
     var rows = ((fromMc ? mc : offers) || []).map(function (x, i) { return { x: x, i: i }; }).filter(function (p) {
-      if (!p.x || p.x.kind !== kind) return false;
+      if (!p.x || kindOf(p.x) !== kind) return false;
       var have = numsOf(sizeOf(p.x));
       return want.every(function (n) { return have.indexOf(n) >= 0; });
     }).map(function (p) { return rowOf(p.x, p.i, fromMc); }).sort(function (a, b) {
-      return cmpNums(a.nums, b.nums) || (a.price === null) - (b.price === null) || (a.price || 0) - (b.price || 0);
+      // У цен МС неконд и уценка — в конце своего размера: иначе первой стоит самая дешёвая некондиция
+      return cmpNums(a.nums, b.nums) || (fromMc ? !!a.special - !!b.special : 0) || (a.price === null) - (b.price === null) || (a.price || 0) - (b.price || 0);
     });
     rows.forEach(function (r) { delete r.nums; });
     return { kinds: kinds, kind: kind, from: fromMc ? 'mc' : 'offer', rows: rows };

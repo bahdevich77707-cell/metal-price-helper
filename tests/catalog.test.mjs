@@ -101,6 +101,28 @@ describe('Что есть в СП: виды и позиции', () => {
     assert.ok(r.rows.every((x) => !x.mc));
   });
 
+  // Андрей 2026-12-19: в СП была только гладкая «Арматура А1 14мм» — кнопка «Арматура» показывала её, рифлёной А500 из МС не было видно.
+  // Арматура — две кнопки: рифлёная (А500С, А400, А3, без класса) и гладкая (А1, А240)
+  test('арматура: рифлёная и гладкая — разные кнопки; рифлёной нет в СП — цены МС', () => {
+    const offers = [sp('rebar:14', 'Арматура 14', 39500, 1.42, MT, { grade: 'А1' })];
+    const mc = [mcIt('rebar:12', 'Арматура 12', 52000, 0, { grade: 'кл А3 А400;500' }), mcIt('rebar:10', 'Арматура 10', 60000, 1, { grade: 'кл А1 А240' })];
+    const r = C.build(offers, {}, mc);
+    assert.deepEqual(r.kinds.map((k) => [k.id, k.name, k.count]),
+      [['rebar-smooth', 'Арматура А240 (гладкая)', 1], ['rebar', 'Арматура А500 (рифлёная)', 0]]);
+    const ribbed = C.build(offers, { kind: 'rebar' }, mc);
+    assert.equal(ribbed.from, 'mc');
+    assert.deepEqual(ribbed.rows.map((x) => x.name), ['Арматура 12']);
+    assert.deepEqual(C.build(offers, { kind: 'rebar-smooth' }, mc).rows.map((x) => x.name), ['Арматура 14']);
+    assert.equal(C.build([sp('rebar:12', 'Арматура 12', 50000, 2, MMK, { grade: null })], {}, []).kinds[0].id, 'rebar', 'без класса — рифлёная (рядовая А500)');
+  });
+
+  test('цены МС: неконд и уценка — в конце своего размера, а не первыми как самые дешёвые', () => {
+    const mc = [mcIt('rebar:20', 'Арматура 20', 33490, 0, { grade: 'кл А3', special: 'неконд' }), mcIt('rebar:20', 'Арматура 20', 52990, 1, { grade: 'кл А3' }),
+      mcIt('rebar:12', 'Арматура 12', 54000, 2, { grade: 'кл А3', special: 'уценка' })];
+    assert.deepEqual(C.build([], { kind: 'rebar' }, mc).rows.map((x) => [x.name, x.price]),
+      [['Арматура 12', 54000], ['Арматура 20', 52990], ['Арматура 20', 33490]]);
+  });
+
   test('пусто — без ошибок; неизвестный вид — первый по числу', () => {
     assert.deepEqual(C.build([], {}), { kinds: [], kind: null, from: null, rows: [] });
     assert.deepEqual(C.build(null, { kind: 'sheet' }), { kinds: [], kind: null, from: null, rows: [] });
@@ -124,11 +146,15 @@ describe('блок «Что есть в СП» в помощнике', () => {
     assert.match(html, /data-take="' \+ x\.idx \+ '"[^>]*>В заявку<\/button>/);
     const card = html.slice(html.indexOf('function catalogCard('), html.indexOf('function renderCatalog('));
     assert.ok(card.indexOf('cat-main') >= 0 && card.indexOf('cat-more') > card.indexOf('data-take'), 'кнопка — в первой строке карточки, сравнение — во второй');
+    // Андрей 2026-12-19: вход в РБ — на виду, в первой строке рядом с ценой
+    assert.ok(card.indexOf('cat-entry') >= 0 && card.indexOf('cat-entry') < card.indexOf('data-take'), 'вход — в первой строке, перед кнопкой');
     const take = html.slice(html.indexOf('function takeToOrder('), html.indexOf("$('catalog-kinds').addEventListener"));
     assert.ok(take.length > 0, 'есть takeToOrder');
     assert.doesNotMatch(take, /state\.edits = \{\}/, 'правки заявки не сбрасываются');
     assert.match(take, /editsOf\(id\)\.pick = x\.variantId/);
-    assert.match(take, /editsOf\(id\)\.unit = 'т'/, 'единица — тонны: менеджер впишет тонны');
+    assert.match(take, /editsOf\(id\)\.unit = 'т'/, 'единица — тонны');
+    // Андрей 2026-12-19: количество — сразу тоннаж из СП (остаток), менеджер может поправить
+    assert.match(take, /if \(x\.tons !== null\) editsOf\(id\)\.qty = String\(x\.tons\)\.replace\('\.', ','\)/);
     assert.match(take, /cellSelector\(id, 'qty'\)/);
     assert.match(take, /saveOrder\(\)/);
   });
