@@ -76,7 +76,25 @@
     return { kinds: kinds, kind: kind, from: fromMc ? 'mc' : 'offer', rows: rows };
   }
 
-  var api = { build: build };
+  /** Строки заявки (HelperCore.evaluate().rows) → { id варианта: [{ id строки, qty }] } — что из списка уже взято в заявку
+      (выбор строки pickId); удалённые строки не считаются. Для отметки «✓ в заявке» и поля тонн на карточке */
+  function taken(rows) {
+    var out = {};
+    (rows || []).forEach(function (r) {
+      if (!r || r.deleted || !r.pickId) return;
+      (out[r.pickId] = out[r.pickId] || []).push({ id: r.id, qty: r.qty === undefined ? null : r.qty });
+    });
+    return out;
+  }
+
+  /** Расчёт заявки → полоска внизу: { count — позиций металла, tons, sum — вход BYN, если есть позиции с ценой, иначе null } */
+  function summary(r) {
+    var rows = (r && r.rows) || [], t = (r && r.totals) || {};
+    var count = rows.filter(function (x) { return x && !x.deleted && (x.status === 'ok' || x.status === 'unsure'); }).length;
+    return { count: count, tons: t.tons || 0, sum: t.priced ? t.sum : null };
+  }
+
+  var api = { build: build, taken: taken, summary: summary };
   if (isNode) module.exports = api;
   else root.CatalogCore = api;
 })(this);
