@@ -41,3 +41,9 @@ describe('страница сама берёт новую версию', () => {
     assert.match(html, /id="app-update"/);
   });
 });
+
+describe('страницы без маркеров конфликта слияния', () => {
+  for (const page of ['helper.html', 'calc.html', 'index.html', 'dynamics.html']) {
+    test(page, () => assert.doesNotMatch(read(page), /^(?:<<<<<<<|=======|>>>>>>>)(?: |$)/m, 'в ' + page + ' остались маркеры конфликта'));
+  }
+});

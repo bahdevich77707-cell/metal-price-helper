@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
-<meta name="app-version" content="9ae4e5b2f4">
+<meta name="app-version" content="7d0dadab04">
 <title>Помощник менеджера: вход в РБ — БелСтальИмпорт</title>
 <style>
 :root {
@@ -118,6 +118,7 @@ tr.match-row > td { padding: 0 6px 12px; }
 .file-name { color: var(--muted); font-size: .875rem; }
 .empty { color: var(--muted); }
 .n { display: none; }
+.take { min-height: 36px; padding: 4px 12px; margin-top: 6px; font-size: .875rem; }
 .kinds { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; }
 .kind { min-height: 44px; padding: 6px 14px; font: inherit; color: var(--brand); background: var(--bg); border: 1px solid var(--brand); border-radius: 999px; cursor: pointer; }
 .kind[aria-pressed="true"] { color: #fff; background: var(--brand); }
@@ -430,7 +431,7 @@ footer { padding: 24px 0 40px; }
 <script src="scan-reader.js?v=8c18e1abc7"></script>
 <script src="variants-core.js?v=548e2fe478"></script>
 <script src="deals-core.js?v=734302cc47"></script>
-<script src="catalog-core.js?v=02666d1a97"></script>
+<script src="catalog-core.js?v=a2edc935f1"></script>
 <script src="history-core.js?v=ebdca9ebce"></script>
 <script src="quote-core.js?v=d64f5ea200"></script>
 <script>
@@ -1391,10 +1392,11 @@ footer { padding: 24px 0 40px; }
   ['deal-supplier', 'deal-all'].forEach(function (id) { $(id).addEventListener('change', function () { renderDeals(); }); });
 
   // Что есть в СП: все позиции СП выбранного вида металла — ядро отбирает и сортирует, страница показывает
-  var catalogKind = null;
+  var catalogKind = null, lastCatalog = { rows: [] };
   function renderCatalog() {
     var c = window.CatalogCore.build(state.sources.offers, { kind: catalogKind, size: $('catalog-size').value });
     catalogKind = c.kind;
+    lastCatalog = c;
     var total = c.kinds.reduce(function (n, k) { return n + k.count; }, 0);
     $('catalog-badge').textContent = total ? '(' + total + ')' : '';
     $('catalog-kinds').innerHTML = c.kinds.map(function (k) {
@@ -1421,9 +1423,32 @@ footer { padding: 24px 0 40px; }
         '<td class="num" data-label="СП, ₽/т">' + (x.price === null ? esc(x.priceNote || '—') : fmt(x.price, 0)) + '</td>' +
         '<td class="num" data-label="МС, ₽/т">' + money0(d.mcPrice) + vs + (noMc ? '<span class="src">' + esc(noMc) + '</span>' : '') + '</td>' +
         '<td class="num" data-label="Вход СП / МС, BYN/т">' + money0(d.entryOffer) + ' / ' + money0(d.entryMc) +
-        (d.diffByn === null || d.diffByn === undefined ? '' : '<span class="src">разница ' + (d.diffByn > 0 ? '+' : d.diffByn < 0 ? '−' : '') + fmt(Math.abs(d.diffByn), 0) + '</span>') + '</td></tr>';
+        (d.diffByn === null || d.diffByn === undefined ? '' : '<span class="src">разница ' + (d.diffByn > 0 ? '+' : d.diffByn < 0 ? '−' : '') + fmt(Math.abs(d.diffByn), 0) + '</span>') +
+        (x.variantId && x.price !== null ? '<button class="btn secondary take" type="button" data-take="' + x.idx + '">В заявку</button>' : '') + '</td></tr>';
     }).join('') : '<tr><td colspan="7" class="empty">' + (c.kind ? 'Такого размера в СП нет — очистите поле «Размер».' : 'Загрузите источники цен — тогда здесь появятся позиции СП.') + '</td></tr>';
   }
+  // «В заявку» (Андрей 2026-12-18): позиция СП дописывается в конец заявки без количества — тонны впишет менеджер.
+  // Строки заявки привязаны к номеру строки текста, поэтому строка в конце не сдвигает прежние правки; в расчёт ставится
+  // именно это предложение (как «Взять в расчёт» под позицией). Неразобранный текст в поле не теряется — строка дописывается и туда
+  function takeToOrder(x) {
+    var before = state.text || '', field = $('text').value;
+    state.text = (before.replace(/\s+$/, '') ? before.replace(/\s+$/, '') + '\n' : '') + x.line;
+    $('text').value = field === before ? state.text : (field.replace(/\s+$/, '') ? field.replace(/\s+$/, '') + '\n' : '') + x.line;
+    var rows = H.evaluate(state).rows, id = rows.length ? rows[rows.length - 1].id : null;
+    if (id === null) return;
+    editsOf(id).pick = x.variantId;
+    editsOf(id).unit = 'т';
+    saveOrder();
+    renderRows();
+    var qty = document.querySelector(cellSelector(id, 'qty'));
+    if (qty) { qty.scrollIntoView({ block: 'center' }); qty.focus(); }
+  }
+  $('catalog').addEventListener('click', function (e) {
+    var b = e.target.closest('button[data-take]');
+    if (!b) return;
+    var x = lastCatalog.rows.filter(function (r) { return String(r.idx) === b.getAttribute('data-take'); })[0];
+    if (x) takeToOrder(x);
+  });
   $('catalog-kinds').addEventListener('click', function (e) {
     var b = e.target.closest('button[data-kind]');
     if (!b) return;
