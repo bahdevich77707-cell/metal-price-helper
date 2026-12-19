@@ -384,12 +384,15 @@
       })[0] || null;
     }
     var viaMc = edit.priceFrom === 'mc-price' && row.mcPrice;
-    var chosen = typed ? null : pickedV ? pickedV.item : found.offer && !viaMc ? found.offer : found.mc;
+    // Вариант может склеивать одинаковые строки одного файла (тот же товар и цена, разные остатки): в расчёте — именно выбранная
+    // строка, с её остатком (Андрей 2026-12-19: «В заявку» у второй такой строки цеплялся к первой)
+    var pickedItem = pickedV ? pickedV.items.filter(function (i) { return itemId(i) === String(edit.pick); })[0] || pickedV.item : null;
+    var chosen = typed ? null : pickedItem ? pickedItem : found.offer && !viaMc ? found.offer : found.mc;
     var chosenView = chosen && view(chosen);
     var price = typed || (chosen ? autoPrice(chosenView, chosen.source && chosen.source.type === 'offer' ? 'offer' : 'mc-price') : null);
     row.pickMissing = !typed && !!edit.pick && !pickedV;
     row.pickNote = pickedV ? pickNoteFor(pickedV, row) : row.pickMissing ? PICK_MISSING : null;
-    row.pickId = pickedV ? itemId(pickedV.item) : null;
+    row.pickId = pickedItem ? itemId(pickedItem) : null;
     // Остаток СП меньше нужного — цена на всё количество не обещана (у выбранного предложения — его остаток)
     row.stockNote = price && price.source === 'offer' && chosenView.tons !== null && row.tons !== null && chosenView.tons < row.tons
       ? 'в СП только ' + commaDecimal(round3(chosenView.tons)) + ' т' : null;

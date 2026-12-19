@@ -64,7 +64,9 @@ describe('КП: НДС 20 % по строкам, итоги — суммы ст�
 
   test('итоги: сумма 8 129,00, НДС 1 625,80, всего 9 754,80; тонны 3,332', () => {
     const q = build(SAMPLE());
-    assert.deepEqual(q.totals, { tons: 3.332, sum: 8129, vat: 1625.8, total: 9754.8, count: 3 });
+    const { profit, margin, ...rest } = q.totals;
+    assert.deepEqual(rest, { tons: 3.332, sum: 8129, vat: 1625.8, total: 9754.8, count: 3 });
+    assert.equal(typeof profit, "number");
   });
 
   test('суммы прописью для итогов', () => {

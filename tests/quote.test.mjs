@@ -36,7 +36,9 @@ describe('QuoteCore.build: цена клиенту = вход + наценка, 
     assert.equal(x.included, true);
     assert.equal(x.why.replace(/ /g, ' '), 'Вход 2 832 + 10 % = 3 115,2 → 3 120 BYN/т');
     // НДС 20 % (2026-12-17): 46 800 × 0,2 = 9 360; всего 56 160
-    assert.deepEqual(q.totals, { tons: 15, sum: 46800, vat: 9360, total: 56160, count: 1 });
+    // Прибыль (Андрей 2026-12-19): (цена клиенту − вход) × тонны = (3 120 − 2 832) × 15 = 4 320; маржа — от продажи: 4 320 / 46 800 = 9,2 %
+    assert.equal(x.profit, 4320);
+    assert.deepEqual(q.totals, { tons: 15, sum: 46800, vat: 9360, total: 56160, count: 1, profit: 4320, margin: 9.2 });
   });
 
   test('округление — всегда вверх до 10: наценка не ниже заданной; ровное число не трогается', () => {
@@ -200,5 +202,22 @@ describe('имя файла КП', () => {
     const name = Q.fileName({ number: '1', client: 'А'.repeat(300), date: '18.12.2026' });
     assert.ok(name.length <= 120, String(name.length));
     assert.ok(name.endsWith('18.12.2026'));
+  });
+});
+
+// Андрей 2026-12-19: при сборке КП видеть прибыль от прихода; поле «Доставка» — выбором, а не вписывать руками
+describe('КП: прибыль и доставка выбором', () => {
+  test('прибыль строки и итог только по позициям в КП; без позиций — 0 и маржа null', () => {
+    const r = evaluate(ONE + '\n' + TWO, BOTH_PRICE);
+    const q = Q.build(r, { rows: { 1: { off: true } } }, opts());
+    assert.equal(q.totals.profit, q.items[0].profit);
+    const none = Q.build(r, { rows: { 0: { off: true }, 1: { off: true } } }, opts());
+    assert.equal(none.totals.profit, 0);
+    assert.equal(none.totals.margin, null);
+  });
+
+  test('варианты доставки — в настройках; первый — «Доставка включена»', () => {
+    assert.ok(Array.isArray(SETTINGS.quoteDeliveryOptions) && SETTINGS.quoteDeliveryOptions.length >= 3);
+    assert.equal(SETTINGS.quoteDeliveryOptions[0], SETTINGS.quoteTerms.delivery);
   });
 });

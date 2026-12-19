@@ -189,6 +189,19 @@ describe('блок «Что есть в СП» в помощнике', () => {
     assert.match(html, /\$\('catalog'\)\.addEventListener\('input'/);
   });
 
+  // Андрей 2026-12-19: прибыль видна при сборке КП — в таблице КП, итоге КП и полоске заявки; доставка в КП — выбором
+  test('прибыль: колонка в КП, строка итога, полоска; доставка — список с «Другое»', () => {
+    assert.match(html, /<th class="num">Прибыль, BYN<\/th><\/tr><\/thead>\s*<tbody id="quote-rows">/);
+    assert.match(html, /data-label="Прибыль, BYN">' \+ numberOrDash\(x\.profit, 0\)/);
+    assert.match(html, /'Прибыль ' \+ fmt\(q\.totals\.profit, 0\) \+ ' BYN'/);
+    const bar = html.slice(html.indexOf('function updateOrderBar('), html.indexOf("$('order-bar-go')"));
+    assert.match(bar, /quoteOf\(/);
+    assert.match(bar, /прибыль/);
+    assert.match(html, /<select id="quote-delivery-pick"/);
+    assert.match(html, /quoteDeliveryOptions/);
+    assert.match(html, /<option value="other"[^>]*>Другое — вписать<\/option>|value="other"' \+ \(dPick === 'other' \? ' selected' : ''\) \+ '>Другое — вписать<\/option>/);
+  });
+
   test('пересчёт при новых источниках, курсе и при смене вида и размера; вход и МС — из DealsCore', () => {
     assert.match(html, /CatalogCore\.build\(state\.sources\.offers/);
     const deals = html.slice(html.indexOf('function renderDeals('), html.indexOf("$('deal-tons').value"));
