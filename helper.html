@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
-<meta name="app-version" content="578a60535d">
+<meta name="app-version" content="5a1668cec1">
 <title>Помощник менеджера: вход в РБ — БелСтальИмпорт</title>
 <style>
 :root {
@@ -1448,7 +1448,7 @@ footer { padding: 24px 0 40px; }
         return '<input type="text" inputmode="decimal" autocomplete="off" data-cat-qty="' + row.id + '" value="' + esc(typed !== undefined ? typed : row.qty === null ? '' : fmt(row.qty, 3)) +
           '" aria-label="Тонны в заявке: ' + esc(x.name) + '">';
       }).join('') + ' т</label>' : '') +
-      (x.variantId && x.price !== null ? '<button class="btn secondary take" type="button" data-take="' + x.idx + '">' + (t && t.length ? 'Ещё раз' : 'В заявку') + '</button>' : '') + '</div>' +
+      (x.variantId && x.price !== null && !(t && t.length) ? '<button class="btn secondary take" type="button" data-take="' + x.idx + '">В заявку</button>' : '') + '</div>' +
       '<div class="cat-more">' + more.join(' · ') + '</div>' +
       '<div class="cat-src">' + esc(x.text) + (d.mcText ? ' · МС: ' + esc(d.mcText) : '') + '</div>' +
       (d.cutStd ? '<span class="cut">раскрой в СП: <strong>' + esc(d.cutOffer || 'не указан') + '</strong> · стандарт: <strong>' + esc(d.cutStd) + '</strong></span>' : '') +

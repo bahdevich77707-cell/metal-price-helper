@@ -158,7 +158,8 @@ describe('блок «Что есть в СП» в помощнике', () => {
     assert.doesNotMatch(html, /<tbody id="catalog">/);
   });
   test('кнопка «В заявку»: дописывает строку в конец, не сбрасывая правки, выбирает предложение; после — отметка в списке', () => {
-    assert.match(html, /data-take="' \+ x\.idx \+ '">' \+ \(t && t\.length \? 'Ещё раз' : 'В заявку'\) \+ '<\/button>/);
+    // Андрей 2026-12-19: «Зачем задваивать? Выбрали и всё» — у взятой позиции кнопки нет, только «✓ в заявке» и тонны
+    assert.match(html, /\(x\.variantId && x\.price !== null && !\(t && t\.length\) \? '<button class="btn secondary take" type="button" data-take="' \+ x\.idx \+ '">В заявку<\/button>'/);
     const card = html.slice(html.indexOf('function catalogCard('), html.indexOf('function renderCatalog('));
     assert.ok(card.indexOf('cat-main') >= 0 && card.indexOf('cat-more') > card.indexOf('data-take'), 'кнопка — в первой строке карточки, сравнение — во второй');
     // Андрей 2026-12-19: вход в РБ — на виду, в первой строке рядом с ценой
@@ -182,7 +183,7 @@ describe('блок «Что есть в СП» в помощнике', () => {
     const card = html.slice(html.indexOf('function catalogCard('), html.indexOf('function renderCatalog('));
     assert.match(card, /data-cat-qty="/);
     assert.match(card, /✓ в заявке/);
-    assert.match(card, /'Ещё раз'/);
+    assert.doesNotMatch(card, /Ещё раз/);
     const nums = html.slice(html.indexOf('function renderNumbers('), html.indexOf('function renderNumbers(') + 6000);
     assert.match(nums, /updateOrderBar\(r\)/);
     assert.match(html, /\$\('catalog'\)\.addEventListener\('input'/);
