@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
-<meta name="app-version" content="4b3f9c0811">
+<meta name="app-version" content="578a60535d">
 <title>Помощник менеджера: вход в РБ — БелСтальИмпорт</title>
 <style>
 :root {
@@ -125,6 +125,14 @@ tr.match-row > td { padding: 0 6px 12px; }
 .cat-name { font-weight: 600; }
 .cat-grade, .cat-tons { color: var(--muted); }
 .cat-price { margin-left: auto; font-weight: 700; white-space: nowrap; }
+.order-bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 50; background: var(--bg); border-top: 2px solid var(--brand); box-shadow: 0 -4px 12px rgba(23,47,71,.12); }
+.order-bar .container { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; padding-top: 8px; padding-bottom: 8px; }
+.order-bar #order-bar-text { font-weight: 700; }
+.order-bar #order-bar-go { margin-left: auto; min-height: 44px; }
+body.has-order-bar { padding-bottom: 80px; }
+.cat-taken { color: #1B6E3A; font-weight: 700; white-space: nowrap; }
+.cat-qty { display: inline-flex; align-items: center; gap: 4px; }
+.cat-qty input { width: 90px; min-height: 40px; padding: 4px 8px; text-align: right; }
 .cat-entry { font-weight: 700; color: var(--brand); white-space: nowrap; }
 .cat-more { font-size: .9375rem; margin-top: 2px; }
 .cat-src { font-size: .8125rem; color: var(--muted); overflow-wrap: anywhere; }
@@ -407,6 +415,8 @@ footer { padding: 24px 0 40px; }
     </div>
   </details>
 </main>
+<div class="order-bar" id="order-bar" role="status" hidden><div class="container"><span id="order-bar-text"></span>
+  <span class="muted" id="order-bar-msg"></span><button class="btn" type="button" id="order-bar-go">К заявке и КП ↑</button></div></div>
 
 <footer class="container muted">БелСтальИмпорт · внутренний пилот.</footer>
 
@@ -436,7 +446,7 @@ footer { padding: 24px 0 40px; }
 <script src="scan-reader.js?v=8c18e1abc7"></script>
 <script src="variants-core.js?v=548e2fe478"></script>
 <script src="deals-core.js?v=734302cc47"></script>
-<script src="catalog-core.js?v=813c2df900"></script>
+<script src="catalog-core.js?v=f69abb74b8"></script>
 <script src="history-core.js?v=ebdca9ebce"></script>
 <script src="quote-core.js?v=d64f5ea200"></script>
 <script>
@@ -771,6 +781,9 @@ footer { padding: 24px 0 40px; }
     });
     saveMemory(r);
     saveOrder(r);
+    // Полоска заявки внизу и отметки «✓ в заявке» в списке СП — по свежему расчёту; пока менеджер пишет тонны на карточке, список не перерисовываем
+    updateOrderBar(r);
+    if ($('catalog-card').open && !$('catalog').contains(document.activeElement)) renderCatalog(r);
     if (r.rate !== dealsRate) renderDeals(r.rate);
     // «Скопировано» относится к прежним цифрам — после любой правки его нет
     $('copy').hidden = !r.copy;
@@ -1400,7 +1413,8 @@ footer { padding: 24px 0 40px; }
   var catalogKind = null, lastCatalog = { rows: [] };
   // Карточка позиции (Андрей 2026-12-19: таблицу приходилось прокручивать вправо до «В заявку»): первая строка — что нужно
   // во время звонка (название, марка, остаток, цена, кнопка), вторая — поставщик, сравнение с МС и вход, ниже — исходная строка
-  function catalogCard(x, d) {
+  // t — строки заявки, где выбрано это предложение (CatalogCore.taken): отметка «✓ в заявке» и поле тонн, связанное со строкой
+  function catalogCard(x, d, t) {
     var money0 = function (v) { return v === null || v === undefined ? '—' : fmt(v, 0); };
     var price = x.price === null ? esc(x.priceNote || 'цена не указана') : fmt(x.price, 0) + ' ₽/т';
     var who = (x.fileUrl ? '<a href="' + esc(x.fileUrl) + '" target="_blank" rel="noopener">' + esc(x.supplier) + '</a>' : esc(x.supplier)) +
@@ -1429,14 +1443,20 @@ footer { padding: 24px 0 40px; }
       '<span class="cat-price">' + price + '</span>' +
       // Вход в РБ — на виду, рядом с ценой (Андрей 2026-12-19)
       (entry === null || entry === undefined ? '' : '<span class="cat-entry">вход ' + money0(entry) + ' BYN/т</span>') +
-      (x.variantId && x.price !== null ? '<button class="btn secondary take" type="button" data-take="' + x.idx + '">В заявку</button>' : '') + '</div>' +
+      (t && t.length ? '<span class="cat-taken">✓ в заявке</span><label class="cat-qty">' + t.map(function (row) {
+        var typed = state.edits[row.id] && state.edits[row.id].qty;
+        return '<input type="text" inputmode="decimal" autocomplete="off" data-cat-qty="' + row.id + '" value="' + esc(typed !== undefined ? typed : row.qty === null ? '' : fmt(row.qty, 3)) +
+          '" aria-label="Тонны в заявке: ' + esc(x.name) + '">';
+      }).join('') + ' т</label>' : '') +
+      (x.variantId && x.price !== null ? '<button class="btn secondary take" type="button" data-take="' + x.idx + '">' + (t && t.length ? 'Ещё раз' : 'В заявку') + '</button>' : '') + '</div>' +
       '<div class="cat-more">' + more.join(' · ') + '</div>' +
       '<div class="cat-src">' + esc(x.text) + (d.mcText ? ' · МС: ' + esc(d.mcText) : '') + '</div>' +
       (d.cutStd ? '<span class="cut">раскрой в СП: <strong>' + esc(d.cutOffer || 'не указан') + '</strong> · стандарт: <strong>' + esc(d.cutStd) + '</strong></span>' : '') +
       (notes.length ? '<span class="why">' + notes.map(function (n) { return /^марка в СП не указана/.test(n) ? '<span class="bad">' + esc(n) + '</span>' : esc(n); }).join(' · ') + '</span>' : '') +
       '</div>';
   }
-  function renderCatalog() {
+  function renderCatalog(r) {
+    var takenMap = window.CatalogCore.taken((r || H.evaluate(state)).rows);
     var c = window.CatalogCore.build(state.sources.offers, { kind: catalogKind, size: $('catalog-size').value }, state.sources.mc);
     catalogKind = c.kind;
     lastCatalog = c;
@@ -1450,7 +1470,7 @@ footer { padding: 24px 0 40px; }
       : 'Показано позиций: ' + c.rows.length + '.';
     var deal = {};
     ((catalogDeals && catalogDeals.rows) || []).forEach(function (d) { deal[d.id] = d; });
-    $('catalog').innerHTML = c.rows.length ? c.rows.map(function (x) { return catalogCard(x, x.mc ? {} : deal[x.idx] || {}); }).join('')
+    $('catalog').innerHTML = c.rows.length ? c.rows.map(function (x) { return catalogCard(x, x.mc ? {} : deal[x.idx] || {}, x.variantId ? takenMap[x.variantId] : null); }).join('')
       : '<p class="empty">' + (c.kind ? 'Такого размера нет — очистите поле «Размер».' : 'Загрузите источники цен — тогда здесь появятся позиции СП.') + '</p>';
   }
   // «В заявку» (Андрей 2026-12-18): позиция СП дописывается в конец заявки без количества — тонны впишет менеджер.
@@ -1468,9 +1488,31 @@ footer { padding: 24px 0 40px; }
     if (x.tons !== null) editsOf(id).qty = String(x.tons).replace('.', ',');
     saveOrder();
     renderRows();
-    var qty = document.querySelector(cellSelector(id, 'qty'));
-    if (qty) { qty.scrollIntoView({ block: 'center' }); qty.focus(); }
+    // Страница остаётся в списке СП (Андрей 2026-12-19): позиция отмечена «✓ в заявке», внизу — полоска заявки
+    renderCatalog();
+    $('order-bar-msg').textContent = 'Добавлено: ' + x.name + (x.tons !== null ? ' — ' + fmt(x.tons, 3) + ' т' : ' — впишите тонны');
   }
+  // Полоска внизу: видна, пока открыт список СП и в заявке есть металл
+  function updateOrderBar(r) {
+    var sm = window.CatalogCore.summary(r || H.evaluate(state)), show = $('catalog-card').open && sm.count > 0;
+    $('order-bar').hidden = !show;
+    document.body.classList.toggle('has-order-bar', show);
+    if (!show) return;
+    $('order-bar-text').textContent = 'В заявке: ' + sm.count + ' ' + (sm.count % 10 === 1 && sm.count % 100 !== 11 ? 'позиция'
+      : sm.count % 10 >= 2 && sm.count % 10 <= 4 && (sm.count % 100 < 12 || sm.count % 100 > 14) ? 'позиции' : 'позиций') +
+      ' · ' + fmt(sm.tons, 3) + ' т' + (sm.sum === null ? '' : ' · ' + fmt(sm.sum, 0) + ' BYN');
+  }
+  $('order-bar-go').addEventListener('click', function () { $('rows').closest('.card').scrollIntoView({ block: 'start' }); });
+  $('catalog-card').addEventListener('toggle', function () { if ($('catalog-card').open) renderCatalog(); updateOrderBar(); });
+  // Тонны на карточке — это количество строки заявки: правка сразу пересчитывает заявку и полоску
+  $('catalog').addEventListener('input', function (e) {
+    var id = e.target.getAttribute && e.target.getAttribute('data-cat-qty');
+    if (id === null || id === undefined) return;
+    editsOf(id).qty = e.target.value;
+    editsOf(id).unit = 'т';
+    $('order-bar-msg').textContent = '';
+    renderRows();
+  });
   $('catalog').addEventListener('click', function (e) {
     var b = e.target.closest('button[data-take]');
     if (!b) return;

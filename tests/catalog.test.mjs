@@ -123,6 +123,21 @@ describe('Что есть в СП: виды и позиции', () => {
       [['Арматура 12', 54000], ['Арматура 20', 52990], ['Арматура 20', 33490]]);
   });
 
+  // Андрей 2026-12-19: вернувшись в список, видеть, что уже взято; тонны править прямо на карточке
+  test('taken: какие предложения уже в заявке — по выбору строки (pickId), удалённые не считаются', () => {
+    const rows = [{ id: 0, pickId: 'F1:7', qty: 0.77, deleted: false }, { id: 3, pickId: 'F1:7', qty: 2, deleted: false },
+      { id: 4, pickId: 'M:1', qty: null, deleted: true }, { id: 5, pickId: null, qty: 1 }];
+    assert.deepEqual(C.taken(rows), { 'F1:7': [{ id: 0, qty: 0.77 }, { id: 3, qty: 2 }] });
+    assert.deepEqual(C.taken(null), {});
+  });
+
+  test('summary для полоски: позиции металла, тонны, сумма (если всё с ценой)', () => {
+    const r = { rows: [{ status: 'ok', deleted: false }, { status: 'header' }, { status: 'ok', deleted: true }, { status: 'ok', deleted: false }],
+      totals: { tons: 6.3, sum: 18420, priced: 2, recognized: 2, noWeight: 0 } };
+    assert.deepEqual(C.summary(r), { count: 2, tons: 6.3, sum: 18420 });
+    assert.deepEqual(C.summary({ rows: [], totals: { tons: 0, sum: 0, priced: 0, recognized: 0, noWeight: 0 } }), { count: 0, tons: 0, sum: null });
+  });
+
   test('пусто — без ошибок; неизвестный вид — первый по числу', () => {
     assert.deepEqual(C.build([], {}), { kinds: [], kind: null, from: null, rows: [] });
     assert.deepEqual(C.build(null, { kind: 'sheet' }), { kinds: [], kind: null, from: null, rows: [] });
@@ -142,8 +157,8 @@ describe('блок «Что есть в СП» в помощнике', () => {
     assert.match(html, /<div class="cat-list" id="catalog"/);
     assert.doesNotMatch(html, /<tbody id="catalog">/);
   });
-  test('кнопка «В заявку»: дописывает строку в конец, не сбрасывая правки, выбирает предложение, ставит курсор в количество', () => {
-    assert.match(html, /data-take="' \+ x\.idx \+ '"[^>]*>В заявку<\/button>/);
+  test('кнопка «В заявку»: дописывает строку в конец, не сбрасывая правки, выбирает предложение; после — отметка в списке', () => {
+    assert.match(html, /data-take="' \+ x\.idx \+ '">' \+ \(t && t\.length \? 'Ещё раз' : 'В заявку'\) \+ '<\/button>/);
     const card = html.slice(html.indexOf('function catalogCard('), html.indexOf('function renderCatalog('));
     assert.ok(card.indexOf('cat-main') >= 0 && card.indexOf('cat-more') > card.indexOf('data-take'), 'кнопка — в первой строке карточки, сравнение — во второй');
     // Андрей 2026-12-19: вход в РБ — на виду, в первой строке рядом с ценой
@@ -155,8 +170,22 @@ describe('блок «Что есть в СП» в помощнике', () => {
     assert.match(take, /editsOf\(id\)\.unit = 'т'/, 'единица — тонны');
     // Андрей 2026-12-19: количество — сразу тоннаж из СП (остаток), менеджер может поправить
     assert.match(take, /if \(x\.tons !== null\) editsOf\(id\)\.qty = String\(x\.tons\)\.replace\('\.', ','\)/);
-    assert.match(take, /cellSelector\(id, 'qty'\)/);
+    assert.match(take, /renderCatalog\(\)/, 'страница остаётся в списке, позиция отмечена');
     assert.match(take, /saveOrder\(\)/);
+  });
+
+  test('полоска заявки внизу и поле тонн на карточке; «В заявку» не уводит страницу', () => {
+    assert.match(html, /<div class="order-bar" id="order-bar" role="status" hidden>/);
+    assert.match(html, /<button class="btn" type="button" id="order-bar-go">К заявке и КП ↑<\/button>/);
+    const take = html.slice(html.indexOf('function takeToOrder('), html.indexOf('function updateOrderBar('));
+    assert.doesNotMatch(take, /scrollIntoView/, 'страница остаётся в списке СП');
+    const card = html.slice(html.indexOf('function catalogCard('), html.indexOf('function renderCatalog('));
+    assert.match(card, /data-cat-qty="/);
+    assert.match(card, /✓ в заявке/);
+    assert.match(card, /'Ещё раз'/);
+    const nums = html.slice(html.indexOf('function renderNumbers('), html.indexOf('function renderNumbers(') + 6000);
+    assert.match(nums, /updateOrderBar\(r\)/);
+    assert.match(html, /\$\('catalog'\)\.addEventListener\('input'/);
   });
 
   test('пересчёт при новых источниках, курсе и при смене вида и размера; вход и МС — из DealsCore', () => {
