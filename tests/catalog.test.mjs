@@ -71,9 +71,39 @@ describe('Что есть в СП: виды и позиции', () => {
     assert.equal(b.variantId, null, 'нет файла — нечего выбирать, кнопки не будет');
   });
 
+  // Андрей 2026-12-19: кнопки — все виды, что есть в прайсе МС, даже если в СП их нет; пустой вид — позиции МС (ответить клиенту по рынку)
+  const MCSRC = { type: 'mc', label: 'Прайс МС', date: '2026-12-18', fileId: 'M', fileName: 'metserv.zip' };
+  const mcIt = (key, name, price, i, extra = {}) => ({ key, kind: key.split(':')[0].replace(/-zinc$/, ''), name, grade: 'Ст3', price, text: 'МС: ' + name,
+    source: MCSRC, fileIdx: i, ...extra });
+  const MC = [mcIt('beam:20Б1', 'Двутавр 20Б1', 89990, 0), mcIt('beam:16Б1', 'Двутавр 16Б1', 91990, 1), mcIt('sheet:6 мм', 'Лист 6 мм', 58490, 2),
+    mcIt('hex:24', 'Шестигранник 24', 120000, 3)];
+
+  test('кнопки: сначала виды из СП по числу, потом виды МС, которых в СП нет, — с нулём', () => {
+    const r = C.build(OFFERS.filter((x) => x.kind !== 'beam'), {}, MC);
+    assert.deepEqual(r.kinds.map((k) => [k.id, k.count]), [['sheet', 4], ['channel', 1], ['beam', 0], ['hex', 0]]);
+    assert.equal(r.kind, 'sheet');
+    assert.equal(r.from, 'offer');
+  });
+
+  test('вид без СП — позиции МС: источник МС, сортировка по размеру, id варианта МС, строка для заявки', () => {
+    const r = C.build(OFFERS.filter((x) => x.kind !== 'beam'), { kind: 'beam' }, MC);
+    assert.equal(r.kind, 'beam');
+    assert.equal(r.from, 'mc');
+    assert.deepEqual(r.rows.map((x) => [x.name, x.price, x.supplier, x.variantId, x.mc]),
+      [['Двутавр 16Б1', 91990, 'Прайс МС', 'M:1', true], ['Двутавр 20Б1', 89990, 'Прайс МС', 'M:0', true]]);
+    assert.equal(r.rows[0].line, 'Двутавр 16Б1 Ст3');
+    assert.equal(C.build([], { kind: 'beam', size: '20' }, MC).rows.length, 1);
+  });
+
+  test('в СП вид есть — позиции МС не подмешиваются', () => {
+    const r = C.build(OFFERS, { kind: 'sheet' }, MC);
+    assert.equal(r.from, 'offer');
+    assert.ok(r.rows.every((x) => !x.mc));
+  });
+
   test('пусто — без ошибок; неизвестный вид — первый по числу', () => {
-    assert.deepEqual(C.build([], {}), { kinds: [], kind: null, rows: [] });
-    assert.deepEqual(C.build(null, { kind: 'sheet' }), { kinds: [], kind: null, rows: [] });
+    assert.deepEqual(C.build([], {}), { kinds: [], kind: null, from: null, rows: [] });
+    assert.deepEqual(C.build(null, { kind: 'sheet' }), { kinds: [], kind: null, from: null, rows: [] });
     assert.equal(C.build(OFFERS, { kind: 'rebar' }).kind, 'sheet');
   });
 });
@@ -86,10 +116,14 @@ describe('блок «Что есть в СП» в помощнике', () => {
     assert.doesNotMatch(html, /<details[^>]*id="catalog-card"[^>]*\sopen/);
     assert.match(html, /id="catalog-kinds"/);
     assert.match(html, /<input[^>]*id="catalog-size"[^>]*inputmode="decimal"/);
-    assert.match(html, /<tbody id="catalog">/);
+    // Андрей 2026-12-19: таблицу приходилось прокручивать вправо до «В заявку» — теперь карточки в две строки, без таблицы
+    assert.match(html, /<div class="cat-list" id="catalog"/);
+    assert.doesNotMatch(html, /<tbody id="catalog">/);
   });
   test('кнопка «В заявку»: дописывает строку в конец, не сбрасывая правки, выбирает предложение, ставит курсор в количество', () => {
     assert.match(html, /data-take="' \+ x\.idx \+ '"[^>]*>В заявку<\/button>/);
+    const card = html.slice(html.indexOf('function catalogCard('), html.indexOf('function renderCatalog('));
+    assert.ok(card.indexOf('cat-main') >= 0 && card.indexOf('cat-more') > card.indexOf('data-take'), 'кнопка — в первой строке карточки, сравнение — во второй');
     const take = html.slice(html.indexOf('function takeToOrder('), html.indexOf("$('catalog-kinds').addEventListener"));
     assert.ok(take.length > 0, 'есть takeToOrder');
     assert.doesNotMatch(take, /state\.edits = \{\}/, 'правки заявки не сбрасываются');
@@ -104,7 +138,9 @@ describe('блок «Что есть в СП» в помощнике', () => {
     const deals = html.slice(html.indexOf('function renderDeals('), html.indexOf("$('deal-tons').value"));
     assert.match(deals, /catalogDeals = window\.DealsCore\.build\(state\.sources, rate, S, \{\}\)/);
     assert.match(deals, /renderCatalog\(\)/);
-    assert.match(html, /<th class="num">МС, ₽\/т<\/th><th class="num">Вход СП \/ МС, BYN\/т<\/th><\/tr><\/thead>\s*<tbody id="catalog">/);
+    assert.match(html, /CatalogCore\.build\(state\.sources\.offers, \{ kind: catalogKind, size: \$\('catalog-size'\)\.value \}, state\.sources\.mc\)/);
+    assert.match(html, /В СП нет — цены Металл Сервиса/);
+    assert.match(html, /H\.entryByn\(x\.price, catalogFor\.rate, S\)/, 'вход у строк МС — по той же формуле');
     assert.match(html, /\$\('catalog-size'\)\.addEventListener\('input'/);
   });
 });
