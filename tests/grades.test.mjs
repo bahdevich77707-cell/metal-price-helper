@@ -70,7 +70,7 @@ describe('справочник: аналоги', () => {
     for (const g of G.GRADES.map((x) => x.grade)) {
       for (const a of G.analogs(g)) {
         assert.ok(a.why && a.why.length > 10, g + ' → ' + a.grade + ': нет причины');
-        if (G.info(a.grade) && !G.info(g).incomplete) assert.ok(G.analogs(a.grade).some((b) => b.grade === g && b.degree === a.degree), g + ' ↔ ' + a.grade + ' не симметрична');
+        if (G.info(a.grade) && !G.info(g).incomplete && !G.info(g).now) assert.ok(G.analogs(a.grade).some((b) => b.grade === g && b.degree === a.degree), g + ' ↔ ' + a.grade + ' не симметрична');
       }
     }
   });
@@ -91,4 +91,21 @@ describe('справочник: аналоги', () => {
     assert.equal(G.isForeign('А500С'), false);
     assert.equal(G.isForeign(null), false);
   });
+});
+
+// Андрей, 2026-12-19: старые обозначения EN 10025 (до 2004) — добавить. Та же сталь под старым именем — прямое соответствие;
+// остальные аналоги — как у нового имени. G3 — поставка в нормализованном состоянии (+N), G4 — на выбор изготовителя
+describe('старые обозначения EN 10025:1993', () => {
+  for (const [old, now] of [['S235JRG2', 'S235JR'], ['S235J2G3', 'S235J2'], ['S355J2G3', 'S355J2'], ['S355J2G4', 'S355J2']]) {
+    test(old + ' = ' + now + ': марка известна, прямое соответствие в обе стороны, аналоги нового имени', () => {
+      const f = G.find('Лист 10 мм ' + old + ' - 2 т');
+      assert.equal(f.grade, old);
+      assert.equal(f.known, true);
+      assert.match(f.standard, /EN 10025/);
+      assert.equal((G.analogs(old).find((a) => a.grade === now) || {}).degree, 'direct');
+      assert.equal((G.analogs(now).find((a) => a.grade === old) || {}).degree, 'direct');
+      for (const a of G.analogs(now)) if (a.grade !== old) assert.ok(G.analogs(old).some((b) => b.grade === a.grade && b.degree === a.degree), old + ' нет аналога ' + a.grade);
+    });
+  }
+  test('«S355J2G3» в строке не режется на S355J2 + «G3»', () => assert.equal(G.find('Лист S355J2G3').grade, 'S355J2G3'));
 });
