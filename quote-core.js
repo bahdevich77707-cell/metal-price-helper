@@ -171,7 +171,9 @@
       warnings.push('Цена в КП посчитана по сохранённому курсу НБРБ на ' + rateInfo.saved.date + ' — НБРБ не ответил; обновите курс до отправки клиенту');
     }
     // Менеджер сам выбрал предложение, которое не совпадает с заявкой точно (другой раскрой, ориентир): подтвердить до отправки
-    var pickedItems = items.filter(function (x) { return x.pickNote; }).length;
+    var analogItems = items.filter(function (x) { return /^Взят аналог марки/.test(x.pickNote || ''); }).length;
+    if (analogItems) warnings.push('В КП ' + analogItems + ' поз. по аналогу марки — марка клиента указана, цена по аналогу: подтвердите замену с клиентом');
+    var pickedItems = items.filter(function (x) { return x.pickNote && !/^Взят аналог марки/.test(x.pickNote); }).length;
     if (pickedItems) warnings.push('Цена в КП взята из вручную выбранного предложения, отличающегося от заявки (другой раскрой, ориентир и т. п.) — в КП у ' + pickedItems + ' поз. — подтвердите у поставщика');
     var client = str(opts.client).trim();
     if (!client) warnings.push('Клиент не указан — впишите его в поле «Клиент» у заявки');
