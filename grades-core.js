@@ -11,6 +11,12 @@
   var EN = 'EN 10025-2', GB1591 = 'GB/T 1591-2018', GB700 = 'GB/T 700';
   // grade — как пишем; standard; country; yieldMin — Н/мм², прокат до 16 мм; impact — температура испытания на удар
   var GRADES = [
+    // Без класса качества (ревью 2026-12-19: «S355» — самая частая короткая запись): марка известна, ударная вязкость — нет
+    { grade: 'Q235', standard: GB700, country: 'Китай', yieldMin: 235, impact: null, incomplete: true },
+    { grade: 'Q355', standard: GB1591, country: 'Китай', yieldMin: 355, impact: null, incomplete: true },
+    { grade: 'S235', standard: EN, country: 'Европа', yieldMin: 235, impact: null, incomplete: true },
+    { grade: 'S275', standard: EN, country: 'Европа', yieldMin: 275, impact: null, incomplete: true },
+    { grade: 'S355', standard: EN, country: 'Европа', yieldMin: 355, impact: null, incomplete: true },
     { grade: 'Q235B', standard: GB700, country: 'Китай', yieldMin: 235, impact: '+20 °C' },
     { grade: 'Q235C', standard: GB700, country: 'Китай', yieldMin: 235, impact: '0 °C' },
     { grade: 'Q235D', standard: GB700, country: 'Китай', yieldMin: 235, impact: '−20 °C' },
@@ -48,7 +54,18 @@
   // Русские марки — как их понимает MatchCore: «09Г2С», «С345», «Ст3сп», «Ст5сп», «С245», «С390»
   var THICK = 'для проката толще 16 мм текучесть ниже по обоим стандартам — уточните толщину';
   var G09 = 'текучесть 09Г2С 345 против 355, другое легирование (Mn–Si), ударная вязкость задаётся категорией 09Г2С (-12…-15), а не буквой — уточните категорию и толщину';
+  var NOCLASS = 'класс качества не указан — ударная вязкость неизвестна, уточните у клиента';
   var PAIRS = [
+    ['Q235', 'Q235B', 'conditional', NOCLASS], ['Q235', 'Q235C', 'conditional', NOCLASS], ['Q235', 'Q235D', 'conditional', NOCLASS],
+    ['Q235', 'Ст3сп', 'conditional', NOCLASS + '; уровень прочности как у Ст3сп'],
+    ['Q355', 'Q355B', 'conditional', NOCLASS], ['Q355', 'Q355C', 'conditional', NOCLASS], ['Q355', 'Q355D', 'conditional', NOCLASS],
+    ['Q355', '09Г2С', 'conditional', NOCLASS + '; ' + 'текучесть 09Г2С 345 против 355, другое легирование'],
+    ['S235', 'S235JR', 'conditional', NOCLASS], ['S235', 'S235J0', 'conditional', NOCLASS], ['S235', 'S235J2', 'conditional', NOCLASS],
+    ['S235', 'Ст3сп', 'conditional', NOCLASS + '; уровень прочности как у Ст3сп'],
+    ['S275', 'S275JR', 'conditional', NOCLASS], ['S275', 'Ст5сп', 'conditional', NOCLASS + '; Ст5сп близка по прочности'],
+    ['S355', 'S355JR', 'conditional', NOCLASS], ['S355', 'S355J0', 'conditional', NOCLASS], ['S355', 'S355J2', 'conditional', NOCLASS],
+    ['S355', '09Г2С', 'conditional', NOCLASS + '; текучесть 09Г2С 345 против 355, другое легирование'],
+    ['S355', 'С345', 'conditional', NOCLASS + '; С345: текучесть 345 против 355'],
     ['Q235B', 'S235JR', 'close', 'одинаковая текучесть 235 и удар при +20 °C; химсостав по разным стандартам, ' + THICK],
     ['Q235B', 'Ст3сп', 'close', 'текучесть Ст3сп 245 (до 20 мм) против 235, обе — углеродистая сталь обыкновенного качества; удар у Ст3сп — по категории'],
     ['Q235B', 'С245', 'conditional', 'С245 (ГОСТ 27772) — сталь для строительных конструкций с другой системой требований; совпадает уровень прочности'],
@@ -114,12 +131,17 @@
     var k = norm(a);
     (ANALOGS[k] = ANALOGS[k] || []).push({ grade: b, standard: (BY[norm(b)] || {}).standard || null, degree: degree, why: why });
   }
-  PAIRS.forEach(function (p) { link(p[0], p[1], p[2], p[3]); link(p[1], p[0], p[2], p[3]); });
+  // Обратная связь — та же степень; кроме марки без класса качества: «S355» → S355J2 условно, но S355J2 не предлагает «S355»
+  PAIRS.forEach(function (p) {
+    link(p[0], p[1], p[2], p[3]);
+    if (!(BY[norm(p[0])] || {}).incomplete) link(p[1], p[0], p[2], p[3]);
+  });
 
   // Марка — отдельным словом латиницей. Известные — по таблице, похожие на иностранные — шаблоном. Классы арматуры S240/S400/S500/S540/S800
   // (СТБ 1704) и русские марки (кириллицей) сюда не попадают
-  var KNOWN = /(?:^|[^A-Za-z0-9.А-Яа-яЁё])(Q(?:235[BCD]|275|355[BCD]|390|420)|S235(?:JR|J0|J2)|S275JR|S355(?:JR|J0|J2H|J2)|1\.0(?:038|044|045|553|577|576)|St\s?(?:37-2|52-3)|SS400|SM490[ABC]|A36|A572\s?Gr\.?\s?50)(?![A-Za-z0-9А-Яа-яЁё]|[.,]\d)/i;
-  var FOREIGN = /(?:^|[^A-Za-z0-9.А-Яа-яЁё])(Q\d{3}[A-Z]{0,3}|S(?!240(?![A-Z])|400(?![A-Z])|500(?![A-Z])|540(?![A-Z])|800(?![A-Z]))\d{3}[A-Z][A-Z0-9]{0,3}|SM\d{3}[A-Z]{0,2}|SS\d{3}|A\d{3}\s?Gr\.?\s?\d{2}|St\s?\d{2}-\d)(?![A-Za-z0-9А-Яа-яЁё]|[.,]\d)/i;
+  // Класс качества бывает через пробел: «S355 J2», «Q355 D». Без класса — «S355», «Q235» (знаем марку, класс уточнить)
+  var KNOWN = /(?:^|[^A-Za-z0-9.А-Яа-яЁё])(Q(?:235\s?[BCD]|275|355\s?[BCD]|390|420)|S235\s?(?:JR|J0|J2)|S275\s?JR|S355\s?(?:JR|J0|J2H|J2)|(?:Q235|Q355|S235|S275|S355)(?!\s?[A-Za-z]{1,3}\d?(?![A-Za-zА-Яа-яЁё]))|1\.0(?:038|044|045|553|577|576)|St\s?(?:37-2|52-3)|SS400|SM490[ABC]|A36|A572\s?Gr\.?\s?50)(?![A-Za-z0-9А-Яа-яЁё]|[.,]\d)/i;
+  var FOREIGN = /(?:^|[^A-Za-z0-9.А-Яа-яЁё])(Q\d{3}[A-Z]{0,3}|S(?!(?:240|400|500|540|800)[CС]?(?![A-Z]))\d{3}[A-Z][A-Z0-9]{0,3}|SM\d{3}[A-Z]{0,2}|SS(?![34]\d\d)\d{3}|A\d{3}\s?Gr\.?\s?\d{2}|St\s?\d{2}-\d)(?![A-Za-z0-9А-Яа-яЁё]|[.,]\d)/i;
 
   /** Первая иностранная марка в строке → { grade, standard, country, known, at, length } или null (at, length — где она в строке) */
   function find(text) {

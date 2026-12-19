@@ -45,7 +45,7 @@
     [/нерж|AISI|\d{2}Х1[378]Н/i, 'stainless'], [/алюмин|АМг|АД31|АД0/i, 'aluminium'], [/дюрал|Д16/i, 'duralumin'],
     [/латун/i, 'brass'], [/медн|медь/i, 'copper'], [/бронз/i, 'bronze']
   ];
-  var SEAMLESS = /бесшов|г\/д|х\/д|873[24]/i;
+  var SEAMLESS = /бесшов|г\/д|х\/д|(?<!\d)873[24](?!\d)/i;
   // То же слово узнают parse-core.js (ZINC_WORD) и offer-core.js — править все три вместе (#27)
   var ZINC = /оцинк|(?:^|[^А-ЯЁа-яё])цинк|(?:^|[^А-ЯЁа-яё])(?:ГЦ|оц)\.?(?![А-ЯЁа-яё])|Zn\d|Z\d{3}/i;
   var RIFLED = /рифл|ромб|чечевиц/i;
@@ -290,22 +290,58 @@
 
   /** Иностранная марка в заявке или у позиции (Андрей, 2026-12-18): рядовой не бывает, то же написание — совпадение,
       аналог по справочнику — out.analog (вариант «Аналоги марки», цена только по выбору менеджера), прочее — другая марка */
-  function foreignGradeDiffs(want, item, offer, out, ordinaryName) {
-    var wg = want.grade, ig = item.grade || ordinaryName;
-    if (!wg) return ['марка в заявке не указана, у предложения ' + item.grade];
+  // Одна и та же марка в разных написаниях: «A572 GR50» = «A572 Gr.50», «S355 J2» = «S355J2»
+  function sameGrade(a, b) {
+    if (normGrade(a) === normGrade(b)) return true;
+    var x = Grades.info(a), y = Grades.info(b);
+    return !!(x && y && x.grade === y.grade);
+  }
+
+  function foreignGradeDiffs(want, item, offer, out, ordinaryName, wantName) {
+    var wg = wantName, ig = item.grade || ordinaryName;
     if (!ig) return [(offer ? 'марка в СП не указана' : 'марка в прайсе не указана') + ', в заявке ' + wg];
-    if (normGrade(wg) === normGrade(ig) && item.grade) return [];
+    if (item.grade && sameGrade(wg, ig)) return [];
     var a = analogOf(wg, ig);
     if (!a) return ['марка ' + ig + ' вместо ' + wg];
     out.analog = a;
     return ['аналог марки: ' + ig + ' вместо ' + wg + ' — ' + Grades.DEGREE_TEXT[a.degree] + ': ' + a.why + (item.grade ? '' : ' (марка в прайсе не указана — рядовая)')];
   }
 
+  // В строке бывает несколько марок через запятую («S235JR, Ст3сп» — «S235JR/Ст3сп» у поставщика): совпала любая — совпадение;
+  // иначе лучшее из найденного — аналог, затем прочее (ревью 2026-12-19: раньше вторая марка ломала точное совпадение со Ст3сп)
   function gradeDiffs(w, want, item, offer, out) {
+    var split = function (g) { return g ? String(g).split(/\s*,\s*/).filter(Boolean) : [null]; };
+    var wp = split(want.grade), ip = split(item.grade);
+    if (wp.length === 1 && ip.length === 1) return oneGradeDiffs(w, want, item, offer, out);
+    var best = null;
+    wp.forEach(function (wg) {
+      ip.forEach(function (ig) {
+        var o = { assumedGrade: null, cutUnknown: false, finishOpen: false };
+        var d = oneGradeDiffs(w, Object.assign({}, want, { grade: wg }), Object.assign({}, item, { grade: ig }), offer, o);
+        var rank = o.hidden ? 3 : !d.length ? 0 : o.analog ? 1 : 2;
+        if (!best || rank < best.rank) best = { rank: rank, d: d, o: o };
+      });
+    });
+    if (best.o.hidden) out.hidden = true;
+    if (best.o.analog) out.analog = best.o.analog;
+    if (best.o.assumedGrade) out.assumedGrade = best.o.assumedGrade;
+    return best.d;
+  }
+
+  function oneGradeDiffs(w, want, item, offer, out) {
     var steel = w.metal === 'steel';
     var ordinary = ordinaryFor(want, w);
-    if (steel && (Grades.isForeign(want.grade) || Grades.isForeign(item.grade))) {
-      return foreignGradeDiffs(want, item, offer, out, item.grade || offer ? null : ORDINARY[ordinary]);
+    var mcOrdinary = item.grade || offer ? null : ORDINARY[ordinary]; // у позиции МС без марки — рядовая (э/с трубы, балки, уголки)
+    var wantForeign = Grades.isForeign(want.grade), itemForeign = Grades.isForeign(item.grade);
+    if (steel && wantForeign) return foreignGradeDiffs(want, item, offer, out, mcOrdinary, want.grade);
+    // Иностранная марка у предложения: только если она аналог марки заявки (или рядовой, если марки нет). Иначе — обычные правила:
+    // у чёрного листа другая сталь скрыта, у заявки без марки подсказка «взята Ст3»
+    if (steel && itemForeign) {
+      var asked = want.grade || ORDINARY[ordinary];
+      if (analogOf(asked, item.grade)) {
+        if (!want.grade) out.assumedGrade = ORDINARY[ordinary];
+        return foreignGradeDiffs(want, item, offer, out, null, asked);
+      }
     }
     var wg = gradeGroup(want.grade), wantName = want.grade;
     if (wg === null) {
@@ -511,6 +547,7 @@
     if (!f.known) return 'Марка ' + grade + ' похожа на иностранную, в справочнике её нет — аналог не подбираем, уточните у снабжения';
     var list = Grades.analogs(grade), head = grade + ' — ' + f.standard + ' (' + f.country + ')';
     if (!list.length) return head + ': аналогов в справочнике нет — данных мало, уточните у снабжения';
+    if (Grades.info(grade).incomplete) head += ': класс качества не указан — ударная вязкость неизвестна, уточните у клиента';
     var parts = ['direct', 'close', 'conditional'].map(function (d) {
       var g = list.filter(function (x) { return x.degree === d; }).map(function (x) { return x.grade + (x.standard ? ' (' + x.standard + ')' : ''); });
       return g.length ? { direct: 'прямое соответствие', close: 'близкий', conditional: 'условный' }[d] + ': ' + g.join(', ') : null;

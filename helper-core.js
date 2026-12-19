@@ -509,7 +509,9 @@
 
   /** Позиция в таблице для снабжения: название, хлыст, марка, ГОСТ — «Двутавр 30Б2 (12 м) С245 ГОСТ 27772-2021». */
   function copyName(row) {
-    return [row.name, row.lengthText && '(' + row.lengthText + ')', row.grade, row.gost].filter(Boolean).join(' ');
+    // Выбран аналог марки — клиент видит и свою марку, и чем её заменили (ревью 2026-12-19: иначе «Q355D» по цене 09Г2С)
+    var grade = row.grade && row.picked && row.picked.type === 'analog' ? row.grade + ' (аналог: ' + (row.picked.grade || 'рядовая') + ')' : row.grade;
+    return [row.name, row.lengthText && '(' + row.lengthText + ')', grade, row.gost].filter(Boolean).join(' ');
   }
 
   /** Строка сводки «курс»: какой курс в расчёте и чей; нет курса — так и сказано, почему — в предупреждениях. */

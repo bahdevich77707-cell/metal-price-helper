@@ -65,11 +65,12 @@ describe('справочник: аналоги', () => {
     assert.equal(deg('S355J2', '09Г2С'), 'close');
   });
 
-  test('у каждой пары есть причина; пары симметричны', () => {
+  test('у каждой пары есть причина; пары симметричны (кроме марок без класса качества — к ним обратной связи нет)', () => {
+    assert.ok(!G.analogs('Q355D').some((a) => a.grade === 'Q355'), 'полной марке не предлагаем неполную');
     for (const g of G.GRADES.map((x) => x.grade)) {
       for (const a of G.analogs(g)) {
         assert.ok(a.why && a.why.length > 10, g + ' → ' + a.grade + ': нет причины');
-        if (G.info(a.grade)) assert.ok(G.analogs(a.grade).some((b) => b.grade === g && b.degree === a.degree), g + ' ↔ ' + a.grade + ' не симметрична');
+        if (G.info(a.grade) && !G.info(g).incomplete) assert.ok(G.analogs(a.grade).some((b) => b.grade === g && b.degree === a.degree), g + ' ↔ ' + a.grade + ' не симметрична');
       }
     }
   });
