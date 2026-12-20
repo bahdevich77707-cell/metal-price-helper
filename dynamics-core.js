@@ -46,8 +46,10 @@
     return out;
   }
 
+  // Позиция — раздел и исходный текст строки прайса (2026-12-20): марка, раскрой, «неконд» выводятся из текста разбором, который
+  // меняется вместе с разбором заявок; текст — нет. На реальных прайсах 15.12/18.12 совпадает с прежним полным ключом (5258 общих)
   function identity(x) {
-    return [x.section, x.text, x.grade, x.cut, x.special, x.metal, x.variant].map(function (v) { return v == null ? '' : v; }).join('\u0001');
+    return [x.section, x.text].map(function (v) { return v == null ? '' : v; }).join('\u0001');
   }
 
   function bucket(items) {

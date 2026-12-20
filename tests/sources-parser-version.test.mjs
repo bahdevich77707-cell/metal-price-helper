@@ -50,6 +50,23 @@ describe('версия разбора в кеше источников', () => {
   });
 });
 
+// Сторож архива динамики (2026-12-20): чтение прайса МС (текст строки, раздел, цена) — mc-price-core, xls-core, zip-core.
+// Поменяли их — поднимите MC_VERSION в sources-core.js: страница динамики перечитает архив. Правка разбора заявок и СП архив не трогает
+describe('сторож версии чтения прайса МС (архив динамики)', () => {
+  const MC_STAMP = { version: 1, hash: '2ee49ef7f1ad' };
+  const hashOf = () => {
+    const h = createHash('sha1');
+    ['mc-price-core.js', 'xls-core.js', 'zip-core.js'].forEach((f) => {
+      h.update(f + '\n' + readFileSync(new URL('../' + f, import.meta.url), 'utf8').replace(/\r\n/g, '\n') + '\n');
+    });
+    return h.digest('hex').slice(0, 12);
+  };
+  test('код чтения прайса МС не менялся без повышения MC_VERSION', () => {
+    assert.equal(hashOf(), MC_STAMP.hash, 'Чтение прайса МС изменилось. Если меняются раздел, текст строки, цена или «неконд» у позиций МС — поднимите MC_VERSION в sources-core.js; впишите сюда { version: N, hash: ' + hashOf() + ' }');
+    assert.equal(S.MC_VERSION, MC_STAMP.version);
+  });
+});
+
 // Сторож: поменяли код, который разбирает файлы, — версию надо поднять, иначе у менеджеров останется старый разбор в кеше
 describe('сторож версии разбора', () => {
   const STAMP = { version: 11, hash: '6cccc8f3dc99' };

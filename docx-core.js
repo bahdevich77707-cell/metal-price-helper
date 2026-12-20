@@ -34,7 +34,8 @@
     if (b[0] === 0x47 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x38) return 'gif';
     if (b[0] === 0x52 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x46 && b.length >= 12 &&
       b[8] === 0x57 && b[9] === 0x45 && b[10] === 0x42 && b[11] === 0x50) return 'webp';
-    if (b[0] === 0x42 && b[1] === 0x4d) return 'bmp';
+    // BMP — не только «BM»: ещё размер DIB-заголовка (12, 40, 52, 56, 108 или 124), иначе текст «BM…» сочли бы картинкой
+    if (b[0] === 0x42 && b[1] === 0x4d && b.length >= 26 && [12, 40, 52, 56, 108, 124].indexOf(b[14] | b[15] << 8 | b[16] << 16 | b[17] << 24) >= 0) return 'bmp';
     return null;
   }
 
@@ -73,14 +74,17 @@
     var line = '';            // абзац вне таблицы
     var depth = 0;            // вложенность таблиц
     var cells = [], cell = ''; // строка внешней таблицы
+    var rowImages = [];        // картинки из ячеек строки — после её текста (ревью 2026-12-17: раньше вставали перед строкой)
     var put = function (s) { if (depth) cell += s; else line += s; };
     var flush = function () { var t = line.trim(); if (t) parts.push({ text: t }); line = ''; };
     var image = function (tag) {
       var path = rels[attr(tag, 'r:embed') || attr(tag, 'r:id')];
       var bytes = path && files[path];
       if (!bytes || !imageType(bytes)) return;
-      if (!depth) flush();
-      parts.push({ image: { name: path.split('/').pop(), bytes: bytes } });
+      var img = { image: { name: path.split('/').pop(), bytes: bytes } };
+      if (depth) { rowImages.push(img); return; }
+      flush();
+      parts.push(img);
     };
     var m;
     TOKEN.lastIndex = 0;
@@ -98,14 +102,15 @@
       var close = m[2] === '/', empty = m[4] === '/', el = m[3];
       if (empty) continue;
       if (el === 'p') { if (close) { if (depth) cell += ' '; else flush(); } continue; }
-      if (el === 'tbl') { if (close) depth--; else { if (!depth) flush(); depth++; } continue; }
+      if (el === 'tbl') { if (close) { depth--; if (!depth) { parts.push.apply(parts, rowImages); rowImages = []; } } else { if (!depth) flush(); depth++; } continue; }
       if (depth > 1) { if (close) cell += ' '; continue; }
       if (el === 'tc' && close) { cells.push(cell.replace(/\s+/g, ' ').trim()); cell = ''; }
       else if (el === 'tr' && !close) { cells = []; cell = ''; }
       else if (el === 'tr' && close) {
         while (cells.length && !cells[cells.length - 1]) cells.pop();
         if (cells.length) parts.push({ text: cells.join('\t') });
-        cells = [];
+        parts.push.apply(parts, rowImages);
+        cells = []; rowImages = [];
       }
     }
     flush();

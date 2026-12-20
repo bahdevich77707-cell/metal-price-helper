@@ -97,10 +97,30 @@ describe('Word → части по порядку документа', () => {
     const u = (a) => new Uint8Array(a);
     assert.equal(D.imageType(u(PNG)), 'png');
     assert.equal(D.imageType(u([0xff, 0xd8, 0xff, 0xdb])), 'jpeg');
-    assert.equal(D.imageType(u([0x42, 0x4d, 0, 0])), 'bmp');
+    // BMP — с размером DIB-заголовка (2026-12-20); одних «BM» мало
+    assert.equal(D.imageType(u([0x42, 0x4d, 0, 0])), null);
+    assert.equal(D.imageType(u([0x42, 0x4d, 54, 0, 0, 0, 0, 0, 0, 0, 54, 0, 0, 0, 40, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0])), 'bmp');
     assert.equal(D.imageType(u([0x47, 0x49, 0x46, 0x38, 0x39])), 'gif');
     assert.equal(D.imageType(u([0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x45, 0x42, 0x50])), 'webp');
     assert.equal(D.imageType(u([1, 2, 3])), null);
     assert.equal(D.imageType(u([])), null);
+  });
+});
+
+// Мелочи после ревью (2026-12-17, сделаны 2026-12-20)
+describe('Word: картинка в ячейке, BMP', () => {
+  test('картинка в ячейке таблицы — после текста своей строки, а не перед ним', async () => {
+    const { parts } = await D.readDocx(docx('<w:tbl><w:tblPr/><w:tblGrid/>' +
+      `<w:tr>${tc(p(r('Лист 10')))}${tc(p(blip('rId5')))}${tc(p(r('3 т')))}</w:tr>` +
+      `<w:tr>${tc(p(r('Уголок 50х5')))}${tc(p(r('1 т')))}</w:tr></w:tbl>`));
+    assert.deepEqual(parts.map((x) => x.text || 'IMG'), ['Лист 10\t\t3 т', 'IMG', 'Уголок 50х5\t1 т']);
+  });
+
+  test('BMP — по заголовку, а не по двум буквам «BM»', () => {
+    const bmp = new Uint8Array(54); bmp.set([0x42, 0x4d]); new DataView(bmp.buffer).setUint32(2, 54, true); new DataView(bmp.buffer).setUint32(14, 40, true);
+    assert.equal(D.imageType(bmp), 'bmp');
+    assert.equal(D.imageType(new Uint8Array([0x42, 0x4d, 1, 2, 3, 4])), null, 'текст «BM…» — не картинка');
+    const bad = bmp.slice(); new DataView(bad.buffer).setUint32(14, 7, true);
+    assert.equal(D.imageType(bad), null);
   });
 });

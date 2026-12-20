@@ -7,7 +7,7 @@
   'use strict';
 
   var BASE = 'vendor/tesseract/';
-  var workerReady = null;
+  var workerReady = null, ready = false;
 
   function url(file) { return new URL(BASE + file, root.location.href).href; }
 
@@ -34,6 +34,7 @@
       }).then(function (w) {
         return w.setParameters({ preserve_interword_spaces: '1' }).then(function () { return w; });
       });
+      workerReady.then(function () { ready = true; }, function () {});
       workerReady.catch(function () { workerReady = null; }); // не загрузилось — следующая картинка попробует заново
     }
     return workerReady;
@@ -56,5 +57,6 @@
     });
   }
 
-  root.Ocr = { BASE: BASE, recognize: recognize };
+  // isReady — распознавание уже загружено в этой вкладке: страница при первой картинке пишет «Загружаем распознавание (один раз…)»
+  root.Ocr = { BASE: BASE, recognize: recognize, isReady: function () { return ready; } };
 })(this);

@@ -135,10 +135,10 @@ footer { padding: 24px 20px 48px; }
 <script src="zip-core.js?v=f4d66220a2"></script>
 <script src="mc-price-core.js?v=2eecff32ca"></script>
 <script src="offer-core.js?v=97167871ea"></script>
-<script src="sources-core.js?v=fa9dbf8149"></script>
+<script src="sources-core.js?v=4050ec9a12"></script>
 <script src="sources-store.js?v=b0331ae777"></script>
 <script src="drive.js?v=1813eb3206"></script>
-<script src="dynamics-core.js?v=030aec1187"></script>
+<script src="dynamics-core.js?v=2476c1fafc"></script>
 <script>
 (function () {
   'use strict';
@@ -238,7 +238,7 @@ footer { padding: 24px 20px 48px; }
       syncedAt = new Date().toISOString();
       var put = function (f, parsed) {
         var r = parsed.result;
-        archive[f.id] = { name: f.name, modifiedTime: f.modifiedTime, parser: SC.PARSER_VERSION, date: r ? r.date : null,
+        archive[f.id] = { name: f.name, modifiedTime: f.modifiedTime, parser: SC.PARSER_VERSION, mcParser: SC.MC_VERSION, date: r ? r.date : null,
           items: r && parsed.kind === 'mc' ? D.compact(r.items) : [], error: parsed.kind === 'mc' ? parsed.error : SC.NOT_PARSED };
       };
       return plan.download.reduce(function (chain, id) {
