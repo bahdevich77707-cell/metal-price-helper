@@ -190,7 +190,8 @@
     return { rows: rows, items: items, totals: { tons: round3(tons), sum: totalSum, vat: totalVat, total: grand, count: items.length,
       // Маржа — доля прибыли в сумме продажи без НДС, %
       profit: round2(profit), margin: totalSum ? Math.round(profit / totalSum * 1000) / 10 : null },
-      vatPct: vatPct, number: q.number.trim(), to: to, payment: q.payment.trim() || str(terms.payment), delivery: q.delivery.trim() || str(terms.delivery),
+      // «№» менеджер иногда вписывает сам — в шапке КП он уже есть, не двоим
+      vatPct: vatPct, number: q.number.trim().replace(/^(?:№|No\.?)\s*/i, ''), to: to, payment: q.payment.trim() || str(terms.payment), delivery: q.delivery.trim() || str(terms.delivery),
       dateLong: dateLong(today), sumWords: moneyWords(grand), vatWords: moneyWords(totalVat), footer: cfg.quoteFooter || [],
       markupPct: orderPct, markupBad: markupBad, minMarkupPct: cfg.quoteMinMarkupPct, days: days,
       date: dayText(today), validUntil: dayText(today, days),
