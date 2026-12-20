@@ -112,7 +112,28 @@ describe('заявка файлом: что за файл и что из нег�
     assert.match(one, /2 строк/);
     assert.match(one, /проверьте количества и размеры/);
     assert.match(R.doneText('скрины.docx', 'a', 6), /с картинок \(6\)/);
-    assert.match(R.doneText('заявка.xlsx', 'a\nb\nc', 0), /^Загружено из «заявка\.xlsx»: 3 строк/);
+    assert.match(R.doneText('заявка.xlsx', 'a\nb\nc', 0), /^Загружено из «заявка\.xlsx»: 3 строки/);
+    // Склонения и скриншот из буфера (мелочи 2026-12-20): «1 строка», «5 строк», без «из «скриншота из буфера»»
+    assert.match(R.doneText('заявка.xlsx', 'a', 0), /: 1 строка\./);
+    assert.match(R.doneText('заявка.xlsx', 'a\nb\nc\nd\ne', 0), /: 5 строк\./);
+    assert.match(R.doneText(null, 'a\nb', 1), /^Распознано со скриншота: 2 строки/);
+    assert.doesNotMatch(R.doneText(null, 'a', 1), /«/);
     assert.doesNotMatch(R.doneText('заявка.xlsx', 'a', 0), /картин/);
+  });
+});
+
+import { readFileSync as rf } from 'node:fs';
+describe('Ctrl+V и первая загрузка распознавания (мелочи 2026-12-20)', () => {
+  const html = rf(new URL('../helper.html', import.meta.url), 'utf8');
+  const ocr = rf(new URL('../ocr.js', import.meta.url), 'utf8');
+  test('вставка скриншота — по текущему курсору и через insertText (Ctrl+Z работает)', () => {
+    const paste = html.slice(html.indexOf("$('text').addEventListener('paste'"), html.indexOf("var dropZone = $('order-card')"));
+    assert.match(paste, /document\.execCommand\('insertText', false, ins\)/);
+    assert.ok(paste.indexOf('ta.selectionStart') > paste.indexOf('recognizeBytes('), 'курсор берётся в момент вставки, а не до распознавания');
+    assert.match(paste, /RF\.doneText\(null, text, 1\)/);
+  });
+  test('первая картинка — подпись «Загружаем распознавание (один раз…)»', () => {
+    assert.match(ocr, /isReady: function \(\) \{ return ready; \}/);
+    assert.match(html, /Загружаем распознавание \(один раз, около 5 МБ\)/);
   });
 });
