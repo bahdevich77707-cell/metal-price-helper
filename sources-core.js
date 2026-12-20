@@ -148,12 +148,16 @@
   /** Кеш, сегодня ('ГГГГ-ММ-ДД') и настройки { priceStaleDays } → { offers, mc, list }.
       СП: дата — из файла (шапка, начало периода), иначе дата изменения на Диске. Все СП из папки — в подборе:
       конец периода прошёл — source.expired и validTo, в списке пометка; возраст файла ничего не исключает.
-      Прайс МС: в подбор — только самый новый по дате прайса (части одной даты — все); старше priceStaleDays — stale */
-  function summary(cache, today, cfg) {
+      Прайс МС: в подбор — только самый новый по дате прайса (части одной даты — все); старше priceStaleDays — stale.
+      now (ISO-время) — подсветка новых (Андрей 2026-12-20): файл попал в папку (createdTime) или изменён (modifiedTime)
+      не раньше newFileHours (24) часов назад — у строки isNew, новые — в начале списка, подписи — в newLabels.
+      Прайс Промстроя приходит каждое утро — не подсвечивается. Без now новых нет */
+  function summary(cache, today, cfg, now) {
     cfg = cfg || {};
     var priceDays = cfg.priceStaleDays == null ? 7 : cfg.priceStaleDays;
     var marketDays = cfg.marketStaleDays == null ? 3 : cfg.marketStaleDays;
-    var out = { offers: [], mc: [], market: [], list: [] };
+    var newMs = (cfg.newFileHours == null ? 24 : cfg.newFileHours) * 3600 * 1000, nowMs = now ? Date.parse(now) : NaN;
+    var out = { offers: [], mc: [], market: [], list: [], newLabels: [] };
     var ids = Object.keys(cache || {}).sort(function (a, b) {
       var x = cache[a].name || '', y = cache[b].name || '';
       return x < y ? -1 : x > y ? 1 : 0;
@@ -162,7 +166,8 @@
 
     ids.forEach(function (id) {
       var c = cache[id], p = c.result || {}, r = p.result, name = c.name || id;
-      var row = { id: id, name: name, label: name, date: dayOf(c.modifiedTime), stale: false, note: null, error: p.error || null };
+      var row = { id: id, name: name, label: name, date: dayOf(c.modifiedTime), stale: false, note: null, error: p.error || null,
+        isNew: p.kind !== 'market' && isRecent(c, nowMs, newMs) };
       if (p.kind === 'mc' && r && !p.error) {
         row.label = 'Прайс МС';
         row.date = r.date || row.date;
@@ -233,8 +238,17 @@
       row.note = row.note ? row.note + ' · ' + dup : dup;
     });
 
-    out.list = mcEntries.map(function (e) { return e.row; }).concat(marketEntries.map(function (e) { return e.row; }), offerList, otherList);
+    var all = mcEntries.map(function (e) { return e.row; }).concat(marketEntries.map(function (e) { return e.row; }), offerList, otherList);
+    out.list = all.filter(function (r) { return r.isNew; }).concat(all.filter(function (r) { return !r.isNew; }));
+    out.newLabels = out.list.filter(function (r) { return r.isNew; }).map(function (r) { return r.label; });
     return out;
+  }
+
+  // Файл попал в папку или изменён не раньше newMs назад (время из будущего — часы компьютера отстают — тоже новое)
+  function isRecent(c, nowMs, newMs) {
+    if (isNaN(nowMs)) return false;
+    var t = Math.max(Date.parse(c.createdTime) || 0, Date.parse(c.modifiedTime) || 0);
+    return t > 0 && nowMs - t <= newMs;
   }
 
   function two(n) { return (n < 10 ? '0' : '') + n; }

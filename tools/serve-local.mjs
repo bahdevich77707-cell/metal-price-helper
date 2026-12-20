@@ -55,7 +55,7 @@ async function samplesData(dir) {
     cache['sample' + n++] = { name, modifiedTime: (await stat(path)).mtime.toISOString(), result };
   }
   const now = new Date(), two = (x) => String(x).padStart(2, '0');
-  const summary = Sources.summary(cache, `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`, {});
+  const summary = Sources.summary(cache, `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`, {}, now.toISOString());
   const noLink = new Map();
   for (const key of ['offers', 'mc']) {
     summary[key] = summary[key].map((it) => {

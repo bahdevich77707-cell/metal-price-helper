@@ -61,21 +61,21 @@
     });
   }
 
-  /** Файлы папки (без вложенных папок и корзины) → [{ id, name, modifiedTime, mimeType, exportXlsx }].
+  /** Файлы папки (без вложенных папок и корзины) → [{ id, name, modifiedTime, createdTime, mimeType, exportXlsx }].
       Таблица Google в списке получает имя с .xlsx: скачивается выгрузкой в Excel */
   function list(folderId, token) {
     var files = [];
     function page(pageToken) {
       var q = "'" + String(folderId).replace(/['\\]/g, '\\$&') + "' in parents and trashed = false and mimeType != 'application/vnd.google-apps.folder'";
       var url = API + '?q=' + encodeURIComponent(q) +
-        '&fields=' + encodeURIComponent('nextPageToken,files(id,name,modifiedTime,mimeType)') +
+        '&fields=' + encodeURIComponent('nextPageToken,files(id,name,modifiedTime,createdTime,mimeType)') +
         '&pageSize=1000&supportsAllDrives=true&includeItemsFromAllDrives=true' +
         (pageToken ? '&pageToken=' + encodeURIComponent(pageToken) : '');
       return request(url, token).then(function (res) { return res.json(); }).then(function (data) {
         (data.files || []).forEach(function (f) {
           var sheet = f.mimeType === SHEET_MIME;
           files.push({ id: f.id, name: sheet && !/\.xlsx$/i.test(f.name) ? f.name + '.xlsx' : f.name,
-            modifiedTime: f.modifiedTime, mimeType: f.mimeType, exportXlsx: sheet });
+            modifiedTime: f.modifiedTime, createdTime: f.createdTime, mimeType: f.mimeType, exportXlsx: sheet });
         });
         return data.nextPageToken ? page(data.nextPageToken) : files;
       });

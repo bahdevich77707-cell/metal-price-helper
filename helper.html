@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
-<meta name="app-version" content="8a61ebf65d">
+<meta name="app-version" content="ef1728e155">
 <script src="theme.js?v=b18e2e3c6f"></script>
 <title>Помощник менеджера: вход в РБ — БелСтальИмпорт</title>
 <style>
@@ -134,6 +134,9 @@ tr.match-row > td { padding: 0 6px 12px; }
 .sources-list { margin: 8px 0 0; padding: 0; list-style: none; font-size: .9375rem; }
 .sources-list li { padding: 4px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
 .sources-list li:last-child { border-bottom: 0; }
+.sources-list li.is-new { background: var(--soft); border-left: 3px solid var(--brand); padding-left: 8px; }
+.new-badge { display: inline-block; margin-right: 6px; padding: 0 6px; border-radius: 4px; background: var(--brand); color: var(--on-brand); font-size: .75rem; font-weight: 700; letter-spacing: .03em; vertical-align: 1px; }
+.sources-new { font-size: .9375rem; font-weight: 600; color: var(--brand); margin-left: 8px; }
 .file-name { color: var(--muted); font-size: .875rem; }
 .empty { color: var(--muted); }
 .n { display: none; }
@@ -397,7 +400,7 @@ footer { padding: 24px 0 40px; }
   </details>
 
   <section class="card" id="sources-card">
-    <h2>Источники цен</h2>
+    <h2>Источники цен <span class="sources-new" id="sources-new"></span></h2>
     <p class="muted"><a href="dynamics.html" target="_blank" rel="noopener">Динамика цен МС</a> — как менялись цены по прайсам МС из папки.</p>
     <p class="muted">Спецпредложения (СП) и прайс Металл Сервиса (МС) лежат в общей папке снабжения на Google Диске. У каждой позиции заявки помощник сначала ищет её в СП, потом в прайсе МС и считает вход по найденной цене. Совпадением считается только та же позиция: марка, раскрой листа, вид трубы; СП без марки — как рядовая сталь, с пометкой.
       Похожее (другой раскрой, аналог марки, другая марка) видно в списке предложений под позицией — в расчёт оно идёт кнопкой «Взять в расчёт».</p>
@@ -453,7 +456,7 @@ footer { padding: 24px 0 40px; }
 <div class="quote-sheet" id="quote-sheet"></div>
 
 <script src="calc-core.js?v=0db0d4753f"></script>
-<script src="helper-settings.js?v=f4ca21afa5"></script>
+<script src="helper-settings.js?v=1be04d8535"></script>
 <script src="grades-core.js?v=5d0c0d6bc9"></script>
 <script src="parse-core.js?v=fbbe79c26c"></script>
 <script src="join-core.js?v=decbc0d16d"></script>
@@ -465,9 +468,9 @@ footer { padding: 24px 0 40px; }
 <script src="offer-core.js?v=63ddf984e4"></script>
 <script src="market-core.js?v=93e6a01fcc"></script>
 <script src="match-core.js?v=5b92eda244"></script>
-<script src="sources-core.js?v=69d01a87c9"></script>
+<script src="sources-core.js?v=bd37a2b4ba"></script>
 <script src="sources-store.js?v=b0331ae777"></script>
-<script src="drive.js?v=1813eb3206"></script>
+<script src="drive.js?v=9e3330babf"></script>
 <script src="helper-core.js?v=01804ece99"></script>
 <script src="request-file-core.js?v=9d59dd7269"></script>
 <script src="ocr.js?v=482ee488f7"></script>
@@ -1375,7 +1378,7 @@ footer { padding: 24px 0 40px; }
   // что показывать и что качать заново, решает SourcesCore
   var S = window.HelperSettings, SC = window.SourcesCore, Store = window.SourcesStore;
   // Кеш — свой у каждой папки: после смены driveFolderId файлы старой папки не показываются.
-  // Запись: { files: { id: { name, modifiedTime, parser, result } }, syncedAt — когда сверялись с папкой }
+  // Запись: { files: { id: { name, modifiedTime, createdTime, parser, result } }, syncedAt — когда сверялись с папкой }
   var CACHE_KEY = Store.cacheKey(S.driveFolderId);
   var sourceCache = {}, syncedAt = null, token = null;
   var FRESH_CHECK_MS = 15 * 60 * 1000;
@@ -1390,13 +1393,17 @@ footer { padding: 24px 0 40px; }
   function renderSources(list) {
     $('sources-list').innerHTML = list.length ? list.map(function (f) {
       var notes = [f.note, f.error].filter(Boolean);
-      return '<li><strong>' + esc(f.label) + '</strong> — ' + dayText(f.date) +
+      return '<li' + (f.isNew ? ' class="is-new"' : '') + '>' + (f.isNew ? '<span class="new-badge">НОВОЕ</span>' : '') +
+        '<strong>' + esc(f.label) + '</strong> — ' + dayText(f.date) +
         (notes.length ? ' · <span class="bad">' + esc(notes.join(' · ')) + '</span>' : '') +
         ' <span class="file-name">' + esc(f.name) + '</span></li>';
     }).join('') : '<li class="empty">Пока ничего не загружено — нажмите «Войти через Google и обновить».</li>';
   }
   function applySources() {
-    state.sources = SC.summary(sourceCache, todayIso(), S);
+    state.sources = SC.summary(sourceCache, todayIso(), S, new Date().toISOString());
+    // Новое за сутки — в заголовке блока: сам блок стоит низко, строку в списке можно не заметить
+    var fresh24 = state.sources.newLabels;
+    $('sources-new').textContent = fresh24.length ? 'Новое за сутки: ' + fresh24.join(', ') : '';
     var fresh = SC.freshness(syncedAt, new Date().toISOString(), S, Object.keys(sourceCache).length > 0);
     // Файлы, разобранные прежней версией разбора, — отдельное предупреждение: обновление папки перечитает их (SC.plan)
     var old = SC.outdated(sourceCache);
@@ -1414,6 +1421,8 @@ footer { padding: 24px 0 40px; }
       var plan = SC.plan(files, sourceCache, { mcLatestOnly: true }), byId = {}, failed = [], done = 0;
       files.forEach(function (f) { byId[f.id] = f; });
       plan.drop.forEach(function (id) { delete sourceCache[id]; });
+      // Когда файл попал в папку — для подсветки новых; у файлов, которые не перекачиваются, тоже (кеш старше этого поля)
+      plan.keep.forEach(function (id) { if (sourceCache[id] && byId[id]) sourceCache[id].createdTime = byId[id].createdTime; });
       // Список папки прочитан — с ней сверились, даже если какой-то файл не скачается (он будет в статусе)
       syncedAt = new Date().toISOString();
       return plan.download.reduce(function (chain, id) {
@@ -1421,7 +1430,7 @@ footer { padding: 24px 0 40px; }
           var f = byId[id];
           srcStatus('Загружаем ' + (++done) + ' из ' + plan.download.length + ': ' + f.name + '…');
           return window.Drive.download(id, token, f.exportXlsx).then(function (bytes) { return SC.parseFile(f.name, bytes); })
-            .then(function (result) { sourceCache[id] = { name: f.name, modifiedTime: f.modifiedTime, parser: SC.PARSER_VERSION, result: result }; })
+            .then(function (result) { sourceCache[id] = { name: f.name, modifiedTime: f.modifiedTime, createdTime: f.createdTime, parser: SC.PARSER_VERSION, result: result }; })
             .catch(function (e) { failed.push(f.name + ' (' + e.message + ')'); });
         });
       }, Promise.resolve()).then(function () {
