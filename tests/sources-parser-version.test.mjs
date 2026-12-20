@@ -52,7 +52,7 @@ describe('версия разбора в кеше источников', () => {
 
 // Сторож: поменяли код, который разбирает файлы, — версию надо поднять, иначе у менеджеров останется старый разбор в кеше
 describe('сторож версии разбора', () => {
-  const STAMP = { version: 9, hash: '5153e03a32d6' };
+  const STAMP = { version: 10, hash: '899e448f4c7e' };
   const hashOf = () => {
     const h = createHash('sha1');
     ['parse-core.js', 'grades-core.js', 'offer-core.js', 'mc-price-core.js', 'xls-core.js', 'zip-core.js'].forEach((f) => {

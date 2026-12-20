@@ -221,3 +221,11 @@ describe('КП: прибыль и доставка выбором', () => {
     assert.equal(SETTINGS.quoteDeliveryOptions[0], SETTINGS.quoteTerms.delivery);
   });
 });
+
+// Мелочи КП (ревью 2026-12-17, сделаны 2026-12-20)
+describe('КП: мелочи', () => {
+  test('«№» в номере, вписанный менеджером, не двоится', () => {
+    const r = evaluate(ONE, ONE_PRICE);
+    for (const n of ['№ 010935', '№010935', 'No. 010935', '010935']) assert.equal(Q.build(r, { number: n }, opts()).number, '010935', n);
+  });
+});

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
-<meta name="app-version" content="b9ea40c836">
+<meta name="app-version" content="d72b567d35">
 <title>Помощник менеджера: вход в РБ — БелСтальИмпорт</title>
 <style>
 :root {
@@ -218,6 +218,8 @@ footer { padding: 24px 0 40px; }
   .qs-table thead { display: table-header-group; }
   .qs-table tr { page-break-inside: avoid; }
   .qs-table tfoot td { border-top: 1px solid #000; }
+  /* «Итого» — один раз в конце длинного КП, а не внизу каждой страницы */
+  .qs-table tfoot { display: table-row-group; }
   .qs-words { margin: 4px 0 0; font-style: italic; }
   .qs-terms { margin: 4px 0 0; }
   .qs-foot { margin-top: 36px; }
@@ -372,7 +374,8 @@ footer { padding: 24px 0 40px; }
   <section class="card" id="sources-card">
     <h2>Источники цен</h2>
     <p class="muted"><a href="dynamics.html" target="_blank" rel="noopener">Динамика цен МС</a> — как менялись цены по прайсам МС из папки.</p>
-    <p class="muted">Спецпредложения (СП) и прайс Металл Сервиса (МС) лежат в общей папке снабжения на Google Диске. У каждой позиции заявки помощник сначала ищет её в СП, потом в прайсе МС и считает вход по найденной цене. Совпадением считается только та же позиция: марка, раскрой листа, вид трубы. Похожее показывается подсказкой, без цены.</p>
+    <p class="muted">Спецпредложения (СП) и прайс Металл Сервиса (МС) лежат в общей папке снабжения на Google Диске. У каждой позиции заявки помощник сначала ищет её в СП, потом в прайсе МС и считает вход по найденной цене. Совпадением считается только та же позиция: марка, раскрой листа, вид трубы; СП без марки — как рядовая сталь, с пометкой.
+      Похожее (другой раскрой, аналог марки, другая марка) видно в списке предложений под позицией — в расчёт оно идёт кнопкой «Взять в расчёт».</p>
     <div class="actions">
       <button class="btn secondary" type="button" id="drive-sign">Войти через Google и обновить</button>
       <span class="copy-status muted" id="sources-status" role="status"></span>
@@ -427,7 +430,7 @@ footer { padding: 24px 0 40px; }
 <script src="calc-core.js?v=0db0d4753f"></script>
 <script src="helper-settings.js?v=fa25d842be"></script>
 <script src="grades-core.js?v=5d0c0d6bc9"></script>
-<script src="parse-core.js?v=d0c6fcec21"></script>
+<script src="parse-core.js?v=1f1acb730f"></script>
 <script src="join-core.js?v=decbc0d16d"></script>
 <script src="xls-core.js?v=4ff6d0f51d"></script>
 <script src="zip-core.js?v=f4d66220a2"></script>
@@ -436,7 +439,7 @@ footer { padding: 24px 0 40px; }
 <script src="mc-price-core.js?v=2eecff32ca"></script>
 <script src="offer-core.js?v=97167871ea"></script>
 <script src="match-core.js?v=eceadc709b"></script>
-<script src="sources-core.js?v=71969ab561"></script>
+<script src="sources-core.js?v=8bafcd2425"></script>
 <script src="sources-store.js?v=b0331ae777"></script>
 <script src="drive.js?v=1813eb3206"></script>
 <script src="helper-core.js?v=e3d3c13e83"></script>
@@ -449,7 +452,7 @@ footer { padding: 24px 0 40px; }
 <script src="deals-core.js?v=734302cc47"></script>
 <script src="catalog-core.js?v=f69abb74b8"></script>
 <script src="history-core.js?v=ebdca9ebce"></script>
-<script src="quote-core.js?v=5810cbf46a"></script>
+<script src="quote-core.js?v=787fec4693"></script>
 <script>
 (function () {
   'use strict';
@@ -899,9 +902,11 @@ footer { padding: 24px 0 40px; }
     $('quote-markup').placeholder = fmt(window.HelperSettings.quoteMarkupPct, 2);
     $('quote-days').placeholder = String(window.HelperSettings.quoteValidDays);
     $('quote-total').textContent = q.ready ? 'В КП: ' + q.totals.count + ' поз., ' + fmt(q.totals.tons, 3) + ' т — ' + money2(q.totals.sum) +
-      ' BYN без НДС; ' + q.validText + '. ' + 'Прибыль ' + fmt(q.totals.profit, 0) + ' BYN' + (q.totals.margin === null ? '' : ', маржа ' + fmt(q.totals.margin, 1) + ' %') +
+      ' BYN без НДС,' + ' с НДС ' + money2(q.totals.total) + ' BYN; ' + q.validText + '. ' + 'Прибыль ' + fmt(q.totals.profit, 0) + ' BYN' + (q.totals.margin === null ? '' : ', маржа ' + fmt(q.totals.margin, 1) + ' %') +
       ' — только для вас, в КП не печатается.' : 'В КП пока нет ни одной позиции.';
-    $('quote-warnings').innerHTML = q.warnings.map(function (w) { return '<li>' + esc(w) + '</li>'; }).join('');
+    // Реквизиты живут в браузере, не в ядре: пусто — в шапке КП их не будет
+    var qw = q.warnings.concat($('quote-requisites').value.trim() ? [] : ['Реквизиты компании не заполнены — в шапке КП их не будет (поле «Реквизиты компании» выше)']);
+    $('quote-warnings').innerHTML = qw.map(function (w) { return '<li>' + esc(w) + '</li>'; }).join('');
     $('quote-print').disabled = !q.ready;
     $('quote-sheet').innerHTML = q.ready ? sheetHtml(q) : '';
     return q;

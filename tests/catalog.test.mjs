@@ -202,6 +202,15 @@ describe('блок «Что есть в СП» в помощнике', () => {
     assert.match(html, /<option value="other"[^>]*>Другое — вписать<\/option>|value="other"' \+ \(dPick === 'other' \? ' selected' : ''\) \+ '>Другое — вписать<\/option>/);
   });
 
+  // Мелочи (2026-12-20): пустые реквизиты — предупреждение на экране; итог с НДС рядом с суммой; «Итого» не повторяется на страницах печати;
+  // устаревший текст в «Источниках цен» убран
+  test('КП: реквизиты, итог с НДС, «Итого» в печати один раз; текст источников', () => {
+    assert.match(html, /Реквизиты компании не заполнены/);
+    assert.match(html, /' с НДС ' \+ money2\(q\.totals\.total\)/);
+    assert.match(html, /\.qs-table tfoot \{ display: table-row-group; \}/);
+    assert.doesNotMatch(html, /Похожее показывается подсказкой, без цены/);
+  });
+
   test('пересчёт при новых источниках, курсе и при смене вида и размера; вход и МС — из DealsCore', () => {
     assert.match(html, /CatalogCore\.build\(state\.sources\.offers/);
     const deals = html.slice(html.indexOf('function renderDeals('), html.indexOf("$('deal-tons').value"));
