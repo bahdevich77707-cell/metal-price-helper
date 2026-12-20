@@ -132,6 +132,8 @@
         if (!sec || !sec.word) { skipped++; return; }
         if (typeof price !== 'number') { skipped++; return; }
         var grade = gradeOf(r[COL.grade], subGrade);
+        // Арматура без марки («По запросу») — класс из названия раздела («Арматура А800»): иначе подбор принял бы её за рядовую А500
+        if (!grade && sec.group === 'rebar') { var cls = /(А\d{1,3})/i.exec(title); grade = cls ? cls[1] : null; }
         var size = name.replace(/[xXх*]/g, 'х');
         var body = sec.word + ' ' + (sec.du ? 'Ду' : '') + size;
         var pos = Parse.parseLine(body + (grade ? ' ' + grade.split(', ')[0] : ''));

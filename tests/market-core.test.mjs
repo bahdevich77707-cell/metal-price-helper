@@ -68,6 +68,11 @@ describe('прайс Промстроя: узнаём и разбираем', ()
     assert.equal(find(r, 'Балка', /12Б1/).group, 'heavy');
   });
 
+  test('арматура без марки («По запросу») — класс из названия раздела: А800 не станет рядовой А500', async () => {
+    const r = M.parsePsmet(await bookOf());
+    assert.equal(find(r, 'Арматура А800', /16/).grade, 'А800');
+  });
+
   test('круг: марка числом — сталь из подзаголовка («20» → Ст20)', async () => {
     const r = M.parsePsmet(await bookOf());
     assert.equal(find(r, 'Круг', /10/).grade, 'Ст20');
