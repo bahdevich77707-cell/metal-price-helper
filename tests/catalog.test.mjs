@@ -191,7 +191,7 @@ describe('блок «Что есть в СП» в помощнике', () => {
 
   // Андрей 2026-12-19: прибыль видна при сборке КП — в таблице КП, итоге КП и полоске заявки; доставка в КП — выбором
   test('прибыль: колонка в КП, строка итога, полоска; доставка — список с «Другое»', () => {
-    assert.match(html, /<th class="num">Прибыль, BYN<\/th><th class="num">Промстрой[^<]*<br><small>самовывоз<\/small><\/th><\/tr><\/thead>\s*<tbody id="quote-rows">/);
+    assert.match(html, /<th class="num">Прибыль, BYN<\/th><\/tr><\/thead>\s*<tbody id="quote-rows">/);
     assert.match(html, /data-label="Прибыль, BYN">' \+ numberOrDash\(x\.profit, 0\)/);
     assert.match(html, /'Прибыль ' \+ fmt\(q\.totals\.profit, 0\) \+ ' BYN'/);
     const bar = html.slice(html.indexOf('function updateOrderBar('), html.indexOf("$('order-bar-go')"));

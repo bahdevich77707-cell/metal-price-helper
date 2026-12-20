@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
-<meta name="app-version" content="658e298d41">
+<meta name="app-version" content="8a61ebf65d">
 <script src="theme.js?v=b18e2e3c6f"></script>
 <title>Помощник менеджера: вход в РБ — БелСтальИмпорт</title>
 <style>
@@ -207,6 +207,9 @@ footer { padding: 24px 0 40px; }
 .quote-fields { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: flex-end; }
 .quote-fields label { margin: 0; }
 .quote-fields input { width: 120px; }
+.quote-fields .psm-toggle input { width: auto; margin: 0 6px 0 0; }
+.quote-fields .psm-toggle label { display: flex; align-items: center; min-height: 40px; font-weight: 600; cursor: pointer; }
+.src.psm { font-weight: 600; }
 .quote-fields input.wide { width: 220px; }
 #quote-rows td { vertical-align: middle; }
 #quote-rows td.mk input { width: 72px; text-align: right; }
@@ -348,6 +351,7 @@ footer { padding: 24px 0 40px; }
       хранятся в этом браузере (в заявку и историю не идут). Номер, адресат, оплата и доставка сохраняются вместе с заявкой и в истории.</p>
     <div class="quote-fields">
       <div><label for="quote-markup">Наценка, %</label><input id="quote-markup" type="text" inputmode="decimal" autocomplete="off"></div>
+      <div class="psm-toggle"><label><input type="checkbox" id="quote-psm"> Сравнить с ПСМ</label></div>
       <div><label for="quote-days">Действует, дней</label><input id="quote-days" type="text" inputmode="numeric" autocomplete="off"></div>
       <div><label for="quote-number">№ КП</label><input id="quote-number" type="text" autocomplete="off" placeholder="010935"></div>
       <div><label for="quote-to">Кому (адресат)</label><input class="wide" id="quote-to" type="text" autocomplete="off"></div>
@@ -362,7 +366,7 @@ footer { padding: 24px 0 40px; }
     <div class="table-wrap">
       <table>
         <thead><tr><th>В КП</th><th>Позиция</th><th class="num">Тонны</th><th class="num">Вход, BYN/т</th><th>Наценка, %</th>
-          <th class="num">Цена клиенту, BYN/т</th><th class="num">Сумма, BYN</th><th class="num">Прибыль, BYN</th><th class="num">Промстрой, BYN/т<br><small>самовывоз</small></th></tr></thead>
+          <th class="num">Цена клиенту, BYN/т</th><th class="num">Сумма, BYN</th><th class="num">Прибыль, BYN</th></tr></thead>
         <tbody id="quote-rows"></tbody>
       </table>
     </div>
@@ -474,7 +478,7 @@ footer { padding: 24px 0 40px; }
 <script src="deals-core.js?v=734302cc47"></script>
 <script src="catalog-core.js?v=f69abb74b8"></script>
 <script src="history-core.js?v=ebdca9ebce"></script>
-<script src="quote-core.js?v=beb085cd20"></script>
+<script src="quote-core.js?v=8fb0918841"></script>
 <script>
 (function () {
   'use strict';
@@ -855,7 +859,9 @@ footer { padding: 24px 0 40px; }
 
   // КП клиенту: что в КП и почём, решает QuoteCore; страница показывает настройку и заполняет лист для печати.
   // Реквизиты компании — в этом браузере; в заявку и историю не идут. Менеджер в КП не указывается (решение Андрея 2026-12-17)
-  var Q = window.QuoteCore, REQ_KEY = 'metal-price-helper.requisites.v1';
+  var Q = window.QuoteCore, REQ_KEY = 'metal-price-helper.requisites.v1', PSM_KEY = 'metal-price-helper.quote-psm.v1';
+  // Галочка «Сравнить с ПСМ» — настройка менеджера на этом компьютере, не часть заявки
+  var psmOn = (function () { try { return localStorage.getItem(PSM_KEY) === '1'; } catch (e) { return false; } })();
   // Реквизиты (УНП, р/с, банк): в коде и в репозитории их нет — вписываются здесь и живут в браузере; в заявку и историю не идут
   function loadRequisites() { try { return stringOrEmpty(localStorage.getItem(REQ_KEY)); } catch (e) { return ''; } }
   function saveRequisites() { try { localStorage.setItem(REQ_KEY, $('quote-requisites').value); } catch (e) { /* без памяти */ } }
@@ -874,6 +880,8 @@ footer { padding: 24px 0 40px; }
     if (x.included && x.low) notes.push('<span class="bad">' + esc(x.lowText) + '</span>');
     return '<tr' + (cls ? ' class="' + cls + '"' : '') + '><td>' + check + '</td>' +
       '<td class="pos">' + no + '. ' + esc(x.name) + '<span class="src">' + esc(x.qtyText) + '</span>' +
+      // «Сравнить с ПСМ» (Андрей 2026-12-20): сравнение под названием — видно без прокрутки вправо; дороже ПСМ — красным
+      (psmOn && x.marketText ? '<span class="src psm' + (x.marketAbove ? ' bad' : '') + '">' + esc(x.marketText) + '</span>' : '') +
       (notes.length ? '<span class="why">' + notes.join(' · ') + '</span>' : '') + '</td>' +
       '<td class="num" data-label="Тонны">' + numberOrDash(x.tons, 3) + '</td>' +
       '<td class="num" data-label="Вход, BYN/т">' + numberOrDash(x.entry, 0) + '</td>' +
@@ -881,15 +889,7 @@ footer { padding: 24px 0 40px; }
       '<td class="num" data-label="Цена клиенту, BYN/т"' + (x.why ? ' title="' + esc(x.why) + '"' : '') + '>' + numberOrDash(x.price, 0) + '</td>' +
       '<td class="num" data-label="Сумма, BYN">' + (x.sum === null ? '—' : money2(x.sum)) + '</td>' +
       // Прибыль от прихода — только менеджеру, в печатное КП не идёт
-      '<td class="num" data-label="Прибыль, BYN">' + numberOrDash(x.profit, 0) + '</td>' +
-      // Ориентир рынка (Андрей 2026-12-20) — только на экране; дороже Промстроя — красным
-      '<td class="num" data-label="Промстрой, BYN/т (самовывоз)">' + marketCellHtml(x) + '</td></tr>';
-  }
-
-  function marketCellHtml(x) {
-    if (x.market === null) return '—';
-    var d = x.marketDiffPct, txt = d === null ? '' : d > 0 ? '▲ на ' + fmt(d, 1) + ' % дороже' : d < 0 ? '▼ на ' + fmt(-d, 1) + ' % дешевле' : 'так же';
-    return numberOrDash(x.market, 0) + (txt ? '<span class="src' + (d > 0 ? ' bad' : '') + '">' + txt + '</span>' : '');
+      '<td class="num" data-label="Прибыль, BYN">' + numberOrDash(x.profit, 0) + '</td></tr>';
   }
 
   // Лист КП для печати: шапка с логотипом и контактами, синяя плашка, таблица с тёмной шапкой, оговорка, менеджер
@@ -947,7 +947,8 @@ footer { padding: 24px 0 40px; }
     // Реквизиты живут в браузере, не в ядре: пусто — в шапке КП их не будет
     var qw = q.warnings.concat($('quote-requisites').value.trim() ? [] : ['Реквизиты компании не заполнены — в шапке КП их не будет (поле «Реквизиты компании» выше)']);
     // Ориентир рынка — только менеджеру: сколько позиций КП дороже Промстроя и оговорка про самовывоз
-    $('quote-market').textContent = q.marketNote ? 'Дороже Промстроя: ' + q.totals.marketAbove + ' из ' + q.totals.marketCount + ' поз. с его ценой. ' + q.marketNote + '.' : '';
+    $('quote-psm').checked = psmOn;
+    $('quote-market').textContent = psmOn && q.marketNote ? 'Дороже ПСМ: ' + q.totals.marketAbove + ' из ' + q.totals.marketCount + ' поз. с его ценой. ' + q.marketNote + '.' : '';
     $('quote-warnings').innerHTML = qw.map(function (w) { return '<li>' + esc(w) + '</li>'; }).join('');
     $('quote-print').disabled = !q.ready;
     $('quote-sheet').innerHTML = q.ready ? sheetHtml(q) : '';
@@ -970,6 +971,11 @@ footer { padding: 24px 0 40px; }
     $(p[0]).addEventListener('input', function (e) { state.quote[p[1]] = e.target.value; renderNumbers(); });
   });
   $('quote-requisites').addEventListener('input', function () { saveRequisites(); renderQuote(); });
+  $('quote-psm').addEventListener('change', function (e) {
+    psmOn = e.target.checked;
+    try { localStorage.setItem(PSM_KEY, psmOn ? '1' : '0'); } catch (err) { /* без памяти — только на эту страницу */ }
+    renderQuote();
+  });
   var deliveryOther = false;
   $('quote-delivery-pick').addEventListener('change', function (e) {
     deliveryOther = e.target.value === 'other';

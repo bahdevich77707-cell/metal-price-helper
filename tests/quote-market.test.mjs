@@ -27,6 +27,16 @@ describe('Промстрой в КП на экране', () => {
     assert.match(q.marketNote, /скидк/);
   });
 
+  test('подпись под позицией (Андрей 2026-12-20: «Сравнить с ПСМ» без прокрутки вправо): цена ПСМ и разница', () => {
+    const q = build([row(1, 1900, 1830), row(2, 1860, 1874.68), row(3, 1900, null)]);
+    const sp = (s) => s.replace(/\u00a0/g, ' ');
+    assert.equal(sp(q.rows[0].marketText), 'ПСМ 1 830 BYN/т · мы ▲ на 3,8 % дороже');
+    assert.equal(q.rows[0].marketAbove, true);
+    assert.equal(sp(q.rows[1].marketText), 'ПСМ 1 875 BYN/т · мы ▼ на 0,8 % дешевле');
+    assert.equal(q.rows[1].marketAbove, false);
+    assert.equal(q.rows[2].marketText, 'ПСМ: такой позиции в прайсе нет');
+  });
+
   test('ни одной цены Промстроя — подписи нет', () => {
     const q = build([row(1, 1860, null)]);
     assert.equal(q.marketNote, null);
@@ -41,8 +51,13 @@ describe('Промстрой в КП на экране', () => {
 });
 
 describe('Промстрой на странице', () => {
-  test('колонка в таблице КП на экране — с подписью «самовывоз»', () => {
-    assert.match(html, /<th class="num">Промстрой, BYN\/т<br><small>самовывоз<\/small><\/th>/);
+  test('галочка «Сравнить с ПСМ» у полей КП, запоминается в браузере; отдельной колонки справа нет', () => {
+    assert.match(html, /<input type="checkbox" id="quote-psm"[^>]*>\s*Сравнить с ПСМ/);
+    assert.match(html, /metal-price-helper\.quote-psm\.v1/);
+    assert.doesNotMatch(html, /<th[^>]*>Промстрой/);
+  });
+  test('сравнение — под названием позиции и только при включённой галочке', () => {
+    assert.match(html, /psmOn && x\.marketText/);
   });
   test('в печатном листе КП Промстроя нет', () => {
     const sheet = /function sheetHtml\(q\)[\s\S]*?\n  }\n/.exec(html);

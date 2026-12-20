@@ -116,7 +116,7 @@
 
   /** Результат evaluate + состояние КП → всё, что видит менеджер, и лист КП для печати.
       opts: { client, today «ГГГГ-ММ-ДД», settings }. */
-  var MARKET_NOTE = 'Цены Промстроя — самовывоз со склада в Минске, без доставки, с надбавкой за малый объём; от 0,8–1 т у Промстроя скидка (размер в прайсе не указан)';
+  var MARKET_NOTE = 'Цены ПСМ (Промстрой металл) — самовывоз со склада в Минске, без доставки, с надбавкой за малый объём; от 0,8–1 т у ПСМ скидка (размер в прайсе не указан)';
 
   function build(result, quote, opts) {
     opts = opts || {};
@@ -160,6 +160,12 @@
       // Только на экране — в печатное КП не идёт
       x.market = row.market ? row.market.total : null;
       x.marketDiffPct = x.market && x.price !== null ? Math.round((x.price - x.market) / x.market * 1000) / 10 : null;
+      // Подпись под позицией при галочке «Сравнить с ПСМ» (Андрей 2026-12-20: колонку справа не видно без прокрутки)
+      x.marketAbove = x.marketDiffPct !== null && x.marketDiffPct > 0;
+      var d = x.marketDiffPct;
+      x.marketText = x.market === null ? 'ПСМ: такой позиции в прайсе нет'
+        : 'ПСМ ' + H.numText(Math.round(x.market)) + ' BYN/т' + (d === null ? '' : ' · мы ' + (d > 0 ? '▲ на ' + H.numText(d) + ' % дороже'
+          : d < 0 ? '▼ на ' + H.numText(-d) + ' % дешевле' : 'по той же цене'));
       // Количество в КП — тонны; просили в других единицах — это видно в названии
       x.printName = x.name + (row.unit && row.unit !== 'т' && row.qty !== null ? ' (в заявке: ' + x.qtyText.trim() + ')' : '');
       return x;
