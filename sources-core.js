@@ -1,7 +1,7 @@
 /* Источники цен из общей папки Google Диска — решения без сети: какие файлы качать заново,
    как разобрать файл (прайс МС, спецпредложение или «не разобран») и что из разобранного идёт
    в подбор. Сеть — в drive.js, хранение кеша — на странице. Позиции получают поле
-   source: { type: 'offer'|'mc', label, date, stale } — его ждёт MatchCore.findFor; у СП ещё expired и validTo (срок из шапки).
+   source: { type: 'offer'|'mc'|'market', label, date, stale } — его ждёт MatchCore.findFor; у СП ещё expired и validTo (срок из шапки).
    Работает в браузере (window.SourcesCore, рядом xls-core.js, zip-core.js, parse-core.js,
    mc-price-core.js, offer-core.js) и в Node. */
 (function (root) {
@@ -11,6 +11,7 @@
   var Zip = isNode ? require('./zip-core.js') : root.ZipCore;
   var Mc = isNode ? require('./mc-price-core.js') : root.McPriceCore;
   var Offer = isNode ? require('./offer-core.js') : root.OfferCore;
+  var Market = isNode ? require('./market-core.js') : root.MarketCore;
 
   var NOT_PARSED = 'не разобран, пришлите образец';
   var DAY = 24 * 3600 * 1000;
@@ -28,6 +29,14 @@
   // видна только после скачивания
   // Прайс МС в архиве — только metserv*.zip: чужой zip (фото, СП в архиве) иначе стал бы «самым новым прайсом» (ревью 2026-12-18)
   function isMcZip(f) { var n = String(f && f.name || ''); return extOf(n) === 'zip' && /metserv/i.test(n); }
+  // Прайс Промстроя (скрипт Google кладёт по файлу в рабочий день, «Промстрой ГГГГ-ММ-ДД.xlsx»): помощнику нужен только новый,
+  // старые — история в папке, их не удаляем
+  function isMarketFile(f) { var n = String(f && f.name || ''); return isExcel(n) && /промстрой|psmet/i.test(n); }
+  function latestMarketId(driveFiles) {
+    var best = null;
+    (driveFiles || []).forEach(function (f) { if (isMarketFile(f) && (!best || String(f.modifiedTime) > String(best.modifiedTime))) best = f; });
+    return best ? best.id : null;
+  }
   function latestZipId(driveFiles) {
     var best = null;
     (driveFiles || []).forEach(function (f) { if (isMcZip(f) && (!best || String(f.modifiedTime) > String(best.modifiedTime))) best = f; });
@@ -43,8 +52,10 @@
     cache = cache || {};
     var out = { download: [], keep: [], drop: [] }, seen = {};
     var latest = opts && opts.mcLatestOnly ? latestZipId(driveFiles) : null;
+    var latestMarket = opts && opts.mcLatestOnly ? latestMarketId(driveFiles) : null;
     (driveFiles || []).forEach(function (f) {
       if (latest && isMcZip(f) && f.id !== latest) return;
+      if (latestMarket && isMarketFile(f) && f.id !== latestMarket) return;
       seen[f.id] = true;
       var c = cache[f.id];
       (c && c.modifiedTime === f.modifiedTime && c.parser === PARSER_VERSION ? out.keep : out.download).push(f.id);
@@ -110,6 +121,8 @@
     var kind = mcPart(name) ? 'mc' : 'offer';
     return Promise.resolve().then(function () { return Zip.readWorkbook(u8, name); }).then(function (book) {
       if (kind === 'mc') return { kind: kind, result: Mc.parseMcPrice(book, name), error: null };
+      // Прайс Промстроя узнаётся по содержимому — раньше разбора как СП: иначе BYN приняли бы за рубли России
+      if (Market && Market.isPsmet(book)) return { kind: 'market', result: Market.parsePsmet(book), error: null };
       var r = Offer.parseOffer(book, name);
       return { kind: kind, result: r, error: r.parsed ? null : r.reason };
     }).catch(function (e) { return { kind: kind, result: null, error: errorText(e) }; });
@@ -139,12 +152,13 @@
   function summary(cache, today, cfg) {
     cfg = cfg || {};
     var priceDays = cfg.priceStaleDays == null ? 7 : cfg.priceStaleDays;
-    var out = { offers: [], mc: [], list: [] };
+    var marketDays = cfg.marketStaleDays == null ? 3 : cfg.marketStaleDays;
+    var out = { offers: [], mc: [], market: [], list: [] };
     var ids = Object.keys(cache || {}).sort(function (a, b) {
       var x = cache[a].name || '', y = cache[b].name || '';
       return x < y ? -1 : x > y ? 1 : 0;
     });
-    var mcEntries = [], offerList = [], otherList = [];
+    var mcEntries = [], offerList = [], otherList = [], marketEntries = [];
 
     ids.forEach(function (id) {
       var c = cache[id], p = c.result || {}, r = p.result, name = c.name || id;
@@ -154,6 +168,13 @@
         row.date = r.date || row.date;
         row.stale = !!row.date && daysBetween(row.date, today) > priceDays;
         mcEntries.push({ row: row, items: r.items });
+        return;
+      }
+      if (p.kind === 'market' && r && !p.error) {
+        row.label = 'Прайс ' + (r.supplier || 'Промстрой');
+        row.date = r.date || row.date;
+        row.stale = !!row.date && daysBetween(row.date, today) > marketDays;
+        marketEntries.push({ row: row, result: r });
         return;
       }
       if (p.kind === 'offer' && r && r.parsed) {
@@ -186,6 +207,23 @@
       }
     });
 
+    // Прайс рынка (Промстрой) — ориентир, не цена: свой список, в offers и mc не попадает. Из нескольких — самый новый
+    var newestMarket = marketEntries.reduce(function (d, e) { return e.row.date && e.row.date > d ? e.row.date : d; }, '');
+    var marketTaken = false;
+    marketEntries.forEach(function (e) {
+      var notes = [];
+      if ((e.row.date || '') === newestMarket && !marketTaken) {
+        marketTaken = true;
+        out.market = withSource(e.result.items, { type: 'market', label: e.result.supplier || 'Промстрой', date: e.row.date, stale: e.row.stale,
+          fileId: e.row.id, fileName: e.row.name, fileUrl: fileUrlOf(e.row.id) });
+        if (e.row.stale) notes.push('устарел — проверьте скрипт Google');
+        if (e.result.surchargeNote) notes.push(e.result.surchargeNote);
+      } else {
+        notes.push('есть прайс новее — не используется');
+      }
+      e.row.note = notes.length ? notes.join(' · ') : null;
+    });
+
     // Несколько файлов СП одного поставщика — снабжение забыло убрать старый: просим оставить один
     var bySupplier = {};
     offerList.forEach(function (row) { bySupplier[row.label] = (bySupplier[row.label] || 0) + 1; });
@@ -195,7 +233,7 @@
       row.note = row.note ? row.note + ' · ' + dup : dup;
     });
 
-    out.list = mcEntries.map(function (e) { return e.row; }).concat(offerList, otherList);
+    out.list = mcEntries.map(function (e) { return e.row; }).concat(marketEntries.map(function (e) { return e.row; }), offerList, otherList);
     return out;
   }
 
