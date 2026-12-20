@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
-<meta name="app-version" content="faaef0704a">
+<meta name="app-version" content="f7171d7267">
 <script src="theme.js?v=b18e2e3c6f"></script>
 <title>Помощник менеджера: вход в РБ — БелСтальИмпорт</title>
 <style>
@@ -362,11 +362,12 @@ footer { padding: 24px 0 40px; }
     <div class="table-wrap">
       <table>
         <thead><tr><th>В КП</th><th>Позиция</th><th class="num">Тонны</th><th class="num">Вход, BYN/т</th><th>Наценка, %</th>
-          <th class="num">Цена клиенту, BYN/т</th><th class="num">Сумма, BYN</th><th class="num">Прибыль, BYN</th></tr></thead>
+          <th class="num">Цена клиенту, BYN/т</th><th class="num">Сумма, BYN</th><th class="num">Прибыль, BYN</th><th class="num">Промстрой, BYN/т<br><small>самовывоз</small></th></tr></thead>
         <tbody id="quote-rows"></tbody>
       </table>
     </div>
     <p class="note" id="quote-total" aria-live="polite"></p>
+    <p class="note" id="quote-market"></p>
     <ul class="bad" id="quote-warnings"></ul>
     <div class="actions">
       <button class="btn" type="button" id="quote-print">Скачать КП (PDF)</button>
@@ -473,7 +474,7 @@ footer { padding: 24px 0 40px; }
 <script src="deals-core.js?v=734302cc47"></script>
 <script src="catalog-core.js?v=f69abb74b8"></script>
 <script src="history-core.js?v=ebdca9ebce"></script>
-<script src="quote-core.js?v=787fec4693"></script>
+<script src="quote-core.js?v=e9620cdfae"></script>
 <script>
 (function () {
   'use strict';
@@ -596,6 +597,7 @@ footer { padding: 24px 0 40px; }
     if (row.gradeNote) out.push('<p class="v-note bad">' + esc(row.gradeNote) + '</p>');
     if (row.vatNote) out.push('<p class="v-note hint">' + esc(row.vatNote) + '</p>');
     if (row.matchHint) out.push('<p class="v-note hint">' + esc(row.matchHint) + '</p>');
+    if (row.market) out.push('<p class="v-note">' + marketText(row.market) + '</p>');
     // Сколько строк той же позиции в прайсе МС и в каком разбросе; взята средняя
     if (row.mcPrice && row.mcRange) {
       var rg = row.mcRange;
@@ -615,6 +617,15 @@ footer { padding: 24px 0 40px; }
         '</span><span class="vd-toggle" aria-hidden="true"></span></summary>' + view.groups.map(function (g) { return groupHtml(g, row.id); }).join('') + '</details>');
     }
     return out.join('');
+  }
+  // Ориентир рынка у строки (Андрей 2026-12-20): в расчёт не идёт
+  function marketText(m) {
+    var parts = [esc(m.supplier) + ' (ориентир рынка, самовывоз): ' + fmt(m.total, 0) + ' BYN/т без НДС'];
+    if (m.surchargeText) parts.push(esc(m.surchargeText));
+    if (m.count > 1) parts.push(m.count + ' стр. от ' + fmt(m.from, 0) + ' до ' + fmt(m.to, 0) + ', взята дешёвая');
+    if (m.cutAssumed) parts.push('формат у Промстроя не указан — считаем стандартным');
+    if (m.stale) parts.push('<span class="bad">прайс от ' + esc(m.date || '?') + ' — устарел</span>');
+    return parts.join(' · ');
   }
   function groupHtml(g, rowId) {
     return '<section class="vgroup vg-' + g.type + '" aria-label="' + esc(g.title) + '"><h4>' + esc(g.title) +
@@ -870,7 +881,15 @@ footer { padding: 24px 0 40px; }
       '<td class="num" data-label="Цена клиенту, BYN/т"' + (x.why ? ' title="' + esc(x.why) + '"' : '') + '>' + numberOrDash(x.price, 0) + '</td>' +
       '<td class="num" data-label="Сумма, BYN">' + (x.sum === null ? '—' : money2(x.sum)) + '</td>' +
       // Прибыль от прихода — только менеджеру, в печатное КП не идёт
-      '<td class="num" data-label="Прибыль, BYN">' + numberOrDash(x.profit, 0) + '</td></tr>';
+      '<td class="num" data-label="Прибыль, BYN">' + numberOrDash(x.profit, 0) + '</td>' +
+      // Ориентир рынка (Андрей 2026-12-20) — только на экране; дороже Промстроя — красным
+      '<td class="num" data-label="Промстрой, BYN/т (самовывоз)">' + marketCellHtml(x) + '</td></tr>';
+  }
+
+  function marketCellHtml(x) {
+    if (x.market === null) return '—';
+    var d = x.marketDiffPct, txt = d === null ? '' : d > 0 ? '▲ на ' + fmt(d, 1) + ' % дороже' : d < 0 ? '▼ на ' + fmt(-d, 1) + ' % дешевле' : 'так же';
+    return numberOrDash(x.market, 0) + (txt ? '<span class="src' + (d > 0 ? ' bad' : '') + '">' + txt + '</span>' : '');
   }
 
   // Лист КП для печати: шапка с логотипом и контактами, синяя плашка, таблица с тёмной шапкой, оговорка, менеджер
@@ -927,6 +946,8 @@ footer { padding: 24px 0 40px; }
       ' — только для вас, в КП не печатается.' : 'В КП пока нет ни одной позиции.';
     // Реквизиты живут в браузере, не в ядре: пусто — в шапке КП их не будет
     var qw = q.warnings.concat($('quote-requisites').value.trim() ? [] : ['Реквизиты компании не заполнены — в шапке КП их не будет (поле «Реквизиты компании» выше)']);
+    // Ориентир рынка — только менеджеру: сколько позиций КП дороже Промстроя и оговорка про самовывоз
+    $('quote-market').textContent = q.marketNote ? 'Дороже Промстроя: ' + q.totals.marketAbove + ' из ' + q.totals.marketCount + ' поз. с его ценой. ' + q.marketNote + '.' : '';
     $('quote-warnings').innerHTML = qw.map(function (w) { return '<li>' + esc(w) + '</li>'; }).join('');
     $('quote-print').disabled = !q.ready;
     $('quote-sheet').innerHTML = q.ready ? sheetHtml(q) : '';

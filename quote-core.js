@@ -116,6 +116,8 @@
 
   /** Результат evaluate + состояние КП → всё, что видит менеджер, и лист КП для печати.
       opts: { client, today «ГГГГ-ММ-ДД», settings }. */
+  var MARKET_NOTE = 'Цены Промстроя — самовывоз со склада в Минске, без доставки, с надбавкой за малый объём; от 0,8–1 т у Промстроя скидка (размер в прайсе не указан)';
+
   function build(result, quote, opts) {
     opts = opts || {};
     var cfg = Object.assign({}, DEFAULTS, opts.settings);
@@ -154,6 +156,10 @@
       if (x.sum !== null) { x.vat = vatOf(x.sum, vatPct); x.total = round2(x.sum + x.vat); }
       // Прибыль строки (Андрей 2026-12-19) — от прихода: (цена клиенту − вход) × тонны, без НДС; клиент её не видит
       x.profit = x.sum !== null && x.entry !== null ? round2((x.price - x.entry) * x.tons) : null;
+      // Ориентир рынка (Андрей 2026-12-20): Промстрой с надбавкой за объём, самовывоз; сравнение с нашей ценой клиенту без НДС.
+      // Только на экране — в печатное КП не идёт
+      x.market = row.market ? row.market.total : null;
+      x.marketDiffPct = x.market && x.price !== null ? Math.round((x.price - x.market) / x.market * 1000) / 10 : null;
       // Количество в КП — тонны; просили в других единицах — это видно в названии
       x.printName = x.name + (row.unit && row.unit !== 'т' && row.qty !== null ? ' (в заявке: ' + x.qtyText.trim() + ')' : '');
       return x;
@@ -163,6 +169,8 @@
     var tons = 0, sum = 0, vat = 0, profit = 0;
     items.forEach(function (x) { tons += x.tons; sum += x.sum; vat += x.vat; profit += x.profit; });
     var low = items.filter(function (x) { return x.low; }).length;
+    var marketCount = rows.filter(function (x) { return x.market !== null; }).length;
+    var marketAbove = items.filter(function (x) { return x.marketDiffPct !== null && x.marketDiffPct > 0; }).length;
     if (low) warnings.push('Наценка ниже минимальной (' + H.numText(cfg.quoteMinMarkupPct) + ' %) у ' + low + ' поз.');
     // Цена в КП из СП с истёкшим сроком: клиенту её не отдать, пока поставщик не подтвердил (текст — из ядра помощника)
     var expiredItems = items.filter(function (x) { return x.expiredNote; });
@@ -189,7 +197,8 @@
     var to = q.to.trim() || (client ? 'Руководителю ' + client : '');
     return { rows: rows, items: items, totals: { tons: round3(tons), sum: totalSum, vat: totalVat, total: grand, count: items.length,
       // Маржа — доля прибыли в сумме продажи без НДС, %
-      profit: round2(profit), margin: totalSum ? Math.round(profit / totalSum * 1000) / 10 : null },
+      profit: round2(profit), margin: totalSum ? Math.round(profit / totalSum * 1000) / 10 : null, marketCount: marketCount, marketAbove: marketAbove },
+      marketNote: marketCount ? MARKET_NOTE : null,
       // «№» менеджер иногда вписывает сам — в шапке КП он уже есть, не двоим
       vatPct: vatPct, number: q.number.trim().replace(/^(?:№|No\.?)\s*/i, ''), to: to, payment: q.payment.trim() || str(terms.payment), delivery: q.delivery.trim() || str(terms.delivery),
       dateLong: dateLong(today), sumWords: moneyWords(grand), vatWords: moneyWords(totalVat), footer: cfg.quoteFooter || [],
