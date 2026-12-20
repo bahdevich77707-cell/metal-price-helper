@@ -144,7 +144,7 @@
         markupInput: str(mine.markup), markupPct: pct, markupOwn: own !== null && !bad, markupBad: bad,
         low: pct < cfg.quoteMinMarkupPct, lowText: pct < cfg.quoteMinMarkupPct ? LOW : null,
         available: reason === null, reason: reason, included: reason === null && !mine.off, price: null, sum: null, why: null,
-        expiredNote: row.expiredNote || null, pickNote: row.pickNote && !row.pickMissing ? row.pickNote : null };
+        expiredNote: row.expiredNote || null, gradeNote: row.gradeNote || null, pickNote: row.pickNote && !row.pickMissing ? row.pickNote : null };
       if (x.entry !== null) {
         x.price = clientPrice(x.entry, pct, cfg.quoteRoundTo);
         var raw = Math.round(x.entry * (100 + pct) * 1e4) / 1e6;
@@ -167,6 +167,8 @@
     // Цена в КП из СП с истёкшим сроком: клиенту её не отдать, пока поставщик не подтвердил (текст — из ядра помощника)
     var expiredItems = items.filter(function (x) { return x.expiredNote; });
     if (expiredItems.length) warnings.push(expiredItems[0].expiredNote + ' — в КП у ' + expiredItems.length + ' поз.');
+    var noGrade = items.filter(function (x) { return x.gradeNote; }).length;
+    if (noGrade) warnings.push('Марка в СП не указана — в КП у ' + noGrade + ' поз. цена как для рядовой стали; подтвердите марку у поставщика');
     // Курс не свежий: НБРБ не ответил, цена в КП посчитана по сохранённому на устройстве
     var rateInfo = result.rateInfo;
     if (rateInfo && rateInfo.source === 'nbrb-saved') {

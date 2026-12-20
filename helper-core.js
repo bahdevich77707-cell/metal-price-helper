@@ -43,7 +43,7 @@
       qty: null, unit: null, grade: null, gost: null, beamGost: null, note: null, tons: null, kg: null,
       price: null, priceInfo: null, hint: null, priceNote: null, entryPerTon: null, sum: null, mcLink: null,
       priceFrom: null, offer: null, offerOthers: [], mcPrice: null, mcRange: null, similar: [], matchHint: null, stockNote: null,
-      expiredNote: null, vatNote: null, variants: [], pickId: null, pickNote: null, pickMissing: false, picked: null,
+      expiredNote: null, gradeNote: null, vatNote: null, variants: [], pickId: null, pickNote: null, pickMissing: false, picked: null,
       no: null, joined: 1, orphanQty: false };
   }
 
@@ -398,6 +398,9 @@
       ? 'в СП только ' + commaDecimal(round3(chosenView.tons)) + ' т' : null;
     // Цена идёт в расчёт из СП, у которого срок из шапки истёк, — предупреждение у строки, в шагах, в копии и в КП
     row.expiredNote = price && price.source === 'offer' && chosenView.expired ? EXPIRED : null;
+    // СП стали без марки взято как рядовая сталь (Андрей 2026-12-20) — подтвердить марку у поставщика
+    row.gradeNote = price && price.source === 'offer' && chosen && !chosen.grade && (chosen.metal || 'steel') === 'steel'
+      ? 'Марка в СП не указана — взята как ' + Match.ordinaryText(chosen) + ', уточните у поставщика' : null;
     // В файле СП цена без НДС (счёт на экспорт): в расчёт она идёт, умноженная на НДС России — менеджер видит, откуда число
     row.vatNote = price && price.source === 'offer' && chosenView.vatNote ? chosenView.vatNote : null;
     row.variants = variantViews(found, chosen, today, cfg);
@@ -435,7 +438,7 @@
   /** Шаги входа одной строки — откуда каждая цифра. BYN — до копеек; каждый шаг считается
       от уже округлённого предыдущего, поэтому цифры сходятся. calc — что посчитал evaluate. */
   function rowSteps(calc, ctx) {
-    return priceSteps(calc, ctx).concat([calc.row.matchHint, calc.row.stockNote, calc.row.expiredNote, calc.row.vatNote, calc.row.pickNote].filter(Boolean));
+    return priceSteps(calc, ctx).concat([calc.row.matchHint, calc.row.stockNote, calc.row.expiredNote, calc.row.gradeNote, calc.row.vatNote, calc.row.pickNote].filter(Boolean));
   }
 
   function priceSteps(calc, ctx) {
@@ -649,6 +652,8 @@
     if (shortStock) warnings.push('Остатка СП не хватает у ' + shortStock + ' поз. — проверьте наличие у поставщика');
     var expiredRows = metal.filter(function (row) { return row.expiredNote; }).length;
     if (expiredRows) warnings.push(EXPIRED + ' — у ' + expiredRows + ' поз.');
+    var noGradeRows = metal.filter(function (row) { return row.gradeNote; }).length;
+    if (noGradeRows) warnings.push('Марка в СП не указана — цена взята как для рядовой стали у ' + noGradeRows + ' поз., уточните у поставщика');
     // Менеджер выбрал вручную предложение, которое не совпадает с заявкой точно (другой раскрой, ориентир и т. п.)
     var pickedRows = metal.filter(function (row) { return row.pickNote && !row.pickMissing; }).length;
     if (pickedRows) warnings.push('Выбраны вручную предложения, отличающиеся от заявки (другой раскрой, ориентир и т. п.) — у ' + pickedRows + ' поз. — подтвердите у поставщика');

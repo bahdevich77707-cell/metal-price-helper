@@ -123,10 +123,13 @@ describe('compare — марка', () => {
     assert.equal(M.compare(want('Уголок 50х5 Ст3сп 2 т'), mc({ key: 'angle:50×5' })).level, 'match');
     assert.equal(M.compare(want('Уголок 50х5 09Г2С 2 т'), mc({ key: 'angle:50×5' })).level, 'similar');
   });
-  test('марки нет у позиции СП — только похожее', () => {
+  // Андрей 2026-12-20: СП стали без марки — рядовая сталь (как в «Выгодных СП»); пометку ставит строка заявки (gradeNote)
+  test('марки нет у позиции СП — заявка на рядовую сталь: совпадение; на 09Г2С — похожее', () => {
     const r = M.compare(want('Уголок 50х5 2 т'), offer({ key: 'angle:50×5' }));
-    assert.equal(r.level, 'similar');
-    assert.deepEqual(r.diffs, ['марка в СП не указана']);
+    assert.equal(r.level, 'match');
+    const g = M.compare(want('Уголок 50х5 09Г2С 2 т'), offer({ key: 'angle:50×5' }));
+    assert.equal(g.level, 'similar');
+    assert.deepEqual(g.diffs, ['марка в СП не указана, в заявке 09Г2С']);
   });
 });
 
