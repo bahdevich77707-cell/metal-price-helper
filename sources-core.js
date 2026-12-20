@@ -34,6 +34,11 @@
     return best ? best.id : null;
   }
 
+  // Версия чтения прайса МС для архива динамики (2026-12-20): позиция в динамике узнаётся по разделу и тексту строки прайса,
+  // они зависят только от mc-price-core / xls-core / zip-core. Общая PARSER_VERSION растёт с каждой правкой разбора заявок и СП —
+  // по ней архив за 90 дней перекачивался целиком. Поменяли чтение прайса МС — поднимите (сторож в tests/sources-parser-version.test.mjs)
+  var MC_VERSION = 1;
+
   function plan(driveFiles, cache, opts) {
     cache = cache || {};
     var out = { download: [], keep: [], drop: [] }, seen = {};
@@ -57,7 +62,8 @@
       if (!isMcZip(f) || String(f.modifiedTime).slice(0, 10) < since) return;
       seen[f.id] = true;
       var a = archive[f.id];
-      (a && a.modifiedTime === f.modifiedTime && a.parser === PARSER_VERSION ? out.keep : out.download).push(f.id);
+      // Записи до 2026-12-20 без mcParser — версия 1
+      (a && a.modifiedTime === f.modifiedTime && (a.mcParser || 1) === MC_VERSION ? out.keep : out.download).push(f.id);
     });
     Object.keys(archive).forEach(function (id) { if (!seen[id]) out.drop.push(id); });
     return out;
@@ -223,7 +229,7 @@
     return { count: n, warning: n ? 'Файлы цен разобраны прежней версией помощника (' + n + ' ' + word + ') — нажмите «Войти через Google и обновить», иначе позиции из них могут не находиться или считаться неверно' : null };
   }
 
-  var api = { plan: plan, planArchive: planArchive, parseFile: parseFile, summary: summary, freshness: freshness, outdated: outdated, PARSER_VERSION: PARSER_VERSION, NOT_PARSED: NOT_PARSED };
+  var api = { MC_VERSION: MC_VERSION, plan: plan, planArchive: planArchive, parseFile: parseFile, summary: summary, freshness: freshness, outdated: outdated, PARSER_VERSION: PARSER_VERSION, NOT_PARSED: NOT_PARSED };
   if (isNode) module.exports = api;
   else root.SourcesCore = api;
 })(this);

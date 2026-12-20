@@ -228,7 +228,7 @@
   пометка «оставьте один» в `summary`.
 - `dynamics-core.js` + `dynamics.html` — страница «Динамика цен МС» (Андрей 2026-12-18, дизайн `docs/superpowers/specs/2026-12-18-mc-price-dynamics-design.md`;
   ссылка из блока «Источники цен», новая вкладка). Архив прайсов МС — свой ключ в IndexedDB, запись `{ name, modifiedTime, parser, date,
-  items: DynamicsCore.compact(...), error }`; кнопка «Войти через Google и обновить» качает `.zip` за `dynamicsDays` (90) дней по
+  items: DynamicsCore.compact(...), error }`; у архива своя версия `SourcesCore.MC_VERSION` (2026-12-20; запись `mcParser`, без поля — 1): позиция узнаётся по разделу и тексту строки прайса, поэтому правка разбора заявок и СП (PARSER_VERSION) архив не перекачивает; меняете mc-price-core / xls-core / zip-core так, что меняется раздел, текст, цена или «неконд», — поднимите MC_VERSION (сторож в tests/sources-parser-version.test.mjs); кнопка «Войти через Google и обновить» качает `.zip` за `dynamicsDays` (90) дней по
   `SourcesCore.planArchive`, файл, который уже есть у помощника, берёт из его кеша. Ядро: `prices(архив)` (по дате из шапки; одна дата —
   новее по `modifiedTime`), `compare(старый, новый)` → группы = разделы прайса (`section`), индекс группы — среднее % по общим позициям
   без `special` (уценка видна с пометкой), **общий индекс — среднее индексов групп поровну** (решение Андрея); тождество позиции —
