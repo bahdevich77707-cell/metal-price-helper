@@ -14,7 +14,7 @@ describe('страница «Динамика цен МС»', () => {
 
   test('свои скрипты по порядку зависимостей', () => {
     const srcs = [...html.matchAll(/<script[^>]*src="([^"?]*)/g)].map((m) => m[1]);
-    assert.deepEqual(srcs, ['calc-core.js', 'helper-settings.js', 'parse-core.js', 'xls-core.js', 'zip-core.js', 'mc-price-core.js', 'offer-core.js',
+    assert.deepEqual(srcs, ['theme.js', 'calc-core.js', 'helper-settings.js', 'parse-core.js', 'xls-core.js', 'zip-core.js', 'mc-price-core.js', 'offer-core.js',
       'sources-core.js', 'sources-store.js', 'drive.js', 'dynamics-core.js']);
   });
 

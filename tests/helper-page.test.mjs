@@ -37,7 +37,8 @@ describe('страница помощника', () => {
     assert.match(block, /<span class="vd-toggle"/);
     assert.match(html, /\.vdrop:not\(\[open\]\) \.vd-toggle::after \{ content: 'Показать ▼'; \}/);
     assert.match(html, /\.vdrop\[open\] \.vd-toggle::after \{ content: 'Свернуть ▲'; \}/);
-    assert.match(html, /\.vdrop > summary \{[^}]*background: #E6F2FB/);
+    assert.match(html, /\.vdrop > summary \{[^}]*background: var\(--soft\)/);
+    assert.match(html, /:root \{[^}]*--soft: #E6F2FB;/, 'в светлой теме — та же голубая заливка');
   });
 
   test('раскрыт или свёрнут — запоминается и переживает перерисовку; выбрал предложение — список сворачивается', () => {
@@ -79,7 +80,7 @@ describe('страница помощника', () => {
 
   test('только свои скрипты по порядку зависимостей и существуют: ядра читают друг друга из window', () => {
     const srcs = [...html.matchAll(/<script[^>]*src="([^"?]*)/g)].map((m) => m[1]); // без номера версии ?v=
-    assert.deepEqual(srcs, ['calc-core.js', 'helper-settings.js', 'grades-core.js', 'parse-core.js', 'join-core.js', 'xls-core.js', 'zip-core.js', 'docx-core.js', 'scan-table-core.js',
+    assert.deepEqual(srcs, ['theme.js', 'calc-core.js', 'helper-settings.js', 'grades-core.js', 'parse-core.js', 'join-core.js', 'xls-core.js', 'zip-core.js', 'docx-core.js', 'scan-table-core.js',
       'mc-price-core.js', 'offer-core.js', 'match-core.js', 'sources-core.js', 'sources-store.js', 'drive.js', 'helper-core.js', 'request-file-core.js', 'ocr.js',
       'pdf-core.js', 'pdf-reader.js', 'scan-reader.js', 'variants-core.js', 'deals-core.js', 'catalog-core.js', 'history-core.js', 'quote-core.js']);
     for (const s of srcs) assert.ok(existsSync(new URL('../' + s, import.meta.url)), `нет файла ${s}`);

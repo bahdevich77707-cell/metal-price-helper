@@ -4,14 +4,29 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
+<script src="theme.js?v=b18e2e3c6f"></script>
 <title>Динамика цен Металл Сервиса — БелСтальИмпорт</title>
 <style>
 :root {
   --ink: #172F47; --brand: #0271A1; --accent: #0BA7BF;
   --bg: #FFFFFF; --band: #F2F5F8; --line: rgba(23,47,71,.15); --muted: #4A5D70;
   --warn: #B42318; --up: #067647; --down: #B42318;
+  --field-line: rgba(23,47,71,.35);
   color-scheme: light;
 }
+/* тёмная тема (theme.js) — только на экране: печать и КП всегда светлые */
+@media screen {
+  :root[data-theme="dark"] {
+    --ink: #E3EAF1; --brand: #58B4E6; --accent: #2BC0D6; --bg: #18232E; --band: #0F161D;
+    --line: rgba(227,234,241,.14); --muted: #9DB0C3; --warn: #F97066; --up: #4FC97F; --down: #F97066;
+    --field-line: rgba(227,234,241,.3);
+    color-scheme: dark;
+  }
+  :where(:root[data-theme="dark"]) a:not(.btn) { color: var(--brand); }
+}
+.theme-select { width: auto; min-height: 36px; padding: 4px 8px; font: inherit; font-size: .875rem; letter-spacing: 0; color: var(--ink); background: var(--bg); border: 1px solid var(--field-line); border-radius: 8px; cursor: pointer; }
+.theme-select[hidden] { display: none; }
+.theme-select:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 *, *::before, *::after { box-sizing: border-box; }
 body {
   margin: 0; background: var(--band); color: var(--ink);
@@ -40,7 +55,7 @@ h2 { font-size: 1.25rem; margin: 0 0 12px; }
 .actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
 .pick { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
 .pick label { font-weight: 600; }
-select { min-height: 44px; padding: 6px 10px; font: inherit; color: var(--ink); background: var(--bg); border: 1px solid rgba(23,47,71,.35); border-radius: 8px; }
+select { min-height: 44px; padding: 6px 10px; font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--field-line); border-radius: 8px; }
 .check { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; }
 .check input { width: 20px; height: 20px; accent-color: var(--brand); }
 .total { font-size: 1.25rem; font-weight: 700; margin: 16px 0 0; }
@@ -77,6 +92,7 @@ footer { padding: 24px 20px 48px; }
     <img class="logo" src="logo.png" alt="" width="40" height="40">
     <span class="brand">БелСтальИмпорт · динамика цен</span>
     <nav class="nav"><a href="helper.html">Помощник менеджера</a><a href="calc.html">Калькулятор веса</a></nav>
+    <select class="theme-select" id="theme-select" aria-label="Тема оформления" hidden><option value="light">☀ Светлая</option><option value="dark">☾ Тёмная</option><option value="auto">◐ Как в системе</option></select>
   </div>
 </header>
 

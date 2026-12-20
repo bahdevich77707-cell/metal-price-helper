@@ -40,9 +40,10 @@ describe('каркас', () => {
     assert.ok(html.includes('<meta name="robots" content="noindex, nofollow">'));
   });
 
-  test('один <style>, ноль <script', () => {
+  // единственный скрипт — переключатель темы (Андрей, 2026-12-20); остальное — без JavaScript, кнопки — обычные ссылки
+  test('один <style>, из скриптов — только theme.js', () => {
     assert.equal((html.match(/<style[\s>]/g) || []).length, 1);
-    assert.equal((html.match(/<script/g) || []).length, 0);
+    assert.deepEqual([...html.matchAll(/<script[^>]*>/g)].map((m) => m[0].replace(/\?v=[0-9a-f]+/, '')), ['<script src="theme.js">']);
   });
 
   test('нет внешних ресурсов', () => {
