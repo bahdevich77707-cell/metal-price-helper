@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
-<meta name="app-version" content="ef1728e155">
+<meta name="app-version" content="5c1e64d228">
 <script src="theme.js?v=b18e2e3c6f"></script>
 <title>Помощник менеджера: вход в РБ — БелСтальИмпорт</title>
 <style>
@@ -456,7 +456,7 @@ footer { padding: 24px 0 40px; }
 <div class="quote-sheet" id="quote-sheet"></div>
 
 <script src="calc-core.js?v=0db0d4753f"></script>
-<script src="helper-settings.js?v=1be04d8535"></script>
+<script src="helper-settings.js?v=e6678f0cb2"></script>
 <script src="grades-core.js?v=5d0c0d6bc9"></script>
 <script src="parse-core.js?v=fbbe79c26c"></script>
 <script src="join-core.js?v=decbc0d16d"></script>
@@ -468,7 +468,7 @@ footer { padding: 24px 0 40px; }
 <script src="offer-core.js?v=63ddf984e4"></script>
 <script src="market-core.js?v=93e6a01fcc"></script>
 <script src="match-core.js?v=5b92eda244"></script>
-<script src="sources-core.js?v=bd37a2b4ba"></script>
+<script src="sources-core.js?v=a4c528192d"></script>
 <script src="sources-store.js?v=b0331ae777"></script>
 <script src="drive.js?v=9e3330babf"></script>
 <script src="helper-core.js?v=01804ece99"></script>
@@ -1401,9 +1401,9 @@ footer { padding: 24px 0 40px; }
   }
   function applySources() {
     state.sources = SC.summary(sourceCache, todayIso(), S, new Date().toISOString());
-    // Новое за сутки — в заголовке блока: сам блок стоит низко, строку в списке можно не заметить
+    // Новые файлы — в заголовке блока: сам блок стоит низко, строку в списке можно не заметить
     var fresh24 = state.sources.newLabels;
-    $('sources-new').textContent = fresh24.length ? 'Новое за сутки: ' + fresh24.join(', ') : '';
+    $('sources-new').textContent = fresh24.length ? 'Новое: ' + fresh24.join(', ') : '';
     var fresh = SC.freshness(syncedAt, new Date().toISOString(), S, Object.keys(sourceCache).length > 0);
     // Файлы, разобранные прежней версией разбора, — отдельное предупреждение: обновление папки перечитает их (SC.plan)
     var old = SC.outdated(sourceCache);

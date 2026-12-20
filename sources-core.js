@@ -244,11 +244,25 @@
     return out;
   }
 
-  // Файл попал в папку или изменён не раньше newMs назад (время из будущего — часы компьютера отстают — тоже новое)
+  // Файл попал в папку или изменён не раньше newMs рабочего времени назад (время из будущего — часы компьютера отстают — тоже новое).
+  // Суббота и воскресенье не считаются (Андрей 2026-12-20): СП, положенное в пятницу в 15:00, новое до понедельника 15:00
   function isRecent(c, nowMs, newMs) {
     if (isNaN(nowMs)) return false;
     var t = Math.max(Date.parse(c.createdTime) || 0, Date.parse(c.modifiedTime) || 0);
-    return t > 0 && nowMs - t <= newMs;
+    return t > 0 && workingMs(t, nowMs, newMs) <= newMs;
+  }
+
+  // Сколько прошло от from до to без суббот и воскресений (по местным часам). Считает по дням и бросает,
+  // как только перевалило за limit: старые файлы не гоняют цикл через месяцы
+  function workingMs(from, to, limit) {
+    var sum = 0, cur = from;
+    while (cur < to && sum <= limit) {
+      var d = new Date(cur), next = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1).getTime();
+      var end = Math.min(next, to), day = d.getDay();
+      if (day !== 0 && day !== 6) sum += end - cur;
+      cur = end;
+    }
+    return sum;
   }
 
   function two(n) { return (n < 10 ? '0' : '') + n; }
