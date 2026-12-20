@@ -8,6 +8,7 @@
   var isNode = typeof module !== 'undefined' && module.exports;
   var Parse = isNode ? require('./parse-core.js') : root.ParseCore;
   var DEFAULTS = isNode ? require('./helper-settings.js') : root.HelperSettings;
+  var Market = isNode ? require('./market-core.js') : root.MarketCore;
   var Match = isNode ? require('./match-core.js') : root.MatchCore;
   var Join = isNode ? require('./join-core.js') : root.JoinCore;
 
@@ -42,7 +43,7 @@
     return { status: 'unrecognized', statusText: null, key: null, name: null, source: line, length: null, lengthText: null,
       qty: null, unit: null, grade: null, gost: null, beamGost: null, note: null, tons: null, kg: null,
       price: null, priceInfo: null, hint: null, priceNote: null, entryPerTon: null, sum: null, mcLink: null,
-      priceFrom: null, offer: null, offerOthers: [], mcPrice: null, mcRange: null, similar: [], matchHint: null, stockNote: null,
+      priceFrom: null, market: null, offer: null, offerOthers: [], mcPrice: null, mcRange: null, similar: [], matchHint: null, stockNote: null,
       expiredNote: null, gradeNote: null, vatNote: null, variants: [], pickId: null, pickNote: null, pickMissing: false, picked: null,
       no: null, joined: 1, orphanQty: false };
   }
@@ -408,6 +409,18 @@
     return price;
   }
 
+  /** Ориентир рынка у строки (Промстрой, Андрей 2026-12-20): цена BYN/т без НДС, самовывоз; надбавка за малый объём — по тоннам
+      строки. Ни на цену, ни на вход, ни на итог не влияет */
+  function marketView(row, market, cfg) {
+    var found = row.want && Match && Match.marketFor ? Match.marketFor(row.want, market) : null;
+    if (!found) return null;
+    var it = found.item, src = it.source || {};
+    var sc = Market ? Market.surcharge(it.group, row.tons, cfg.psmetSurcharges) : { add: 0, text: null };
+    return { supplier: src.label || it.supplier || 'Промстрой', price: it.price, surcharge: sc.add, surchargeText: sc.text,
+      total: round2(it.price + sc.add), from: found.from, to: found.to, count: found.count, date: src.date || null,
+      stale: !!src.stale, cutAssumed: /^sheet/.test(it.key) };
+  }
+
   /** Строка — металл: позиция с весом или без, а не «не металл» и не «не распознано». */
   function isMetal(row) { return row.status !== 'nonMetal' && row.status !== 'unrecognized' && row.status !== 'header'; }
 
@@ -612,6 +625,7 @@
     var sources = state.sources || {};
     metal.forEach(function (row) {
       var price = pickPrice(row, orderPrice(prices[row.key], today), edits[row.id] || {}, sources, today, cfg);
+      row.market = marketView(row, sources.market || [], cfg);
       row.priceFrom = price && price.source;
       row.priceInfo = price && priceInfo(price, today, cfg);
       row.price = price && price.value;
