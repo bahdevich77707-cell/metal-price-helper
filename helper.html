@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
-<meta name="app-version" content="76df902503">
+<meta name="app-version" content="b9ea40c836">
 <title>Помощник менеджера: вход в РБ — БелСтальИмпорт</title>
 <style>
 :root {
@@ -435,11 +435,11 @@ footer { padding: 24px 0 40px; }
 <script src="scan-table-core.js?v=ab1173a921"></script>
 <script src="mc-price-core.js?v=2eecff32ca"></script>
 <script src="offer-core.js?v=97167871ea"></script>
-<script src="match-core.js?v=d2986bb9a6"></script>
+<script src="match-core.js?v=eceadc709b"></script>
 <script src="sources-core.js?v=71969ab561"></script>
 <script src="sources-store.js?v=b0331ae777"></script>
 <script src="drive.js?v=1813eb3206"></script>
-<script src="helper-core.js?v=de59cd5178"></script>
+<script src="helper-core.js?v=e3d3c13e83"></script>
 <script src="request-file-core.js?v=1d963a19c5"></script>
 <script src="ocr.js?v=15f283d72c"></script>
 <script src="pdf-core.js?v=3fe2419d81"></script>
@@ -449,7 +449,7 @@ footer { padding: 24px 0 40px; }
 <script src="deals-core.js?v=734302cc47"></script>
 <script src="catalog-core.js?v=f69abb74b8"></script>
 <script src="history-core.js?v=ebdca9ebce"></script>
-<script src="quote-core.js?v=b1e105737c"></script>
+<script src="quote-core.js?v=5810cbf46a"></script>
 <script>
 (function () {
   'use strict';
@@ -569,6 +569,7 @@ footer { padding: 24px 0 40px; }
     if (row.pickNote) out.push('<p class="v-note bad">' + esc(row.pickNote) + (row.pickMissing ? ' ' + pickButton('unpick', row.id, 'Сбросить выбор') : '') + '</p>');
     if (row.stockNote) out.push('<p class="v-note bad">' + esc(row.stockNote.charAt(0).toUpperCase() + row.stockNote.slice(1)) + ' — проверьте наличие</p>');
     if (row.expiredNote) out.push('<p class="v-note bad">' + esc(row.expiredNote) + '</p>');
+    if (row.gradeNote) out.push('<p class="v-note bad">' + esc(row.gradeNote) + '</p>');
     if (row.vatNote) out.push('<p class="v-note hint">' + esc(row.vatNote) + '</p>');
     if (row.matchHint) out.push('<p class="v-note hint">' + esc(row.matchHint) + '</p>');
     // Сколько строк той же позиции в прайсе МС и в каком разбросе; взята средняя

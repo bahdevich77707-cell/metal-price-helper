@@ -350,7 +350,12 @@
       wantName = out.assumedGrade = ORDINARY[ordinary];
     }
     var ig = gradeGroup(item.grade);
-    if (ig === null) {
+    if (ig === null && offer && steel && (item.metal || 'steel') === 'steel') {
+      // СП стали без марки (Андрей 2026-12-20, как в «Выгодных СП»): считается рядовой — совпадение с заявкой на рядовую сталь,
+      // у строки заявки пометка «марка в СП не указана»; заявка на другую марку (09Г2С) такое СП не берёт
+      if (ordinary !== wg) return ['марка в СП не указана, в заявке ' + wantName];
+      ig = ordinary;
+    } else if (ig === null) {
       if (offer) return ['марка в СП не указана'];
       if (!steel || (item.metal || 'steel') !== 'steel') return ['марка в прайсе не указана'];
       ig = ordinary; // у э/с труб, балок, уголков МС марку не пишут — рядовая
@@ -613,7 +618,8 @@
     return res;
   }
 
-  var api = { gradeGroup: gradeGroup, standardCut: standardCut, compare: compare, findFor: findFor, mcFor: mcFor, mcIndex: mcIndex };
+  /** Какая рядовая сталь подразумевается у позиции без марки (Ст3, арматура А500С, х/к лист 08пс, бесшовная труба Ст20) */
+  var api = { ordinaryText: ordinaryText, gradeGroup: gradeGroup, standardCut: standardCut, compare: compare, findFor: findFor, mcFor: mcFor, mcIndex: mcIndex };
   if (isNode) module.exports = api;
   else root.MatchCore = api;
 })(this);
