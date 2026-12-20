@@ -15,6 +15,8 @@
 
   var isNode = typeof module !== 'undefined' && module.exports;
   var Parse = isNode ? require('./parse-core.js') : root.ParseCore;
+  // Источник цен: вид трубы задаёт раздел, ВГП по размеру не угадываем (Андрей, 2026-12-20 — правило только для заявки)
+  function parseSource(s) { return Parse.parseLine(s, { vgpBySize: false }); }
 
   var SUPPLIER = 'Промстрой';
   var METAL_SHEETS = /^(?:Арматура|Сортовой|Стальная труба)/i;
@@ -140,7 +142,7 @@
         if (!grade && sec.group === 'rebar') { var cls = /([АA]\d{1,4})/i.exec(title); grade = cls ? cls[1] : null; }
         var size = name.replace(/[xXх*]/g, 'х');
         var body = sec.word + ' ' + (sec.du ? 'Ду' : '') + size;
-        var pos = Parse.parseLine(body + (grade ? ' ' + grade.split(', ')[0] : ''));
+        var pos = parseSource(body + (grade ? ' ' + grade.split(', ')[0] : ''));
         if (!pos || !pos.key) { skipped++; return; }
         var full = squash(name + ' ' + str(r[COL.grade]));
         var special = SPECIAL.filter(function (s) { return s[0].test(title + ' ' + full); })[0];

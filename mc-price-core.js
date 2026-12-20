@@ -14,6 +14,8 @@
 
   var isNode = typeof module !== 'undefined' && module.exports;
   var Parse = isNode ? require('./parse-core.js') : root.ParseCore;
+  // Источник цен: вид трубы задаёт раздел или название, ВГП по размеру не угадываем (Андрей, 2026-12-20 — правило только для заявки)
+  function parseSource(s) { return Parse.parseLine(s, { vgpBySize: false }); }
 
   // Файлы архива metserv.zip, из которых берутся цены для заявок; остальные игнорируются
   var FILES = ['sortovojprokat', 'listovojprokat', 'truby', 'nerzhaveika', 'cvetmet'];
@@ -231,13 +233,13 @@
       var body = lay.cols === 'grade' ? size
         : lay.cols === 'dim-series' ? lead.dim + size
         : (sec.square ? lead.dim + 'х' : '') + lead.dim + 'х' + size;
-      var pos = Parse.parseLine(sec.word + ' ' + body);
+      var pos = parseSource(sec.word + ' ' + body);
       if (!pos || !pos.key || EXTRA_NUMBERS.test(pos.note || '')) { skipped++; return; }
       var grade;
       if (lay.gradeCol) grade = cleanGrade(lead.rest);
       else if (lay.cols === 'grade') grade = null;
       else {
-        var g = lead.rest && Parse.parseLine(sec.word + ' ' + body + ' ' + lead.rest);
+        var g = lead.rest && parseSource(sec.word + ' ' + body + ' ' + lead.rest);
         grade = g && g.grade ? g.grade : null;
         // Марки нержавейки и цветмета parseLine не знает («12Х18Н10Т», «AISI 304») — как в прайсе
         if (!grade && sec.metal !== 'steel' && lead.rest) grade = cleanGrade(lead.rest);

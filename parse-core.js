@@ -87,6 +87,12 @@
   var VGP = kindTable('vgp');
   // Серия ВГП словом в строке — индекс в VGP.series
   var VGP_SERIES_WORDS = [/л[её]гк/i, /об(?:ыкн|ычн)/i, /усил/i];
+  // Андрей, 2026-12-20 («трубы сварные вод/газ 32х3.2 черн ДУ дл.6000 ГОСТ 3262-75» шли электросварными): эти слова — ВГП без вариантов
+  var VGP_MARK = /вод\.?\s*[\/.]?\s*газ|водогаз|вгп|ГОСТ\s*3262|(?:^|[^а-яё])ду(?![а-яё])/i;
+  // Названный другой вид круглой трубы: тогда ни признак, ни размер не делают её ВГП
+  var NOT_VGP = /электросвар|(?:^|[^а-яё])э\.?\s*\/\s*с(?![а-яё])|бесшов|[хг]\/д|10704|10705|8732|8734|20295/i;
+  // Вид не указан, первое число — Ду до 50 и стенка одной из серий ГОСТ 3262 — ВГП по справочнику (решение Андрея 2026-12-20)
+  var VGP_BY_SIZE_MAX_DU = 50;
   function kindTable(id) { return Calc.TYPES.filter(function (t) { return t.id === id; })[0]; }
 
   /** Строка, в которой найденный кусок заменён пробелами: места остальных кусков не сдвигаются. */
@@ -321,9 +327,20 @@
       return { size: commaText(size), key: size, used: [m[0]], seriesAssumed: !m[3] };
     },
     // Три размера — это профильная труба, у круглой их два: размер меняет и сортамент
-    pipe: function (area) {
+    pipe: function (area, ctx) {
       var g = dimGroups(area)[0];
       if (g && g.nums.length === 3) { var prof = SIZES['pipe-prof'](area); prof.kind = 'pipe-prof'; return prof; }
+      var otherKind = NOT_VGP.test(ctx.line);
+      var asVgp = function (extra) {
+        var v = SIZES.vgp(area, Object.assign({}, ctx, { zinc: ZINC_WORD.test(ctx.line) }));
+        v.kind = 'vgp';
+        return Object.assign(v, extra);
+      };
+      if (!otherKind && VGP_MARK.test(ctx.line)) return asVgp({});
+      var du = !otherKind && g && g.nums.length === 2 && VGP.sizes.filter(function (x) {
+        return x.du === String(g.nums[0]) && +x.du <= VGP_BY_SIZE_MAX_DU && x.walls.indexOf(g.nums[1]) >= 0;
+      })[0];
+      if (du && ctx.vgpBySize) return asVgp({ vgpBySize: true });
       // Только диаметр («Э/С д76»): труба понятна, стенку уточнит менеджер
       if (g && g.nums.length === 1) return { size: commaText(g.nums[0]), used: [g.text], note: 'не указана стенка трубы' };
       return fromDims(area, 2, 2, function (d) { return { size: d.map(commaText).join('×'), params: { d: d[0], s: d[1] } }; });
@@ -500,7 +517,7 @@
 
   /** Строка письма → позиция, { nonMetal: true } для не металла или null, если сортамент
       не узнан. tons — точные тонны или null. */
-  function parseLine(line) {
+  function parseLine(line, opts) {
     line = scanNoise(line);
     var work = line.replace(DATE, function (d) { return spaces(d.length); }).replace(GLUED_QTY, '$1, ');
     var mark = LEAD_MARK.exec(work);
@@ -590,9 +607,10 @@
     // У чёрного листа х/к — отдельная позиция (своя цена), у нержавеющего — нет: в прайсе МС он тот же «лист», а прокат
     // (х/к, г/к) match-core сверяет отдельно по тексту строки
     var cold = kind.id === 'sheet' && !zinc && COLD_WORD.test(line) && !STAINLESS_WORD.test(line);
-    var s = SIZES[kind.id](area, { match: kind.match, line: line, zinc: zinc, gosts: gosts, parenThick: pt ? num(pt[1]) : null });
+    var s = SIZES[kind.id](area, { match: kind.match, line: line, zinc: zinc, gosts: gosts, parenThick: pt ? num(pt[1]) : null,
+      vgpBySize: !(opts && opts.vgpBySize === false) });
     if (!s) return null;
-    if (s.kind) kind = kindById(s.kind);
+    if (s.kind) { kind = kindById(s.kind); zinc = !!kind.zinc && ZINC_WORD.test(line); }
     // Число, которое не ушло ни в размер, ни в количество, ни в длину, — строку поняли не до конца
     var rest = area;
     (s.used || []).forEach(function (u) { rest = rest.replace(u, ' '); });
@@ -611,6 +629,7 @@
     pos.note = w.note;
     pos.kg = w.kg || null;
     if (s.seriesAssumed) pos.seriesAssumed = true;
+    if (s.vgpBySize) pos.vgpBySize = true;
     return pos;
   }
 

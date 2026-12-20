@@ -13,6 +13,8 @@
 
   var isNode = typeof module !== 'undefined' && module.exports;
   var Parse = isNode ? require('./parse-core.js') : root.ParseCore;
+  // Источник цен: вид трубы задаёт раздел или название, ВГП по размеру не угадываем (Андрей, 2026-12-20 — правило только для заявки)
+  function parseSource(s) { return Parse.parseLine(s, { vgpBySize: false }); }
   var Settings = isNode ? require('./helper-settings.js') : root.HelperSettings;
 
   var HEAD_ROWS = 15;
@@ -235,9 +237,9 @@
     }
     // «Лист ГЦ … -НР-ПП»: ПП/ПЭ в характеристике ММК — покрытие и упаковка, а parseLine видит
     // пластик. Если одно название — металл, разбираем строку без этих пометок, иначе — одно название
-    var pos = recognized(Parse.parseLine(line));
-    if (!pos && extra && recognized(Parse.parseLine(squash(name)))) {
-      pos = recognized(Parse.parseLine(line.replace(COATING, '$1 '))) || recognized(Parse.parseLine(squash(name)));
+    var pos = recognized(parseSource(line));
+    if (!pos && extra && recognized(parseSource(squash(name)))) {
+      pos = recognized(parseSource(line.replace(COATING, '$1 '))) || recognized(parseSource(squash(name)));
     }
     if (!pos) return 'skip';
     var key = pos.key, cut = null;

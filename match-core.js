@@ -35,6 +35,8 @@
   }
   var NO_GRADE_HINT = 'Марка в заявке не указана — уточните у клиента; взята ';
   var NO_PIPE_KIND_HINT = 'Вид трубы в заявке не указан — взята электросварная';
+  // Андрей, 2026-12-20: Ду до 50 и стенка по ГОСТ 3262 без названного вида — ВГП (ParseCore, vgpBySize)
+  var VGP_BY_SIZE_HINT = 'Вид трубы в заявке не указан — по размеру это ВГП (ГОСТ 3262), уточните у клиента';
   var NO_CHANNEL_SERIES_HINT = 'Серия швеллера в заявке не указана — взят П';
 
   // Латиница, похожая на кириллицу, — в кириллицу: «C255» = «С255», «10XCHД» = «10ХСНД»
@@ -540,6 +542,7 @@
     if (fh) hints.push(fh);
     if (want.kind === 'pipe' && wantFacts(want).assumedVariant) hints.push(NO_PIPE_KIND_HINT);
     if (want.seriesAssumed) hints.push(NO_CHANNEL_SERIES_HINT);
+    if (want.vgpBySize) hints.push(VGP_BY_SIZE_HINT);
     if (finishOpen && (offerMatches.length || mcMatches.length)) hints.push(finishHint(offerMatches.concat(mcMatches)));
     res.hint = hints.length ? hints.join('. ') : null;
     return res;
