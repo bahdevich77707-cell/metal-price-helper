@@ -73,6 +73,23 @@ describe('прайс Промстроя: узнаём и разбираем', ()
     assert.equal(find(r, 'Арматура А800', /16/).grade, 'А800');
   });
 
+  test('ревью: оцинкованный круг, гнутый швеллер, труба в изоляции — не в подбор', async () => {
+    const r = M.parsePsmet(await bookOf());
+    assert.ok(!r.items.some((x) => /оц\.|гнут|изоляц/i.test(x.section) && !/^(Труба (ВГП|эл\/св) оц|Лист оц|Профиль гнутый сварной)/.test(x.section)));
+  });
+
+  test('ревью: труба ВГП — вид ВГП; «По запросу» под подзаголовком — марка подзаголовка; класс арматуры латиницей', async () => {
+    const r = M.parsePsmet(await bookOf());
+    assert.equal(find(r, 'Труба ВГП', /20/).variant, 'vgp');
+    assert.equal(find(r, 'Труба ВГП оц.', /20/).variant, 'vgp');
+    assert.equal(find(r, 'Лист г/к', /^Лист г\/к: 12/).grade, '09Г2С');
+    assert.equal(find(r, 'Арматура A1000', /16/).grade, 'A1000');
+  });
+
+  test('ревью: подпись надбавки с валютой', () => {
+    assert.match(M.surcharge('rebar', 0.05, S.psmetSurcharges).text, /^\+200 BYN\/т за объём до 0,1 т$/);
+  });
+
   test('круг: марка числом — сталь из подзаголовка («20» → Ст20)', async () => {
     const r = M.parsePsmet(await bookOf());
     assert.equal(find(r, 'Круг', /10/).grade, 'Ст20');
@@ -109,7 +126,7 @@ describe('надбавка Промстроя за малый объём (BYN/т
     assert.equal(add('pipe', 0.2), 0);
   });
   test('надбавка с подписью; без тонн — 0 и «надбавка зависит от объёма»', () => {
-    assert.match(M.surcharge('rebar', 0.05, T).text, /\+200 за объём до 0,1 т/);
+    assert.match(M.surcharge('rebar', 0.05, T).text, /\+200 BYN\/т за объём до 0,1 т/);
     assert.equal(M.surcharge('rebar', 5, T).text, null);
     assert.deepEqual(M.surcharge('heavy', null, T), { add: 0, text: 'надбавка зависит от объёма' });
   });

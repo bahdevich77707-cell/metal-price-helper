@@ -30,8 +30,9 @@ function fetchPsmet() {
   if (last && md5(last.getBlob().getBytes()) === digest) return 'прайс не менялся';
 
   var name = PREFIX + Utilities.formatDate(now, TZ, 'yyyy-MM-dd') + '.xlsx';
-  var same = folder.getFilesByName(name);
-  if (same.hasNext()) name = PREFIX + Utilities.formatDate(now, TZ, 'yyyy-MM-dd HH-mm') + '.xlsx';
+  var same = folder.getFilesByName(name), taken = false;
+  while (same.hasNext()) if (!same.next().isTrashed()) taken = true;
+  if (taken) name = PREFIX + Utilities.formatDate(now, TZ, 'yyyy-MM-dd HH-mm') + '.xlsx';
   folder.createFile(Utilities.newBlob(bytes, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', name));
   return 'сохранён ' + name;
 }
@@ -40,7 +41,8 @@ function lastPsmetFile(folder) {
   var it = folder.getFiles(), best = null;
   while (it.hasNext()) {
     var f = it.next();
-    if (f.getName().indexOf(PREFIX) !== 0) continue;
+    // Файлы из корзины DriveApp тоже отдаёт: удалённый сегодняшний прайс не должен считаться «последним»
+    if (f.isTrashed() || f.getName().indexOf(PREFIX) !== 0) continue;
     if (!best || f.getDateCreated() > best.getDateCreated()) best = f;
   }
   return best;

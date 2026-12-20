@@ -33,9 +33,10 @@ describe('Промстрой в КП на экране', () => {
     assert.equal(q.totals.marketCount, 0);
   });
 
-  test('выключенная из КП строка в «дороже Промстроя» не считается', () => {
-    const q = build([row(1, 1900, 1830)], { rows: { 1: { off: true } } });
+  test('выключенная из КП строка в «дороже Промстроя» не считается — ни в числителе, ни в знаменателе', () => {
+    const q = build([row(1, 1900, 1830), row(2, 1860, 1875)], { rows: { 1: { off: true } } });
     assert.equal(q.totals.marketAbove, 0);
+    assert.equal(q.totals.marketCount, 1);
   });
 });
 

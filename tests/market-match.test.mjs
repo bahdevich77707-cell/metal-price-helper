@@ -45,7 +45,7 @@ describe('цена Промстроя у строки заявки', () => {
     assert.equal(r.market.price, 1756.44);
     assert.equal(r.market.surcharge, 200);
     assert.equal(r.market.total, 1956.44);
-    assert.match(r.market.surchargeText, /\+200 за объём до 0,1 т/);
+    assert.match(r.market.surchargeText, /\+200 BYN\/т за объём до 0,1 т/);
     assert.equal(row0('Арматура А500С 12 - 5 т').market.price, 1709.32);
   });
 
@@ -60,6 +60,13 @@ describe('цена Промстроя у строки заявки', () => {
     assert.equal(m.from, 1836.13);
     assert.equal(m.to, 1950);
     assert.equal(m.count, 3);
+  });
+
+  test('ревью: чёрный круг не берёт оцинкованный; ВГП находится; Ст3 не берёт 09Г2С «По запросу»; швеллер 4 не берёт гнутый', () => {
+    assert.equal(row0('Круг 16 Ст3 - 2 т').market, null);
+    assert.equal(row0('Труба ВГП 20х2,8 - 2 т').market.price, 1934.44);
+    assert.equal(row0('Лист 12 мм Ст3 - 5 т').market, null);
+    assert.equal(row0('Швеллер 4 - 2 т').market, null);
   });
 
   test('без тонн — без надбавки, с подписью', () => {

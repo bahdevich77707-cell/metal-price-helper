@@ -169,7 +169,7 @@
     var tons = 0, sum = 0, vat = 0, profit = 0;
     items.forEach(function (x) { tons += x.tons; sum += x.sum; vat += x.vat; profit += x.profit; });
     var low = items.filter(function (x) { return x.low; }).length;
-    var marketCount = rows.filter(function (x) { return x.market !== null; }).length;
+    var marketCount = items.filter(function (x) { return x.market !== null; }).length;
     var marketAbove = items.filter(function (x) { return x.marketDiffPct !== null && x.marketDiffPct > 0; }).length;
     if (low) warnings.push('Наценка ниже минимальной (' + H.numText(cfg.quoteMinMarkupPct) + ' %) у ' + low + ' поз.');
     // Цена в КП из СП с истёкшим сроком: клиенту её не отдать, пока поставщик не подтвердил (текст — из ядра помощника)

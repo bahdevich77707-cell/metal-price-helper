@@ -24,15 +24,19 @@
   // Раздел → слово для parseLine, вид (то, что ключ не различает — как в mc-price-core) и группа надбавки.
   // word: null — раздел знаем, но в подбор не берём (катанка, проволока, просечно-вытяжной лист: parseLine их не отличит).
   // «Профиль гнутый сварной» — замкнутый сварной профиль, т. е. профильная труба (ГОСТ 30245)
+  // Ревью 2026-12-20 (прайсы 24.03 и 16.10): «Круг оц.» читался чёрным кругом, «Швеллер гнутый» — горячекатаным швеллером
+  // (ключ channel:4П), «в изоляции» — обычной трубой. Неизвестная оцинковка, гнутое и изолированное — не в подбор: ложный ориентир хуже, чем никакого
   var SECTIONS = [
-    { re: /КАТАНК|ПРОВОЛОК|ПВЛ|ПРОСЕЧН/, word: null },
-    { re: /^ТРУБА ВГП ОЦ/, word: 'Труба ВГП оцинкованная', du: true, group: 'pipe' },
-    { re: /^ТРУБА ВГП/, word: 'Труба ВГП', du: true, group: 'pipe' },
-    { re: /^ТРУБА ПРОФ|^ПРОФИЛЬ ГНУТ/, word: 'Труба профильная', variant: 'profile', group: 'pipe' },
-    { re: /^ТРУБА Б\/Ш/, word: 'Труба', variant: 'seamless', group: 'pipe' },
+    { re: /^ПРОФИЛЬ ГНУТ\S* СВАР/, word: 'Труба профильная', variant: 'profile', group: 'pipe' },
+    { re: /КАТАНК|ПРОВОЛОК|ПВЛ|ПРОСЕЧН|ГНУТ|ИЗОЛЯЦ/, word: null },
+    { re: /^ТРУБА ВГП ОЦ/, word: 'Труба ВГП оцинкованная', variant: 'vgp', du: true, group: 'pipe' },
+    { re: /^ТРУБА ВГП/, word: 'Труба ВГП', variant: 'vgp', du: true, group: 'pipe' },
     { re: /^ТРУБА ЭЛ\/СВ ОЦ/, word: 'Труба', variant: 'zinc', group: 'pipe' },
-    { re: /^ТРУБА ЭЛ\/СВ/, word: 'Труба', variant: 'es', group: 'pipe' },
     { re: /^ЛИСТ ОЦ/, word: 'Лист оцинкованный', group: 'long' },
+    { re: /(?:^|\s)ОЦ(?:\.|ИНК|\s|$)/, word: null },
+    { re: /^ТРУБА ПРОФ/, word: 'Труба профильная', variant: 'profile', group: 'pipe' },
+    { re: /^ТРУБА Б\/Ш/, word: 'Труба', variant: 'seamless', group: 'pipe' },
+    { re: /^ТРУБА ЭЛ\/СВ/, word: 'Труба', variant: 'es', group: 'pipe' },
     { re: /^ЛИСТ РИФЛ/, word: 'Лист', variant: 'rifled', group: 'long' },
     { re: /^ЛИСТ Х\/К/, word: 'Лист х/к', group: 'long' },
     { re: /^ЛИСТ Г\/К/, word: 'Лист', group: 'heavy' },
@@ -83,8 +87,8 @@
   // сравнивает «совпала любая»); «, в бухтах» — признак позиции, не марка; число («20», «45») — сталь из подзаголовка
   function gradeOf(cell, subGrade) {
     var g = squash(str(cell).replace(/,?\s*в\s+бухтах/i, ''));
-    if (NO_GRADE.test(g)) return null;
-    if (!g) return subGrade ? gradeOf(subGrade, null) : null;
+    // «По запросу» или пусто — сталь из подзаголовка («09Г2С»), иначе подбор принял бы её за рядовую (ревью 2026-12-20)
+    if (!g || NO_GRADE.test(g)) return subGrade && !NO_GRADE.test(subGrade) ? gradeOf(subGrade, null) : null;
     if (/^\d{1,2}$/.test(g)) return 'Ст' + g;
     return g.split(/\s*[;\/]\s*/).filter(Boolean).join(', ') || subGrade || null;
   }
@@ -133,7 +137,7 @@
         if (typeof price !== 'number') { skipped++; return; }
         var grade = gradeOf(r[COL.grade], subGrade);
         // Арматура без марки («По запросу») — класс из названия раздела («Арматура А800»): иначе подбор принял бы её за рядовую А500
-        if (!grade && sec.group === 'rebar') { var cls = /(А\d{1,3})/i.exec(title); grade = cls ? cls[1] : null; }
+        if (!grade && sec.group === 'rebar') { var cls = /([АA]\d{1,4})/i.exec(title); grade = cls ? cls[1] : null; }
         var size = name.replace(/[xXх*]/g, 'х');
         var body = sec.word + ' ' + (sec.du ? 'Ду' : '') + size;
         var pos = Parse.parseLine(body + (grade ? ' ' + grade.split(', ')[0] : ''));
@@ -159,7 +163,7 @@
     if (tons === null || tons === undefined || !(tons > 0)) return { add: 0, text: 'надбавка зависит от объёма' };
     var step = (table && table[group] || []).filter(function (s) { return tons <= s[0] + 1e-9; })[0];
     if (!step) return { add: 0, text: null };
-    return { add: step[1], text: '+' + step[1] + ' за объём до ' + numText(step[0]) + ' т' };
+    return { add: step[1], text: '+' + step[1] + ' BYN/т за объём до ' + numText(step[0]) + ' т' };
   }
 
   var api = { SUPPLIER: SUPPLIER, isPsmet: isPsmet, parsePsmet: parsePsmet, surcharge: surcharge };
