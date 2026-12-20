@@ -81,3 +81,21 @@ describe('не ВГП — как раньше', () => {
     test(line, () => check(line, { kind: 'pipe' }));
   test('«дл» и «дюйм» — не «Ду»', () => check('Труба 57х3.5 дл 6 1 т', { kind: 'pipe' }));
 });
+
+describe('прайс Промстроя — тоже без догадки по размеру', () => {
+  test('эл/св 32×3,2 и б/ш 25×4 — не ВГП, раздел ВГП — ВГП', async () => {
+    const { psmetSheets } = await import('./helpers/psmet-book.mjs');
+    const { makeXlsx } = await import('./helpers/make-xlsx.mjs');
+    const Zip = require('../zip-core.js');
+    const Market = require('../market-core.js');
+    const sheets = psmetSheets();
+    const sec = (name) => [null, name, null, null, null, null, null, null, null, 'Цена без НДС', null, null, 'Цена с НДС'];
+    const row = (size, price) => [null, size, null, null, 'ст3', null, null, null, null, price, null, null, Math.round(price * 120) / 100];
+    sheets['Стальная труба'].push(sec('Труба эл/св'), row('32x3,2', 1800), sec('Труба б/ш г/д'), row('25x4', 4000));
+    const r = Market.parsePsmet(await Zip.readWorkbook(makeXlsx(sheets), 'pricelist.xlsx'));
+    const keys = r.items.map((x) => x.key);
+    assert.ok(keys.includes('pipe:32×3,2'), keys.join(' '));
+    assert.ok(keys.includes('pipe:25×4'), keys.join(' '));
+    assert.ok(keys.includes('vgp:20×2,8'), keys.join(' '));
+  });
+});

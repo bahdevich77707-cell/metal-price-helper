@@ -38,7 +38,7 @@ describe('QuoteCore.build: цена клиенту = вход + наценка, 
     // НДС 20 % (2026-12-17): 46 800 × 0,2 = 9 360; всего 56 160
     // Прибыль (Андрей 2026-12-19): (цена клиенту − вход) × тонны = (3 120 − 2 832) × 15 = 4 320; маржа — от продажи: 4 320 / 46 800 = 9,2 %
     assert.equal(x.profit, 4320);
-    assert.deepEqual(q.totals, { tons: 15, sum: 46800, vat: 9360, total: 56160, count: 1, profit: 4320, margin: 9.2 });
+    assert.deepEqual(q.totals, { tons: 15, sum: 46800, vat: 9360, total: 56160, count: 1, profit: 4320, margin: 9.2, marketCount: 0, marketAbove: 0 });
   });
 
   test('округление — всегда вверх до 10: наценка не ниже заданной; ровное число не трогается', () => {

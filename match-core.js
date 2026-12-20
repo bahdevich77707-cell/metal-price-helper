@@ -621,8 +621,22 @@
     return res;
   }
 
+  /** Строка заявки и прайс рынка (Промстрой, ориентир — Андрей 2026-12-20) → { item, from, to, count } или null.
+      Только точное совпадение по тем же правилам, что у прайса МС: позиция рынка — не СП, поэтому лист без раскроя
+      считается стандартным (решение Андрея). «Похожее» не показываем: ложное «конкурент дешевле» хуже, чем ничего.
+      Несколько строк — самая дешёвая и вилка */
+  function marketFor(want, market) {
+    if (!want || want.nonMetal || !want.key || want.kind === 'other' || !market || !market.length) return null;
+    var pool = market.byBucket ? market.byBucket[bucketOf(want.key)] || [] : market;
+    var matches = pool.filter(function (item) {
+      return typeof item.price === 'number' && compare(want, item).level === 'match';
+    }).sort(byPrice);
+    if (!matches.length) return null;
+    return { item: matches[0], from: matches[0].price, to: matches[matches.length - 1].price, count: matches.length };
+  }
+
   /** Какая рядовая сталь подразумевается у позиции без марки (Ст3, арматура А500С, х/к лист 08пс, бесшовная труба Ст20) */
-  var api = { ordinaryText: ordinaryText, gradeGroup: gradeGroup, standardCut: standardCut, compare: compare, findFor: findFor, mcFor: mcFor, mcIndex: mcIndex };
+  var api = { ordinaryText: ordinaryText, gradeGroup: gradeGroup, standardCut: standardCut, compare: compare, findFor: findFor, mcFor: mcFor, mcIndex: mcIndex, marketFor: marketFor };
   if (isNode) module.exports = api;
   else root.MatchCore = api;
 })(this);
