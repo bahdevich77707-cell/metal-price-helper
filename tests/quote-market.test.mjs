@@ -37,6 +37,11 @@ describe('Промстрой в КП на экране', () => {
     assert.equal(q.rows[2].marketText, 'ПСМ: такой позиции в прайсе нет');
   });
 
+  test('прайс ПСМ не загружен — так и сказано, а не «такой позиции нет»', () => {
+    const q = Q.build({ rows: [row(1, 1860, null)], rate: 3.65 }, { markup: '0' }, { client: 'Клиент', today: '2026-12-21', marketLoaded: false });
+    assert.equal(q.rows[0].marketText, 'ПСМ: прайс не загружен');
+  });
+
   test('ни одной цены Промстроя — подписи нет', () => {
     const q = build([row(1, 1860, null)]);
     assert.equal(q.marketNote, null);
@@ -53,8 +58,18 @@ describe('Промстрой в КП на экране', () => {
 describe('Промстрой на странице', () => {
   test('галочка «Сравнить с ПСМ» у полей КП, запоминается в браузере; отдельной колонки справа нет', () => {
     assert.match(html, /<input type="checkbox" id="quote-psm"[^>]*>\s*Сравнить с ПСМ/);
-    assert.match(html, /metal-price-helper\.quote-psm\.v1/);
+    assert.match(html, /metal-price-helper\.quote-psm\.v2/);
     assert.doesNotMatch(html, /<th[^>]*>Промстрой/);
+  });
+  test('включена по умолчанию (Андрей 2026-12-21: цену рынка важно видеть под каждой позицией); выключает только сам менеджер', () => {
+    const fn = /var psmOn = \(function \(\) \{(.*)\}\)\(\);/.exec(html);
+    const on = (stored) => new Function('localStorage', 'PSM_KEY', fn[1])({ getItem: () => stored }, 'k');
+    assert.equal(on(null), true);
+    assert.equal(on('1'), true);
+    assert.equal(on('0'), false);
+  });
+  test('страница сообщает КП, загружен ли прайс ПСМ', () => {
+    assert.match(html, /marketLoaded: /);
   });
   test('сравнение — под названием позиции и только при включённой галочке', () => {
     assert.match(html, /psmOn && x\.marketText/);

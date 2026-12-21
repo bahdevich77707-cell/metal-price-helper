@@ -133,10 +133,10 @@
 
   /** Ориентир рынка (Промстрой) для строки или объединённой позиции: сравнение с ценой клиенту. Только на
       экране, в печатное КП не идёт. */
-  function marketOf(market, price) {
+  function marketOf(market, price, loaded) {
     var d = market && price !== null ? Math.round((price - market) / market * 1000) / 10 : null;
     return { market: market, marketDiffPct: d, marketAbove: d !== null && d > 0,
-      marketText: market === null ? 'ПСМ: такой позиции в прайсе нет'
+      marketText: market === null ? (loaded === false ? 'ПСМ: прайс не загружен' : 'ПСМ: такой позиции в прайсе нет')
         : 'ПСМ ' + H.numText(Math.round(market)) + ' BYN/т' + (d === null ? '' : ' · мы ' + (d > 0 ? '▲ на ' + H.numText(d) + ' % дороже'
           : d < 0 ? '▼ на ' + H.numText(-d) + ' % дешевле' : 'по той же цене')) };
   }
@@ -166,7 +166,7 @@
       var own = parsePct(mine.markup), bad = own !== null && isNaN(own);
       var pct = own === null || bad ? orderPct : own;
       var pr = priceOf(entry, tons, pct, cfg, vatPct);
-      var mk = marketOf(marketTotal, pr.price);
+      var mk = marketOf(marketTotal, pr.price, opts.marketLoaded);
       return Object.assign({ id: id, name: name, tons: tons, entry: entry,
         markupInput: str(mine.markup), markupPct: pct, markupOwn: own !== null && !bad, markupBad: bad,
         low: pct < cfg.quoteMinMarkupPct, lowText: pct < cfg.quoteMinMarkupPct ? LOW : null,
