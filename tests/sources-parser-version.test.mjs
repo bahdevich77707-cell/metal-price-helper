@@ -53,7 +53,7 @@ describe('версия разбора в кеше источников', () => {
 // Сторож архива динамики (2026-12-20): чтение прайса МС (текст строки, раздел, цена) — mc-price-core, xls-core, zip-core.
 // Поменяли их — поднимите MC_VERSION в sources-core.js: страница динамики перечитает архив. Правка разбора заявок и СП архив не трогает
 describe('сторож версии чтения прайса МС (архив динамики)', () => {
-  const MC_STAMP = { version: 1, hash: '7bcee500d28b' };
+  const MC_STAMP = { version: 2, hash: '236fd0e480ec' };
   const hashOf = () => {
     const h = createHash('sha1');
     ['mc-price-core.js', 'xls-core.js', 'zip-core.js'].forEach((f) => {
@@ -69,7 +69,7 @@ describe('сторож версии чтения прайса МС (архив �
 
 // Сторож: поменяли код, который разбирает файлы, — версию надо поднять, иначе у менеджеров останется старый разбор в кеше
 describe('сторож версии разбора', () => {
-  const STAMP = { version: 17, hash: 'fb1c0727ba2b' };
+  const STAMP = { version: 18, hash: '1aedbb272c63' };
   const hashOf = () => {
     const h = createHash('sha1');
     ['parse-core.js', 'grades-core.js', 'offer-core.js', 'mc-price-core.js', 'market-core.js', 'ntpz-core.js', 'saryarka-core.js', 'xls-core.js', 'zip-core.js'].forEach((f) => {

@@ -41,8 +41,7 @@
     var add = 1 + (cfg.dealsDeliveryPct || 0) / 100;
     [].concat(sources.mc || [], sources.ntpz || [], sources.market || []).forEach(function (item) {
       if (item.kind !== kind.kind || item.variant !== kind.variant || item.special || (item.metal || 'steel') !== 'steel') return;
-      // «159 НН Ст20» у МС стоит как соседняя «некондиция» — уценка без слова «неконд»
-      if (typeof item.price !== 'number' || /-zinc/.test(item.key) || /(?:^|\s)НН(?:\s|$)/.test(item.text)) return;
+      if (typeof item.price !== 'number' || /-zinc/.test(item.key)) return;
       var base = Match.bucketOf(item.key), g = gradeOf(item), id = base + '|' + g.group, who = supplierOf(item);
       var rub = who === 'mc' || who === 'ntpz', entry = rub ? Helper.entryByn(item.price, rate, cfg) : item.price;
       var value = entry === null ? null : rub ? entry * add : entry;

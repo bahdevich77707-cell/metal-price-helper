@@ -96,7 +96,7 @@ describe('planArchive: какие прайсы МС качает страниц�
     { id: 'dec2', name: 'metserv 17.12.zip', modifiedTime: '2026-12-17T08:00:00Z' },
     { id: 'sp', name: 'СП.xlsx', modifiedTime: '2026-12-17T08:00:00Z' }
   ];
-  const rec = (f, parser = S.PARSER_VERSION) => ({ name: f.name, modifiedTime: f.modifiedTime, parser, date: null, items: [] });
+  const rec = (f, parser = S.PARSER_VERSION) => ({ name: f.name, modifiedTime: f.modifiedTime, parser, mcParser: S.MC_VERSION, date: null, items: [] });
 
   // 2026-12-20: архиву своя версия — MC_VERSION (чтение прайса МС), а не общая PARSER_VERSION: правка разбора заявок не перекачивает 90 дней архива
   test('архив: прежняя PARSER_VERSION, но та же MC_VERSION — из архива; другая MC_VERSION — заново; записи без mcParser — версия 1', () => {
@@ -104,8 +104,9 @@ describe('planArchive: какие прайсы МС качает страниц�
     const p = S.planArchive(files, { dec: old(files[1], { mcParser: S.MC_VERSION }), dec2: old(files[2], { mcParser: S.MC_VERSION + 1 }) }, '2026-09-19');
     assert.deepEqual(p.keep, ['dec']);
     assert.deepEqual(p.download, ['dec2']);
-    assert.equal(S.MC_VERSION, 1);
-    assert.deepEqual(S.planArchive([files[1]], { dec: old(files[1], {}) }, '2026-09-19').keep, ['dec']);
+    // Запись без mcParser — версия 1: чтение с тех пор менялось («НН» — некондиция, версия 2), поэтому заново
+    assert.ok(S.MC_VERSION > 1);
+    assert.deepEqual(S.planArchive([files[1]], { dec: old(files[1], {}) }, '2026-09-19').download, ['dec']);
   });
 
   test('только zip не старше since; в архиве с той же версией — из архива, с прежней — заново', () => {

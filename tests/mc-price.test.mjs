@@ -225,6 +225,7 @@ describe('McPriceCore: трубы', () => {
     ['Размер', 'стенка', 'Ед.изм', 'Цена'],
     ['57', '3  ', 'теор.т', 59590],
     ['28   некондиция', '2  ', 'т', 38590],
+    ['159 НН Ст20', '6  ', 'т', 38090],
     ['108  оцинк', '3  ', 'теор.т', 100090],
     ['12  х/к', '1  ', 'теор.т', 71590],
     T('ТРУБЫ ЭЛЕКТРОСВАРНЫЕ КВАДРАТ'),
@@ -248,6 +249,8 @@ describe('McPriceCore: трубы', () => {
   test('электросварные — variant es, оцинкованные — zinc, некондиция — special', () => {
     assert.equal(find(r.items, 'pipe:57×3')[0].variant, 'es');
     assert.equal(find(r.items, 'pipe:28×2')[0].special, 'неконд');
+    // «НН» — некондиция (Андрей 2026-12-21); сталь остаётся
+    assert.deepEqual(find(r.items, 'pipe:159×6').filter((i) => /НН/.test(i.text)).map((i) => [i.special, i.grade]), [['неконд', 'Ст20']]);
     assert.equal(find(r.items, 'pipe:108×3')[0].variant, 'zinc');
     assert.equal(find(r.items, 'pipe:12×1')[0].variant, 'es');
   });
