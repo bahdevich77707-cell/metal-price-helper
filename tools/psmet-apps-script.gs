@@ -1,4 +1,5 @@
-/* Прайс Промстрой металл (psmet.by) в общую папку помощника — каждый рабочий день утром.
+/* Прайс Промстрой металл (psmet.by) в общую папку помощника — проверка раз в час по рабочим дням.
+   Раз в час, а не утром: час выкладки у ПСМ свой (21.12.2026 — 10:30), утренний запуск забирал вчерашний прайс.
    Ставится один раз в Google Apps Script под аккаунтом, у которого есть право записи в общую папку.
    Инструкция — docs/psmet-setup.md в репозитории metal-price-helper.
 
@@ -54,11 +55,11 @@ function md5(bytes) {
   }).join('');
 }
 
-/** Запустить один раз: ставит ежедневный запуск fetchPsmet в 7–8 утра по Минску (свой старый убирает). */
+/** Запустить один раз: ставит запуск fetchPsmet раз в час (свой старый убирает). */
 function installTrigger() {
   ScriptApp.getProjectTriggers().forEach(function (t) {
     if (t.getHandlerFunction() === 'fetchPsmet') ScriptApp.deleteTrigger(t);
   });
-  ScriptApp.newTrigger('fetchPsmet').timeBased().everyDays(1).atHour(7).inTimezone(TZ).create();
-  return 'запуск поставлен: каждый день 7–8 утра (Минск), в выходные скрипт ничего не делает';
+  ScriptApp.newTrigger('fetchPsmet').timeBased().everyHours(1).create();
+  return 'запуск поставлен: раз в час, в выходные скрипт ничего не делает';
 }
