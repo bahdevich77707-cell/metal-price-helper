@@ -44,7 +44,7 @@
       qty: null, unit: null, grade: null, gost: null, beamGost: null, note: null, tons: null, kg: null,
       price: null, priceInfo: null, hint: null, priceNote: null, entryPerTon: null, sum: null, mcLink: null,
       priceFrom: null, market: null, offer: null, offerOthers: [], mcPrice: null, mcRange: null, similar: [], matchHint: null, stockNote: null,
-      expiredNote: null, gradeNote: null, vatNote: null, variants: [], pickId: null, pickNote: null, pickMissing: false, picked: null,
+      expiredNote: null, gradeNote: null, vatNote: null, variants: [], pickId: null, usedId: null, pickNote: null, pickMissing: false, picked: null,
       no: null, joined: 1, orphanQty: false };
   }
 
@@ -394,6 +394,9 @@
     row.pickMissing = !typed && !!edit.pick && !pickedV;
     row.pickNote = pickedV ? pickNoteFor(pickedV, row) : row.pickMissing ? PICK_MISSING : null;
     row.pickId = pickedItem ? itemId(pickedItem) : null;
+    // Чья цена в расчёте — выбранная менеджером или подобранная сама: списки СП отмечают предложение взятым (Андрей 2026-12-21)
+    // Взяли кнопкой, а цену потом вписали свою — предложение всё равно взято
+    row.usedId = price && chosen ? itemId(chosen) : typed && edit.pick ? String(edit.pick) : null;
     // Остаток СП меньше нужного — цена на всё количество не обещана (у выбранного предложения — его остаток)
     row.stockNote = price && price.source === 'offer' && chosenView.tons !== null && row.tons !== null && chosenView.tons < row.tons
       ? 'в СП только ' + commaDecimal(round3(chosenView.tons)) + ' т' : null;

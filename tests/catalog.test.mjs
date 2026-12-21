@@ -127,7 +127,7 @@ describe('Что есть в СП: виды и позиции', () => {
   test('taken: какие предложения уже в заявке — по выбору строки (pickId), удалённые не считаются', () => {
     const rows = [{ id: 0, pickId: 'F1:7', qty: 0.77, deleted: false }, { id: 3, pickId: 'F1:7', qty: 2, deleted: false },
       { id: 4, pickId: 'M:1', qty: null, deleted: true }, { id: 5, pickId: null, qty: 1 }];
-    assert.deepEqual(C.taken(rows), { 'F1:7': [{ id: 0, qty: 0.77 }, { id: 3, qty: 2 }] });
+    assert.deepEqual(C.taken(rows), { 'F1:7': [{ id: 0, no: null, qty: 0.77, unit: null, tons: null }, { id: 3, no: null, qty: 2, unit: null, tons: null }] });
     assert.deepEqual(C.taken(null), {});
   });
 

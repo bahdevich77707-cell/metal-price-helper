@@ -79,15 +79,25 @@
   /** Позиция СП по номеру в offers → строка для «В заявку», как в build; нет такой — null. Для «Выгодных СП» (id строки DealsCore — тот же номер) */
   function offerRow(offers, i) { return offers && offers[i] ? rowOf(offers[i], i, false) : null; }
 
-  /** Строки заявки (HelperCore.evaluate().rows) → { id варианта: [{ id строки, qty }] } — что из списка уже взято в заявку
-      (выбор строки pickId); удалённые строки не считаются. Для отметки «✓ в заявке» и поля тонн на карточке */
+  /** Строки заявки (HelperCore.evaluate().rows) → { id варианта: [{ id строки, no, qty, unit, tons }] } — что из списка уже взято
+      в заявку: кнопкой (pickId) или помощник сам взял эту цену для позиции из письма (usedId); удалённые строки не считаются.
+      Для отметки «✓ в заявке» и поля тонн в обоих списках СП */
   function taken(rows) {
     var out = {};
     (rows || []).forEach(function (r) {
-      if (!r || r.deleted || !r.pickId) return;
-      (out[r.pickId] = out[r.pickId] || []).push({ id: r.id, qty: r.qty === undefined ? null : r.qty });
+      var key = r && !r.deleted ? r.pickId || r.usedId : null;
+      if (!key) return;
+      var or = function (v) { return v === undefined ? null : v; };
+      (out[key] = out[key] || []).push({ id: r.id, no: or(r.no), qty: or(r.qty), unit: or(r.unit), tons: or(r.tons) });
     });
     return out;
+  }
+
+  /** Строки заявки на одно предложение (taken) и его остаток → на сколько тонн взято больше остатка, или null */
+  function over(t, stock) {
+    if (!t || stock === null || stock === undefined) return null;
+    var extra = Math.round((t.reduce(function (s, r) { return s + (r.tons || 0); }, 0) - stock) * 1000) / 1000;
+    return extra > 0 ? extra : null;
   }
 
   /** Расчёт заявки → полоска внизу: { count — позиций металла, tons, sum — вход BYN, если есть позиции с ценой, иначе null } */
@@ -97,7 +107,7 @@
     return { count: count, tons: t.tons || 0, sum: t.priced ? t.sum : null };
   }
 
-  var api = { build: build, offerRow: offerRow, taken: taken, summary: summary };
+  var api = { build: build, offerRow: offerRow, taken: taken, over: over, summary: summary };
   if (isNode) module.exports = api;
   else root.CatalogCore = api;
 })(this);

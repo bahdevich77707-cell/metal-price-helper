@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
-<meta name="app-version" content="8bfb2c42cc">
+<meta name="app-version" content="e5e19073dd">
 <script src="theme.js?v=b18e2e3c6f"></script>
 <title>Помощник менеджера: вход в РБ — БелСтальИмпорт</title>
 <style>
@@ -143,6 +143,9 @@ tr.match-row > td { padding: 0 6px 12px; }
 .take { min-height: 40px; padding: 4px 14px; font-size: .9375rem; }
 .kind.none { color: var(--muted); border-color: var(--line); }
 .cat-item { padding: 10px 0; border-bottom: 1px solid var(--line); }
+.cat-item.is-taken { background: var(--ok-bg); box-shadow: inset 3px 0 0 var(--good); padding-left: 10px; padding-right: 8px; }
+tr.is-taken td { background: var(--ok-bg); }
+tr.is-taken td.pos { box-shadow: inset 3px 0 0 var(--good); padding-left: 10px; }
 .cat-main { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
 .cat-name { font-weight: 600; }
 .cat-grade, .cat-tons { color: var(--muted); }
@@ -473,7 +476,7 @@ footer { padding: 24px 0 40px; }
 <script src="sources-core.js?v=ae4f768cf1"></script>
 <script src="sources-store.js?v=b0331ae777"></script>
 <script src="drive.js?v=9e3330babf"></script>
-<script src="helper-core.js?v=01804ece99"></script>
+<script src="helper-core.js?v=525b9174e8"></script>
 <script src="request-file-core.js?v=9d59dd7269"></script>
 <script src="ocr.js?v=482ee488f7"></script>
 <script src="pdf-core.js?v=3fe2419d81"></script>
@@ -481,7 +484,7 @@ footer { padding: 24px 0 40px; }
 <script src="scan-reader.js?v=8c18e1abc7"></script>
 <script src="variants-core.js?v=548e2fe478"></script>
 <script src="deals-core.js?v=734302cc47"></script>
-<script src="catalog-core.js?v=0721ebce9e"></script>
+<script src="catalog-core.js?v=ca8bb97f6e"></script>
 <script src="history-core.js?v=ebdca9ebce"></script>
 <script src="quote-core.js?v=8fb0918841"></script>
 <script>
@@ -1508,11 +1511,15 @@ footer { padding: 24px 0 40px; }
   // «В заявку» или «✓ в заявке» с полем тонн — одно и то же в «Что есть в СП» и в «Выгодных СП» (Андрей 2026-12-21).
   // t — строки заявки, где выбрано это предложение (CatalogCore.taken); поле тонн связано со строкой
   function takeControl(x, t) {
-    return (t && t.length ? '<span class="cat-taken">✓ в заявке</span><label class="cat-qty">' + t.map(function (row) {
-      var typed = state.edits[row.id] && state.edits[row.id].qty;
-      return '<input type="text" inputmode="decimal" autocomplete="off" data-cat-qty="' + row.id + '" value="' + esc(typed !== undefined ? typed : row.qty === null ? '' : fmt(row.qty, 3)) +
-        '" aria-label="Тонны в заявке: ' + esc(x.name) + '">';
-    }).join('') + ' т</label>' : '') +
+    var over = window.CatalogCore.over(t, x.tons);
+    return (t && t.length ? '<span class="cat-taken">✓ в заявке</span>' + t.map(function (row) {
+      var typed = state.edits[row.id] && state.edits[row.id].qty, no = row.no ? 'поз. ' + row.no + ' ' : '';
+      // В письме штуки, метры или листы — количество правят в самой заявке: поле тонн подменило бы единицу
+      if (!(row.unit === 'т' || row.unit === null)) return '<span class="cat-qty">' + no + '· ' + (row.qty === null ? '' : fmt(row.qty, 3) + ' ') + esc(row.unit) +
+        (row.tons === null ? '' : ' (' + fmt(row.tons, 3) + ' т)') + '</span>';
+      return '<label class="cat-qty">' + no + '<input type="text" inputmode="decimal" autocomplete="off" data-cat-qty="' + row.id + '" value="' + esc(typed !== undefined ? typed : row.qty === null ? '' : fmt(row.qty, 3)) +
+        '" aria-label="Тонны в заявке: ' + esc(x.name) + '"> т</label>';
+    }).join('') + (over === null ? '' : '<span class="bad">больше остатка СП на ' + fmt(over, 3) + ' т</span>') : '') +
       (x.variantId && x.price !== null && !(t && t.length) ? '<button class="btn secondary take" type="button" data-take="' + x.idx + '">В заявку</button>' : '');
   }
   // Кнопки и отметки в «Выгодных СП» — отдельно от таблицы: правка заявки меняет только их, сравнение с МС не пересчитывается
@@ -1520,7 +1527,9 @@ footer { padding: 24px 0 40px; }
     var takenMap = window.CatalogCore.taken((r || H.evaluate(state)).rows);
     Array.prototype.forEach.call($('deals').querySelectorAll('.deal-take'), function (el) {
       var x = window.CatalogCore.offerRow(state.sources.offers, el.getAttribute('data-deal'));
-      el.innerHTML = x ? takeControl(x, x.variantId ? takenMap[x.variantId] : null) : '';
+      var t = x && x.variantId ? takenMap[x.variantId] : null;
+      el.innerHTML = x ? takeControl(x, t) : '';
+      el.closest('tr').classList.toggle('is-taken', !!(t && t.length));
     });
   }
   // Карточка позиции (Андрей 2026-12-19: таблицу приходилось прокручивать вправо до «В заявку»): первая строка — что нужно
@@ -1547,7 +1556,7 @@ footer { padding: 24px 0 40px; }
     }
     // Нестандартный раскрой — только плашкой (раньше дублировался текстом)
     var notes = (d.notes || []).filter(function (n) { return !/^раскрой/.test(n); });
-    return '<div class="cat-item"><div class="cat-main"><span class="cat-name">' + esc(x.name) + '</span>' +
+    return '<div class="cat-item' + (t && t.length ? ' is-taken' : '') + '"><div class="cat-main"><span class="cat-name">' + esc(x.name) + '</span>' +
       (x.grade ? ' <span class="cat-grade">' + esc(x.grade) + '</span>' : '') +
       (x.special ? ' <span class="muted">· ' + esc(x.special) + '</span>' : '') +
       (x.tons === null ? '' : ' <span class="cat-tons">· ' + fmt(x.tons, 3) + ' т</span>') +
