@@ -16,7 +16,7 @@ function world() {
   class FakeDate extends RealDate { constructor(...a) { if (a.length) super(...a); else super(w.now); } }
   const minsk = (d) => new RealDate(d.getTime() + 3 * 3600e3).toISOString();
   const file = (name, bytes) => ({ name, bytes, at: new RealDate(w.now), trashed: false, id: 'f' + (w.files.length + 1),
-    getId() { return this.id; }, getName() { return this.name; }, isTrashed() { return this.trashed; }, getDateCreated() { return this.at; },
+    getId() { return this.id; }, getName() { return this.name; }, isTrashed() { return this.trashed; }, getSize() { return this.bytes.length; },
     getBlob() { return { getBytes: () => this.bytes }; } });
   const iter = (a) => { let i = 0; return { hasNext: () => i < a.length, next: () => a[i++] }; };
   const ctx = {
@@ -43,9 +43,10 @@ function world() {
   };
   vm.createContext(ctx);
   vm.runInContext(CODE, ctx);
-  w.publish = (n, iso) => { w.site = { bytes: [0x25, 0x50, n, ...Array(1000).fill(0)], etag: `"v${n}"`, modified: new RealDate(iso).toUTCString() }; };
+  w.publish = (n, iso) => { w.site = { bytes: [...Buffer.from('%PDF-'), n, ...Array(1000).fill(0), ...Buffer.from('%%EOF\n')], etag: `"v${n}"`, modified: new RealDate(iso).toUTCString() }; };
   w.run = (iso) => { w.now = iso; return ctx.fetchNtpz(); };
   w.names = () => w.files.map((f) => f.name);
+  w.put = (name) => { w.files.push(file(name, [...w.site.bytes])); }; // положили руками
   return w;
 }
 
@@ -152,6 +153,51 @@ describe('скрипт Google: прайс НТПЗ', () => {
     w.page = '<a href="https://example.com/прайс.pdf">прайс</a><a href="//example.com/прайс.pdf">прайс</a>';
     assert.throws(() => w.run('2026-12-21T11:00:00+03:00'), /не нашлась ссылка/);
     assert.equal(w.files.length, n);
+  });
+
+  test('PDF оборвался при скачивании — ошибка, дата не пишется, через час файл скачан целиком', () => {
+    const w = monday();
+    w.publish(2, '2026-12-21T10:30:00+03:00');
+    const whole = w.site.bytes;
+    w.site.bytes = whole.slice(0, -10);
+    assert.throws(() => w.run('2026-12-21T11:00:00+03:00'), /не целиком/);
+    assert.equal(w.files.length, 1);
+    assert.equal(w.props.NTPZ_UPDATED, undefined);
+    w.site.bytes = whole;
+    assert.match(w.run('2026-12-21T12:00:00+03:00'), /^сохранён/);
+  });
+
+  test('сегодняшний PDF положили руками под другим именем — второго нет, дата записана, больше не качается', () => {
+    const w = monday();
+    w.publish(2, '2026-12-21T10:30:00+03:00');
+    w.now = '2026-12-21T10:40:00+03:00';
+    w.put('Прайс-лист (заводской) (PDF).pdf');
+    assert.equal(w.run('2026-12-21T11:00:00+03:00'), 'прайс за сегодня уже лежит в папке');
+    assert.equal(w.files.length, 2);
+    assert.equal(w.props.NTPZ_UPDATED, '2026-12-21');
+    const n = w.requests.length;
+    assert.match(w.run('2026-12-21T12:00:00+03:00'), /уже обновлён/);
+    assert.equal(w.requests.length, n);
+  });
+
+  test('дату в свойствах удалили — повторный запуск не создаёт дубликат и не скачивает файл', () => {
+    const w = monday();
+    w.publish(2, '2026-12-21T10:30:00+03:00');
+    w.run('2026-12-21T11:00:00+03:00');
+    delete w.props.NTPZ_UPDATED;
+    const n = w.downloads;
+    assert.equal(w.run('2026-12-21T12:00:00+03:00'), 'прайс за сегодня уже лежит в папке');
+    assert.equal(w.downloads, n);
+    assert.equal(w.files.length, 2);
+    assert.equal(w.props.NTPZ_UPDATED, '2026-12-21');
+  });
+
+  test('старые прайсы остаются в папке', () => {
+    const w = monday();
+    w.publish(2, '2026-12-21T10:30:00+03:00'); w.run('2026-12-21T11:00:00+03:00');
+    w.publish(3, '2026-12-22T10:30:00+03:00'); w.run('2026-12-22T11:00:00+03:00');
+    assert.deepEqual(w.names(), ['НТПЗ 2026-12-18.pdf', 'НТПЗ 2026-12-21.pdf', 'НТПЗ 2026-12-22.pdf']);
+    assert.ok(w.files.every((f) => !f.trashed));
   });
 
   test('сайт отдал не PDF — ошибка', () => {
