@@ -151,7 +151,7 @@
       Прайс МС: в подбор — только самый новый по дате прайса (части одной даты — все); старше priceStaleDays — stale.
       now (ISO-время) — подсветка новых (Андрей 2026-12-20): файл попал в папку (createdTime) или изменён (modifiedTime)
       не раньше newFileHours (24) часов назад — у строки isNew, новые — в начале списка, подписи — в newLabels.
-      Прайс Промстроя приходит каждое утро — не подсвечивается. Без now новых нет */
+      Прайс Промстроя — тоже (Андрей 2026-12-21). Без now новых нет */
   function summary(cache, today, cfg, now) {
     cfg = cfg || {};
     var priceDays = cfg.priceStaleDays == null ? 7 : cfg.priceStaleDays;
@@ -167,7 +167,7 @@
     ids.forEach(function (id) {
       var c = cache[id], p = c.result || {}, r = p.result, name = c.name || id;
       var row = { id: id, name: name, label: name, date: dayOf(c.modifiedTime), stale: false, note: null, error: p.error || null,
-        isNew: p.kind !== 'market' && isRecent(c, nowMs, newMs) };
+        isNew: isRecent(c, nowMs, newMs) };
       if (p.kind === 'mc' && r && !p.error) {
         row.label = 'Прайс МС';
         row.date = r.date || row.date;
