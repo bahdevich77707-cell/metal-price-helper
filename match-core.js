@@ -220,7 +220,8 @@
       пока ТУ не названо в самой заявке (решение Андрея 2026-12-15, оцинкованный лист и профильная труба). Только
       позиции прайса: в СП «ТУ 24.10.31-…» — ссылка на норматив рядом с ГОСТ, а не отметка другого товара */
   function tuDiffs(base, want, item, offer) {
-    if (offer || !TU_KINDS.test(base)) return [];
+    // У НТПЗ «по ТУ» дешевле ГОСТа и у круглых труб, и у чёрного листа (Андрей 2026-12-21) — правило для любого вида
+    if (offer || !(TU_KINDS.test(base) || item.source && item.source.type === 'ntpz')) return [];
     return TU.test(item.text || item.name || '') && !TU.test(want.text || want.name || '') ? ['по ТУ, а не по ГОСТ'] : [];
   }
 
@@ -451,7 +452,7 @@
   // Типы вариантов (решения Андрея 2026-12-16), в порядке показа: точное; точное из СП с истёкшим сроком (в расчёте тоже);
   // другой раскрой; раскрой не указан — ценовой ориентир; прочее (другая марка, вид, покрытие, неконд…).
   // В расчёт автоматически идут только exact и expired: остальное выбирает менеджер
-  var TYPE_ORDER = ['exact', 'expired', 'analog', 'alt-cut', 'reference', 'other'];
+  var TYPE_ORDER = ['exact', 'expired', 'ntpz', 'analog', 'alt-cut', 'reference', 'other'];
 
   function typeOfSimilar(r) {
     // Аналог марки — только если, кроме марки, всё совпало: иначе это «другое предложение» (с пометкой об аналоге)
@@ -484,8 +485,9 @@
       Экран снабжения (mcFor) берёт, наоборот, самый дешёвый аналог МС.
       variants — ВСЕ найденные предложения без лимита, по типам (TYPE_ORDER): [{ type, item, items, diffs, count }];
       в расчёт идут только exact и expired, то есть offer и mc выше. */
-  function findFor(want, offers, mc) {
-    var res = { offer: null, offerOthers: [], mc: null, mcRange: null, similar: [], hint: null, variants: [] };
+  // ntpz — прайс НТПЗ (альтернатива МС, Андрей 2026-12-21): res.ntpz — точные совпадения от дешёвой; на offer, mc и similar не влияет
+  function findFor(want, offers, mc, ntpz) {
+    var res = { ntpz: [], offer: null, offerOthers: [], mc: null, mcRange: null, similar: [], hint: null, variants: [] };
     if (!want || want.nonMetal || !want.key || want.kind === 'other') return res;
     var offerMatches = [], mcMatches = [], simOffer = [], simMc = [], assumed = null, raw = [], finishOpen = false;
     (offers || []).forEach(function (item) {
@@ -510,6 +512,14 @@
         raw.push({ type: typeOfSimilar(r), item: item, diffs: r.diffs });
       }
     });
+    (ntpz || []).forEach(function (item) {
+      var r = compare(want, item);
+      if (!r.level) return;
+      if (r.assumedGrade) assumed = r.assumedGrade;
+      if (r.level === 'match') res.ntpz.push(item);
+      raw.push({ type: r.level === 'match' ? 'ntpz' : typeOfSimilar(r), item: item, diffs: r.diffs });
+    });
+    res.ntpz.sort(byPrice);
     offerMatches.sort(byPrice);
     mcMatches.sort(byPrice);
     var bySimPrice = function (a, b) { return byPrice(a.item, b.item); };

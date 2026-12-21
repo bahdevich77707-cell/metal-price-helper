@@ -1,7 +1,7 @@
 /* Источники цен из общей папки Google Диска — решения без сети: какие файлы качать заново,
    как разобрать файл (прайс МС, спецпредложение или «не разобран») и что из разобранного идёт
    в подбор. Сеть — в drive.js, хранение кеша — на странице. Позиции получают поле
-   source: { type: 'offer'|'mc'|'market', label, date, stale } — его ждёт MatchCore.findFor; у СП ещё expired и validTo (срок из шапки).
+   source: { type: 'offer'|'mc'|'market'|'ntpz', label, date, stale } — его ждёт MatchCore.findFor; у СП ещё expired и validTo (срок из шапки).
    Работает в браузере (window.SourcesCore, рядом xls-core.js, zip-core.js, parse-core.js,
    mc-price-core.js, offer-core.js) и в Node. */
 (function (root) {
@@ -13,6 +13,8 @@
   var Offer = isNode ? require('./offer-core.js') : root.OfferCore;
   var Market = isNode ? require('./market-core.js') : root.MarketCore;
 
+  var Ntpz = isNode ? require('./ntpz-core.js') : root.NtpzCore;
+
   var NOT_PARSED = 'не разобран, пришлите образец';
   var DAY = 24 * 3600 * 1000;
 
@@ -21,7 +23,7 @@
   // Версия разбора файлов: в кеше браузера лежит РАЗОБРАННЫЙ результат, и пока файл на Диске не менялся, он не перечитывался —
   // улучшенный разбор до менеджера не доходил (Металлоторг, 2026-12-17). Поменяли parse-core / offer-core / mc-price-core / xls-core / zip-core —
   // поднимите версию (сторож в tests/sources-parser-version.test.mjs подскажет): файлы будут перечитаны при следующем обновлении
-  var PARSER_VERSION = 14; // 14: лист толще 20 мм с раскроем в метрах («100 мм 2,45×4,05») — толщина первая; 13: ВГП — «вод/газ», «ГОСТ 3262», «ДУ»; без вида в заявке — по справочнику (Ду до 50 и стенка ГОСТ 3262); 12: прайс Промстроя металл (market-core.js) — ориентир рынка РБ; 11: сокращения уголка («угл р/пол», «уг.», «угол»); 10: арматура — длина прута после «мм.» («14мм. 11.7»), отметка склада «А» перед дробными тоннами («А 1,420 тн»); 9: старые обозначения EN 10025:1993 (S355J2G3, S235JRG2 …); 8: марки без класса качества (S355, Q235), «S355 J2» через пробел; SS304 и S500C — не иностранные; 7: иностранные марки стали (Q355D, S355J2 …, grades-core.js), «pcs» — штуки; 6: названия листа, арматуры и круга («сталь листовая», «прокат арматурный», «сталь сорт констр круг»), «дл.11.7м» — длина, ГОСТ «5781/34028», СТБ, «2ГП»; 5: «Ш» двутавра со скана («251111» = 25Ш1); 4: «Ø» и «$» со скана у арматуры («910 S500», «$240»); 3: шум скана («О9Г2С», «СтЗ», «‘»), длина «12м+нд»; 2: остаток счёта из «Кол-во»
+  var PARSER_VERSION = 15; // 15: прайс НТПЗ из PDF (ntpz-core.js); 14: лист толще 20 мм с раскроем в метрах («100 мм 2,45×4,05») — толщина первая; 13: ВГП — «вод/газ», «ГОСТ 3262», «ДУ»; без вида в заявке — по справочнику (Ду до 50 и стенка ГОСТ 3262); 12: прайс Промстроя металл (market-core.js) — ориентир рынка РБ; 11: сокращения уголка («угл р/пол», «уг.», «угол»); 10: арматура — длина прута после «мм.» («14мм. 11.7»), отметка склада «А» перед дробными тоннами («А 1,420 тн»); 9: старые обозначения EN 10025:1993 (S355J2G3, S235JRG2 …); 8: марки без класса качества (S355, Q235), «S355 J2» через пробел; SS304 и S500C — не иностранные; 7: иностранные марки стали (Q355D, S355J2 …, grades-core.js), «pcs» — штуки; 6: названия листа, арматуры и круга («сталь листовая», «прокат арматурный», «сталь сорт констр круг»), «дл.11.7м» — длина, ГОСТ «5781/34028», СТБ, «2ГП»; 5: «Ш» двутавра со скана («251111» = 25Ш1); 4: «Ø» и «$» со скана у арматуры («910 S500», «$240»); 3: шум скана («О9Г2С», «СтЗ», «‘»), длина «12м+нд»; 2: остаток счёта из «Кол-во»
 
   // opts.mcLatestOnly (помощник, 2026-12-18): старые прайсы МС остаются в папке как история для страницы динамики;
   // помощнику нужен только самый новый — остальные .zip он не качает и убирает из своего кеша, иначе первый вход
@@ -35,6 +37,13 @@
   function latestMarketId(driveFiles) {
     var best = null;
     (driveFiles || []).forEach(function (f) { if (isMarketFile(f) && (!best || String(f.modifiedTime) > String(best.modifiedTime))) best = f; });
+    return best ? best.id : null;
+  }
+  // Прайс НТПЗ (скрипт Google, «НТПЗ ГГГГ-ММ-ДД.pdf») — так же: нужен только новый
+  function isNtpzFile(f) { var n = String(f && f.name || ''); return extOf(n) === 'pdf' && /нтпз|ntpz/i.test(n); }
+  function latestNtpzId(driveFiles) {
+    var best = null;
+    (driveFiles || []).forEach(function (f) { if (isNtpzFile(f) && (!best || String(f.modifiedTime) > String(best.modifiedTime))) best = f; });
     return best ? best.id : null;
   }
   function latestZipId(driveFiles) {
@@ -53,9 +62,11 @@
     var out = { download: [], keep: [], drop: [] }, seen = {};
     var latest = opts && opts.mcLatestOnly ? latestZipId(driveFiles) : null;
     var latestMarket = opts && opts.mcLatestOnly ? latestMarketId(driveFiles) : null;
+    var latestNtpz = opts && opts.mcLatestOnly ? latestNtpzId(driveFiles) : null;
     (driveFiles || []).forEach(function (f) {
       if (latest && isMcZip(f) && f.id !== latest) return;
       if (latestMarket && isMarketFile(f) && f.id !== latestMarket) return;
+      if (latestNtpz && isNtpzFile(f) && f.id !== latestNtpz) return;
       seen[f.id] = true;
       var c = cache[f.id];
       (c && c.modifiedTime === f.modifiedTime && c.parser === PARSER_VERSION ? out.keep : out.download).push(f.id);
@@ -103,9 +114,17 @@
     return out;
   }
 
-  /** Файл папки → Promise<{ kind: 'mc'|'offer'|'skip', result, error }>. Никогда не отклоняется:
+  // Текст первой страницы PDF → items. В браузере — pdf.js через PdfReader; в Node читателя передаёт вызывающий (opts.readPdf)
+  function readPdfPage(u8) {
+    if (!root.PdfReader) return Promise.reject(new Error('PDF не открылся в этом браузере'));
+    return root.PdfReader.open(u8).then(function (doc) {
+      return doc.page(0).then(function (p) { doc.close(); return p.items; }, function (e) { doc.close(); throw e; });
+    });
+  }
+
+  /** Файл папки → Promise<{ kind: 'mc'|'offer'|'market'|'ntpz'|'skip', result, error }>. Никогда не отклоняется:
       битый или чужой файл — error с текстом для списка источников */
-  function parseFile(name, u8) {
+  function parseFile(name, u8, opts) {
     name = String(name || '');
     var ext = extOf(name);
     if (ext === 'zip') {
@@ -116,6 +135,12 @@
           return Zip.readWorkbook(files[p], baseName(p)).then(function (book) { return Mc.parseMcPrice(book, baseName(p)); });
         })).then(function (parts) { return { kind: 'mc', result: mergeMc(parts), error: null }; });
       }).catch(function (e) { return { kind: 'mc', result: null, error: errorText(e) }; });
+    }
+    if (ext === 'pdf') {
+      return Promise.resolve().then(function () { return (opts && opts.readPdf || readPdfPage)(u8); }).then(function (items) {
+        if (!Ntpz.isNtpz(items)) return { kind: 'skip', result: null, error: NOT_PARSED };
+        return { kind: 'ntpz', result: Ntpz.parseNtpz(items), error: null };
+      }).catch(function (e) { return isNtpzFile({ name: name }) ? { kind: 'ntpz', result: null, error: errorText(e) } : { kind: 'skip', result: null, error: NOT_PARSED }; });
     }
     if (!isExcel(name)) return Promise.resolve({ kind: 'skip', result: null, error: NOT_PARSED });
     var kind = mcPart(name) ? 'mc' : 'offer';
@@ -157,12 +182,13 @@
     var priceDays = cfg.priceStaleDays == null ? 7 : cfg.priceStaleDays;
     var marketDays = cfg.marketStaleDays == null ? 3 : cfg.marketStaleDays;
     var newMs = (cfg.newFileHours == null ? 24 : cfg.newFileHours) * 3600 * 1000, nowMs = now ? Date.parse(now) : NaN;
-    var out = { offers: [], mc: [], market: [], list: [], newLabels: [] };
+    var out = { offers: [], mc: [], market: [], ntpz: [], list: [], newLabels: [] };
     var ids = Object.keys(cache || {}).sort(function (a, b) {
       var x = cache[a].name || '', y = cache[b].name || '';
       return x < y ? -1 : x > y ? 1 : 0;
     });
-    var mcEntries = [], offerList = [], otherList = [], marketEntries = [];
+    var mcEntries = [], offerList = [], otherList = [], marketEntries = [], ntpzEntries = [];
+    var ntpzDays = cfg.ntpzStaleDays == null ? 3 : cfg.ntpzStaleDays;
 
     ids.forEach(function (id) {
       var c = cache[id], p = c.result || {}, r = p.result, name = c.name || id;
@@ -180,6 +206,13 @@
         row.date = r.date || row.date;
         row.stale = !!row.date && daysBetween(row.date, today) > marketDays;
         marketEntries.push({ row: row, result: r });
+        return;
+      }
+      if (p.kind === 'ntpz') row.label = 'Прайс НТПЗ';
+      if (p.kind === 'ntpz' && r && !p.error) {
+        row.date = r.date || row.date;
+        row.stale = !!row.date && daysBetween(row.date, today) > ntpzDays;
+        ntpzEntries.push({ row: row, items: r.items });
         return;
       }
       if (p.kind === 'offer' && r && r.parsed) {
@@ -229,6 +262,15 @@
       e.row.note = notes.length ? notes.join(' · ') : null;
     });
 
+    // Прайс НТПЗ — альтернатива прайсу МС: свой список, сам в расчёт не идёт. Из нескольких — самый новый
+    ntpzEntries.sort(function (a, b) { return (b.row.date || '') < (a.row.date || '') ? -1 : (b.row.date || '') > (a.row.date || '') ? 1 : 0; });
+    ntpzEntries.forEach(function (e, i) {
+      if (i) { e.row.note = 'есть прайс новее — не используется'; return; }
+      out.ntpz = withSource(e.items, { type: 'ntpz', label: 'НТПЗ', date: e.row.date, stale: e.row.stale,
+        fileId: e.row.id, fileName: e.row.name, fileUrl: fileUrlOf(e.row.id) });
+      if (e.row.stale) e.row.note = 'устарел — проверьте скрипт Google';
+    });
+
     // Несколько файлов СП одного поставщика — снабжение забыло убрать старый: просим оставить один
     var bySupplier = {};
     offerList.forEach(function (row) { bySupplier[row.label] = (bySupplier[row.label] || 0) + 1; });
@@ -238,7 +280,7 @@
       row.note = row.note ? row.note + ' · ' + dup : dup;
     });
 
-    var all = mcEntries.map(function (e) { return e.row; }).concat(marketEntries.map(function (e) { return e.row; }), offerList, otherList);
+    var all = mcEntries.map(function (e) { return e.row; }).concat(marketEntries.map(function (e) { return e.row; }), ntpzEntries.map(function (e) { return e.row; }), offerList, otherList);
     out.list = all.filter(function (r) { return r.isNew; }).concat(all.filter(function (r) { return !r.isNew; }));
     out.newLabels = out.list.filter(function (r) { return r.isNew; }).map(function (r) { return r.label; });
     return out;

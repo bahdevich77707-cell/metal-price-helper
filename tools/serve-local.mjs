@@ -31,13 +31,24 @@ const SAFE_PATH = /^\/(?:vendor\/(?:tesseract|pdfjs|pdfjs\/wasm)\/)?[A-Za-z0-9_-
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
-/** Все Excel и zip из папки образцов (рекурсивно), кроме папок «заявки» — заявки менеджеров источником цен не бывают */
+/** Текст первой страницы PDF (прайс НТПЗ) — тем же pdf.js, что в браузере; рисование в Node не нужно, поэтому заглушки */
+async function readPdf(u8) {
+  for (const name of ['DOMMatrix', 'Path2D', 'ImageData']) globalThis[name] ??= class {};
+  const pdfjs = await import(pathToFileURL(join(ROOT, 'vendor/pdfjs/pdf.min.mjs')).href);
+  pdfjs.GlobalWorkerOptions.workerSrc = pathToFileURL(join(ROOT, 'vendor/pdfjs/pdf.worker.min.mjs')).href;
+  const doc = await pdfjs.getDocument({ data: u8, isEvalSupported: false }).promise;
+  const { items } = await (await doc.getPage(1)).getTextContent();
+  await doc.destroy();
+  return items;
+}
+
+/** Все Excel, zip и прайс НТПЗ (PDF) из папки образцов (рекурсивно), кроме папок «заявки» — заявки менеджеров источником цен не бывают */
 async function sampleFiles(dir) {
   const out = [];
   for (const e of await readdir(dir, { withFileTypes: true })) {
     const path = join(dir, e.name);
     if (e.isDirectory()) { if (!/заявк/i.test(e.name)) out.push(...await sampleFiles(path)); }
-    else if (/\.(xls|xlsx|zip)$/i.test(e.name)) out.push(path);
+    else if (/\.(xls|xlsx|zip)$|(?:нтпз|ntpz)[^\\/]*\.pdf$/i.test(e.name)) out.push(path);
   }
   return out;
 }
@@ -51,13 +62,13 @@ async function samplesData(dir) {
   let n = 0;
   for (const path of await sampleFiles(dir)) {
     const name = path.split(/[\\/]/).pop();
-    const result = await Sources.parseFile(name, new Uint8Array(await readFile(path)));
+    const result = await Sources.parseFile(name, new Uint8Array(await readFile(path)), { readPdf });
     cache['sample' + n++] = { name, modifiedTime: (await stat(path)).mtime.toISOString(), result };
   }
   const now = new Date(), two = (x) => String(x).padStart(2, '0');
   const summary = Sources.summary(cache, `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`, {}, now.toISOString());
   const noLink = new Map();
-  for (const key of ['offers', 'mc']) {
+  for (const key of ['offers', 'mc', 'ntpz']) {
     summary[key] = summary[key].map((it) => {
       if (!noLink.has(it.source)) noLink.set(it.source, { ...it.source, fileUrl: null });
       return { ...it, source: noLink.get(it.source) };

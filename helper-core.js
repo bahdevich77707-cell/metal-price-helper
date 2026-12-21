@@ -9,6 +9,7 @@
   var Parse = isNode ? require('./parse-core.js') : root.ParseCore;
   var DEFAULTS = isNode ? require('./helper-settings.js') : root.HelperSettings;
   var Market = isNode ? require('./market-core.js') : root.MarketCore;
+  var Ntpz = isNode ? require('./ntpz-core.js') : root.NtpzCore;
   var Match = isNode ? require('./match-core.js') : root.MatchCore;
   var Join = isNode ? require('./join-core.js') : root.JoinCore;
 
@@ -43,7 +44,7 @@
     return { status: 'unrecognized', statusText: null, key: null, name: null, source: line, length: null, lengthText: null,
       qty: null, unit: null, grade: null, gost: null, beamGost: null, note: null, tons: null, kg: null,
       price: null, priceInfo: null, hint: null, priceNote: null, entryPerTon: null, sum: null, mcLink: null,
-      priceFrom: null, market: null, offer: null, offerOthers: [], mcPrice: null, mcRange: null, similar: [], matchHint: null, stockNote: null,
+      priceFrom: null, market: null, ntpz: null, supplierNote: null, offer: null, offerOthers: [], mcPrice: null, mcRange: null, similar: [], matchHint: null, stockNote: null,
       expiredNote: null, gradeNote: null, vatNote: null, variants: [], pickId: null, usedId: null, pickNote: null, pickMissing: false, picked: null,
       no: null, joined: 1, orphanQty: false };
   }
@@ -184,7 +185,13 @@
   // Откуда цена. vat: цена с НДС России — на делитель НДС делятся только такие.
   // Новый источник (спецпредложение, прайс) — новая строка здесь, расчёт не меняется
   var SOURCES = { 'mc-manual': { label: 'mc.ru вручную', vat: true }, 'offer': { label: 'спецпредложение', vat: true },
-    'mc-price': { label: 'прайс МС', vat: true } };
+    'mc-price': { label: 'прайс МС', vat: true }, 'ntpz': { label: 'НТПЗ', vat: true } };
+
+  // Позиция источника → ключ SOURCES
+  function sourceOf(item) {
+    var t = item.source && item.source.type;
+    return t === 'offer' || t === 'ntpz' ? t : 'mc-price';
+  }
 
   /** «ГГГГ-ММ-ДД» → миллисекунды UTC, или null, если такого дня нет (2026-13-45). */
   function utcDay(iso) {
@@ -293,7 +300,7 @@
     var src = item.source || {};
     var date = utcDay(src.date) !== null ? src.date : today, d = date.split('-');
     var offer = src.type === 'offer';
-    return { id: itemId(item), text: item.text, label: src.label || SOURCES[offer ? 'offer' : 'mc-price'].label,
+    return { id: itemId(item), text: item.text, label: src.label || SOURCES[sourceOf(item)].label,
       price: item.price === undefined ? null : item.price, tons: item.tons === undefined ? null : item.tons,
       date: date, dateText: d[2] + '.' + d[1],
       stale: offer ? !!src.stale : !!src.stale || daysBetween(date, today) > cfg.priceStaleDays,
@@ -311,8 +318,9 @@
     var warnings = v.type === 'reference' ? [REFERENCE] : v.diffs.slice();
     if (view.expired) warnings.push(EXPIRED);
     if (view.vatNote) warnings.push(view.vatNote);
-    if (src.type !== 'offer' && view.stale && v.type === 'exact') warnings.push(STALE);
-    return { id: view.id, type: v.type, kind: src.type === 'offer' ? 'offer' : 'mc',
+    if (item.weightNote) warnings.push(item.weightNote.charAt(0).toUpperCase() + item.weightNote.slice(1));
+    if (src.type !== 'offer' && view.stale && (v.type === 'exact' || v.type === 'ntpz')) warnings.push(STALE);
+    return { id: view.id, type: v.type, kind: src.type === 'offer' || src.type === 'ntpz' ? src.type : 'mc',
       label: view.label, sheet: /^sheet/.test(item.key || ''), size: String(item.key || '').replace(/^[^:]*:/, ''), grade: item.grade || null,
       cut: item.cut || null, price: view.price, currency: '₽/т', text: item.text, fileName: src.fileName || null,
       // Даты в файле нет — её не выдумываем: у остальных видов itemView подставляет сегодняшнюю, здесь это была бы неправда
@@ -364,8 +372,8 @@
       Цена, вписанная менеджером, главнее; затем вариант, который он выбрал (edit.pick); иначе СП; иначе прайс МС
       (или он, если менеджер так выбрал). Альтернативные раскрои, ориентиры и прочее сами в расчёт не идут. */
   function pickPrice(row, typed, edit, sources, today, cfg) {
-    var found = row.want && Match ? Match.findFor(row.want, sources.offers || [], sources.mc || [])
-      : { offer: null, offerOthers: [], mc: null, mcRange: null, similar: [], hint: null, variants: [] };
+    var found = row.want && Match ? Match.findFor(row.want, sources.offers || [], sources.mc || [], sources.ntpz || [])
+      : { ntpz: [], offer: null, offerOthers: [], mc: null, mcRange: null, similar: [], hint: null, variants: [] };
     var view = function (item) { return item && itemView(item, today, cfg); };
     row.offer = view(found.offer);
     row.offerOthers = found.offerOthers.map(view);
@@ -390,7 +398,7 @@
     var pickedItem = pickedV ? pickedV.items.filter(function (i) { return itemId(i) === String(edit.pick); })[0] || pickedV.item : null;
     var chosen = typed ? null : pickedItem ? pickedItem : found.offer && !viaMc ? found.offer : found.mc;
     var chosenView = chosen && view(chosen);
-    var price = typed || (chosen ? autoPrice(chosenView, chosen.source && chosen.source.type === 'offer' ? 'offer' : 'mc-price') : null);
+    var price = typed || (chosen ? autoPrice(chosenView, sourceOf(chosen)) : null);
     row.pickMissing = !typed && !!edit.pick && !pickedV;
     row.pickNote = pickedV ? pickNoteFor(pickedV, row) : row.pickMissing ? PICK_MISSING : null;
     row.pickId = pickedItem ? itemId(pickedItem) : null;
@@ -407,9 +415,23 @@
       ? 'Марка в СП не указана — взята как ' + Match.ordinaryText(chosen) + ', уточните у поставщика' : null;
     // В файле СП цена без НДС (счёт на экспорт): в расчёт она идёт, умноженная на НДС России — менеджер видит, откуда число
     row.vatNote = price && price.source === 'offer' && chosenView.vatNote ? chosenView.vatNote : null;
+    row.ntpz = ntpzView(found.ntpz, row, price ? chosen : null, today, cfg);
+    row.supplierNote = price && price.source === 'ntpz' ? 'НТПЗ: ' + [Ntpz.TERMS, chosen.weightNote].filter(Boolean).join('; ') : null;
     row.variants = variantViews(found, chosen, today, cfg);
     row.picked = pickedV ? row.variants.filter(function (x) { return x.inCalc; })[0] || null : null;
     return price;
+  }
+
+  /** Точные строки НТПЗ (от дешёвой) → цена рядом с МС (Андрей 2026-12-21) или null. Длина хлыста названа в заявке и такая
+      у НТПЗ есть — показываем её цену: 6 и 12 м стоят по-разному. pct — на сколько % дешевле цены МС (минус — дороже) */
+  function ntpzView(items, row, chosen, today, cfg) {
+    if (!items.length) return null;
+    var sameLength = row.length ? items.filter(function (i) { return i.length === row.length; }) : [];
+    // Выбрана одна из точных строк — подпись о ней
+    var item = items.indexOf(chosen) >= 0 ? chosen : sameLength[0] || items[0];
+    var v = itemView(item, today, cfg), mc = row.mcPrice && row.mcPrice.price;
+    return { id: v.id, price: v.price, text: v.text, dateText: v.dateText, stale: v.stale, weightNote: item.weightNote || null, terms: Ntpz.TERMS,
+      pct: mc ? Math.round((mc - v.price) / mc * 1000) / 10 : null, count: items.length, to: items[items.length - 1].price, inCalc: item === chosen };
   }
 
   /** Ориентир рынка у строки (Промстрой, Андрей 2026-12-20): цена BYN/т без НДС, самовывоз; надбавка за малый объём — по тоннам
@@ -454,7 +476,7 @@
   /** Шаги входа одной строки — откуда каждая цифра. BYN — до копеек; каждый шаг считается
       от уже округлённого предыдущего, поэтому цифры сходятся. calc — что посчитал evaluate. */
   function rowSteps(calc, ctx) {
-    return priceSteps(calc, ctx).concat([calc.row.matchHint, calc.row.stockNote, calc.row.expiredNote, calc.row.gradeNote, calc.row.vatNote, calc.row.pickNote].filter(Boolean));
+    return priceSteps(calc, ctx).concat([calc.row.matchHint, calc.row.stockNote, calc.row.expiredNote, calc.row.gradeNote, calc.row.vatNote, calc.row.supplierNote, calc.row.pickNote].filter(Boolean));
   }
 
   function priceSteps(calc, ctx) {
@@ -664,7 +686,9 @@
     var noWeight = rows.filter(function (row) { return row.metal && !row.deleted && row.tons === null; }).length;
     if (noWeight) warnings.push('Тоннаж неполный (нет веса у ' + noWeight + ' поз.), ставка доставки может измениться');
     var stale = metal.filter(function (row) { return row.priceInfo && row.priceInfo.stale; }).length;
-    if (stale) warnings.push('Цена устарела у ' + stale + ' поз. — проверьте на mc.ru');
+    if (stale) warnings.push('Цена устарела у ' + stale + ' поз. — проверьте на mc.ru' + (metal.some(function (row) { return row.priceFrom === 'ntpz' && row.priceInfo.stale; }) ? ' и ntpz.ru' : ''));
+    var ntpzRows = metal.filter(function (row) { return row.priceFrom === 'ntpz'; }).length;
+    if (ntpzRows) warnings.push('Взята цена НТПЗ у ' + ntpzRows + ' поз.: ' + Ntpz.TERMS);
     var shortStock = metal.filter(function (row) { return row.stockNote; }).length;
     if (shortStock) warnings.push('Остатка СП не хватает у ' + shortStock + ' поз. — проверьте наличие у поставщика');
     var expiredRows = metal.filter(function (row) { return row.expiredNote; }).length;

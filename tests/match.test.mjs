@@ -362,7 +362,7 @@ describe('findFor — выбор цены', () => {
     assert.equal(r.mc, null);
   });
   test('не распознанная строка — пустой результат', () => {
-    assert.deepEqual(M.findFor(null, [], []), { offer: null, offerOthers: [], mc: null, mcRange: null, similar: [], hint: null, variants: [] });
+    assert.deepEqual(M.findFor(null, [], []), { ntpz: [], offer: null, offerOthers: [], mc: null, mcRange: null, similar: [], hint: null, variants: [] });
   });
 });
 

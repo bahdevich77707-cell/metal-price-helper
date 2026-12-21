@@ -11,6 +11,8 @@
     { type: 'exact', title: 'Точные совпадения', note: 'Совпали марка, размер и раскрой.' },
     { type: 'expired', title: 'Просроченные спецпредложения',
       note: 'Срок из шапки истёк, файл остаётся в общей папке: цена идёт в расчёт, подтвердите её у поставщика.' },
+    { type: 'ntpz', title: 'НТПЗ — альтернатива Металл Сервису',
+      note: 'Совпали марка, размер и раскрой. В расчёт сами не идут — выбор за вами. Цены при 100% предоплате, вскрытие пачки +1000 ₽.' },
     { type: 'analog', title: 'Аналоги марки',
       note: 'Марка из заявки иностранная или иностранная у поставщика: это аналог по справочнику, степень и почему — у предложения. В расчёт сами не идут — выбор за вами, исходную марку уточните у клиента.' },
     { type: 'alt-cut', title: 'Альтернативные раскрои', note: 'Отличается только раскрой. В расчёт сами не идут — выбор за вами.' },
@@ -23,7 +25,7 @@
   var NBSP = ' ';
 
   // Как назвать группу в заголовке выпадающего списка: «точных 3», «альтернативных раскроев 6»
-  var COUNT_NAME = { exact: 'точных', expired: 'просроченных', analog: 'аналогов марки', 'alt-cut': 'альтернативных раскроев', reference: 'ориентиров', other: 'других' };
+  var COUNT_NAME = { exact: 'точных', expired: 'просроченных', ntpz: 'НТПЗ', analog: 'аналогов марки', 'alt-cut': 'альтернативных раскроев', reference: 'ориентиров', other: 'других' };
 
   /** 80000 → «80 000» (неразрывный пробел), 0.024 → «0,024»: до трёх знаков, лишние нули не нужны */
   function num(x) {
@@ -89,7 +91,17 @@
     return { total: total, groups: groups, state: state, summaryLead: lead, summaryStatus: tail, summaryText: total ? lead + ' · ' + tail : '' };
   }
 
-  var api = { view: view, GROUPS: GROUPS };
+  /** Цена НТПЗ над списком предложений: «НТПЗ: 48 000 ₽/т, дешевле МС на 4 %» и подробности; нет цены — null */
+  function ntpzLine(row) {
+    var n = row && row.ntpz;
+    if (!n) return null;
+    var p = n.pct === null ? null : Math.abs(n.pct) < 0.05 ? 'как у МС' : (n.pct > 0 ? 'дешевле' : 'дороже') + ' МС на ' + num(Math.abs(n.pct)) + NBSP + '%';
+    var more = ['«' + n.text + '»', 'от ' + n.dateText, n.weightNote,
+      n.count > 1 ? 'ещё строк: ' + (n.count - 1) + ', до ' + num(n.to) + NBSP + '₽/т — в списке ниже' : null, n.terms].filter(Boolean);
+    return { id: n.id, lead: 'НТПЗ: ' + num(n.price) + NBSP + '₽/т' + (p ? ', ' + p : ''), more: more.join(' · '), stale: n.stale, inCalc: n.inCalc };
+  }
+
+  var api = { view: view, ntpzLine: ntpzLine, GROUPS: GROUPS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.VariantsCore = api;
 })(this);
