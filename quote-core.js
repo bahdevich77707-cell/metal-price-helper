@@ -217,8 +217,12 @@
       x.available = true;
       x.reason = null;
       x.included = !(q.rows[mergedId] || {}).off;
-      x.rowNo = members.map(function (m) { return m.rowNo; }).join('+');
-      x.qtyText = 'объединено ' + members.length + ' строк заявки: №№ ' + ids.join(', ');
+      // Номер в заголовке и в подписи — один и тот же (Андрей 2026-12-21: видел «2+4+5…» в заголовке и «№№ 1, 3, 4…»
+      // в подписи — номер строки (id) на единицу меньше отображаемого номера позиции (rowNo), принял за то, что
+      // объединились разные позиции). Везде — rowNo, как в таблице «Позиции»; внутренний id — только в data-unmerge
+      var rowNos = members.map(function (m) { return m.rowNo; });
+      x.rowNo = rowNos.join('+');
+      x.qtyText = 'объединено ' + members.length + ' строк заявки: №№ ' + rowNos.join(', ');
       x.expiredNote = members.map(function (m) { return m.expiredNote; }).filter(Boolean)[0] || null;
       x.gradeNote = members.map(function (m) { return m.gradeNote; }).filter(Boolean)[0] || null;
       x.pickNote = members.map(function (m) { return m.pickNote; }).filter(Boolean)[0] || null;
