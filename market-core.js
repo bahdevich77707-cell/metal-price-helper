@@ -19,6 +19,8 @@
   function parseSource(s) { return Parse.parseLine(s, { vgpBySize: false }); }
 
   var SUPPLIER = 'Промстрой';
+  // Купить можно и у него (Андрей 2026-12-21): условия — у взятой в расчёт цены
+  var TERMS = 'самовывоз со склада в Минске';
   var METAL_SHEETS = /^(?:Арматура|Сортовой|Стальная труба)/i;
   var PRICE_HEAD = 'Цена без НДС';
   var COL = { name: 1, grade: 4, price: 9 };
@@ -168,7 +170,7 @@
     return { add: step[1], text: '+' + step[1] + ' BYN/т за объём до ' + numText(step[0]) + ' т' };
   }
 
-  var api = { SUPPLIER: SUPPLIER, isPsmet: isPsmet, parsePsmet: parsePsmet, surcharge: surcharge };
+  var api = { SUPPLIER: SUPPLIER, TERMS: TERMS, isPsmet: isPsmet, parsePsmet: parsePsmet, surcharge: surcharge };
   if (isNode) module.exports = api;
   else root.MarketCore = api;
 })(this);

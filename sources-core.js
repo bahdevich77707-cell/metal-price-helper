@@ -14,6 +14,7 @@
   var Market = isNode ? require('./market-core.js') : root.MarketCore;
 
   var Ntpz = isNode ? require('./ntpz-core.js') : root.NtpzCore;
+  var Saryarka = isNode ? require('./saryarka-core.js') : root.SaryarkaCore;
 
   var NOT_PARSED = 'не разобран, пришлите образец';
   var DAY = 24 * 3600 * 1000;
@@ -23,7 +24,7 @@
   // Версия разбора файлов: в кеше браузера лежит РАЗОБРАННЫЙ результат, и пока файл на Диске не менялся, он не перечитывался —
   // улучшенный разбор до менеджера не доходил (Металлоторг, 2026-12-17). Поменяли parse-core / offer-core / mc-price-core / xls-core / zip-core —
   // поднимите версию (сторож в tests/sources-parser-version.test.mjs подскажет): файлы будут перечитаны при следующем обновлении
-  var PARSER_VERSION = 16; // 16: ГОСТ без года — «ГОСТ 30245 - 3 т»: после тире количество, а не год; 15: прайс НТПЗ из PDF (ntpz-core.js); 14: лист толще 20 мм с раскроем в метрах («100 мм 2,45×4,05») — толщина первая; 13: ВГП — «вод/газ», «ГОСТ 3262», «ДУ»; без вида в заявке — по справочнику (Ду до 50 и стенка ГОСТ 3262); 12: прайс Промстроя металл (market-core.js) — ориентир рынка РБ; 11: сокращения уголка («угл р/пол», «уг.», «угол»); 10: арматура — длина прута после «мм.» («14мм. 11.7»), отметка склада «А» перед дробными тоннами («А 1,420 тн»); 9: старые обозначения EN 10025:1993 (S355J2G3, S235JRG2 …); 8: марки без класса качества (S355, Q235), «S355 J2» через пробел; SS304 и S500C — не иностранные; 7: иностранные марки стали (Q355D, S355J2 …, grades-core.js), «pcs» — штуки; 6: названия листа, арматуры и круга («сталь листовая», «прокат арматурный», «сталь сорт констр круг»), «дл.11.7м» — длина, ГОСТ «5781/34028», СТБ, «2ГП»; 5: «Ш» двутавра со скана («251111» = 25Ш1); 4: «Ø» и «$» со скана у арматуры («910 S500», «$240»); 3: шум скана («О9Г2С», «СтЗ», «‘»), длина «12м+нд»; 2: остаток счёта из «Кол-во»
+  var PARSER_VERSION = 17; // 17: прайс Сарыарки из PDF (saryarka-core.js); 16: ГОСТ без года — «ГОСТ 30245 - 3 т»: после тире количество, а не год; 15: прайс НТПЗ из PDF (ntpz-core.js); 14: лист толще 20 мм с раскроем в метрах («100 мм 2,45×4,05») — толщина первая; 13: ВГП — «вод/газ», «ГОСТ 3262», «ДУ»; без вида в заявке — по справочнику (Ду до 50 и стенка ГОСТ 3262); 12: прайс Промстроя металл (market-core.js) — ориентир рынка РБ; 11: сокращения уголка («угл р/пол», «уг.», «угол»); 10: арматура — длина прута после «мм.» («14мм. 11.7»), отметка склада «А» перед дробными тоннами («А 1,420 тн»); 9: старые обозначения EN 10025:1993 (S355J2G3, S235JRG2 …); 8: марки без класса качества (S355, Q235), «S355 J2» через пробел; SS304 и S500C — не иностранные; 7: иностранные марки стали (Q355D, S355J2 …, grades-core.js), «pcs» — штуки; 6: названия листа, арматуры и круга («сталь листовая», «прокат арматурный», «сталь сорт констр круг»), «дл.11.7м» — длина, ГОСТ «5781/34028», СТБ, «2ГП»; 5: «Ш» двутавра со скана («251111» = 25Ш1); 4: «Ø» и «$» со скана у арматуры («910 S500», «$240»); 3: шум скана («О9Г2С», «СтЗ», «‘»), длина «12м+нд»; 2: остаток счёта из «Кол-во»
 
   // opts.mcLatestOnly (помощник, 2026-12-18): старые прайсы МС остаются в папке как история для страницы динамики;
   // помощнику нужен только самый новый — остальные .zip он не качает и убирает из своего кеша, иначе первый вход
@@ -41,6 +42,11 @@
   }
   // Прайс НТПЗ (скрипт Google, «НТПЗ ГГГГ-ММ-ДД.pdf») — так же: нужен только новый
   function isNtpzFile(f) { var n = String(f && f.name || ''); return extOf(n) === 'pdf' && /нтпз|ntpz/i.test(n); }
+  // Прайс Сарыарки — «Сарыарка ГГГГ-ММ-ДД.pdf» от скрипта Google, тоже нужен только самый новый
+  function isSaryarkaFile(f) { var n = String(f && f.name || ''); return extOf(n) === 'pdf' && /сары-?\s?арка|saryarka/i.test(n); }
+  function latestOf(driveFiles, is) {
+    return (driveFiles || []).filter(is).reduce(function (b, f) { return !b || String(f.modifiedTime) > String(b.modifiedTime) ? f : b; }, null);
+  }
   function latestNtpzId(driveFiles) {
     var best = null;
     (driveFiles || []).forEach(function (f) { if (isNtpzFile(f) && (!best || String(f.modifiedTime) > String(best.modifiedTime))) best = f; });
@@ -63,10 +69,12 @@
     var latest = opts && opts.mcLatestOnly ? latestZipId(driveFiles) : null;
     var latestMarket = opts && opts.mcLatestOnly ? latestMarketId(driveFiles) : null;
     var latestNtpz = opts && opts.mcLatestOnly ? latestNtpzId(driveFiles) : null;
+    var latestSaryarka = opts && opts.mcLatestOnly ? latestOf(driveFiles, isSaryarkaFile) : null;
     (driveFiles || []).forEach(function (f) {
       if (latest && isMcZip(f) && f.id !== latest) return;
       if (latestMarket && isMarketFile(f) && f.id !== latestMarket) return;
       if (latestNtpz && isNtpzFile(f) && f.id !== latestNtpz) return;
+      if (latestSaryarka && isSaryarkaFile(f) && f.id !== latestSaryarka.id) return;
       seen[f.id] = true;
       var c = cache[f.id];
       (c && c.modifiedTime === f.modifiedTime && c.parser === PARSER_VERSION ? out.keep : out.download).push(f.id);
@@ -114,11 +122,13 @@
     return out;
   }
 
-  // Текст первой страницы PDF → items. В браузере — pdf.js через PdfReader; в Node читателя передаёт вызывающий (opts.readPdf)
-  function readPdfPage(u8) {
+  // Текст первой страницы PDF → items; all — всех страниц, массив items по страницам. В браузере — pdf.js через PdfReader; в Node читателя передаёт вызывающий (opts.readPdf)
+  function readPdfPage(u8, all) {
     if (!root.PdfReader) return Promise.reject(new Error('PDF не открылся в этом браузере'));
     return root.PdfReader.open(u8).then(function (doc) {
-      return doc.page(0).then(function (p) { doc.close(); return p.items; }, function (e) { doc.close(); throw e; });
+      var one = function (i) { return doc.page(i).then(function (p) { return p.items; }); }, nums = [];
+      for (var i = 0; i < doc.count; i++) nums.push(i);
+      return (all ? Promise.all(nums.map(one)) : one(0)).then(function (r) { doc.close(); return r; }, function (e) { doc.close(); throw e; });
     });
   }
 
@@ -137,7 +147,12 @@
       }).catch(function (e) { return { kind: 'mc', result: null, error: errorText(e) }; });
     }
     if (ext === 'pdf') {
-      return Promise.resolve().then(function () { return (opts && opts.readPdf || readPdfPage)(u8); }).then(function (items) {
+      var read = opts && opts.readPdf || readPdfPage;
+      return Promise.resolve().then(function () { return read(u8); }).then(function (items) {
+        if (Saryarka && Saryarka.isSaryarka(items)) {
+          return read(u8, true).then(function (pages) { return { kind: 'market', result: Saryarka.parseSaryarka(pages), error: null }; })
+            .catch(function (e) { return { kind: 'market', result: null, error: errorText(e) }; });
+        }
         if (!Ntpz.isNtpz(items)) return { kind: 'skip', result: null, error: NOT_PARSED };
         return { kind: 'ntpz', result: Ntpz.parseNtpz(items), error: null };
       }).catch(function (e) { return isNtpzFile({ name: name }) ? { kind: 'ntpz', result: null, error: errorText(e) } : { kind: 'skip', result: null, error: NOT_PARSED }; });
@@ -181,6 +196,7 @@
     cfg = cfg || {};
     var priceDays = cfg.priceStaleDays == null ? 7 : cfg.priceStaleDays;
     var marketDays = cfg.marketStaleDays == null ? 3 : cfg.marketStaleDays;
+    var saryarkaDays = cfg.saryarkaStaleDays == null ? 60 : cfg.saryarkaStaleDays;
     var newMs = (cfg.newFileHours == null ? 24 : cfg.newFileHours) * 3600 * 1000, nowMs = now ? Date.parse(now) : NaN;
     var out = { offers: [], mc: [], market: [], ntpz: [], list: [], newLabels: [] };
     var ids = Object.keys(cache || {}).sort(function (a, b) {
@@ -204,7 +220,7 @@
       if (p.kind === 'market' && r && !p.error) {
         row.label = 'Прайс ' + (r.supplier || 'Промстрой');
         row.date = r.date || row.date;
-        row.stale = !!row.date && daysBetween(row.date, today) > marketDays;
+        row.stale = !!row.date && daysBetween(row.date, today) > (r.supplier === 'Сарыарка' ? saryarkaDays : marketDays);
         marketEntries.push({ row: row, result: r });
         return;
       }
@@ -230,6 +246,7 @@
         return;
       }
       if (p.kind === 'mc') row.label = 'Прайс МС';
+      if (p.kind === 'market' && isSaryarkaFile({ name: name })) row.label = 'Прайс Сарыарка';
       if (!row.error) row.error = NOT_PARSED;
       otherList.push(row);
     });
@@ -245,15 +262,16 @@
       }
     });
 
-    // Прайс рынка (Промстрой) — ориентир, не цена: свой список, в offers и mc не попадает. Из нескольких — самый новый
-    var newestMarket = marketEntries.reduce(function (d, e) { return e.row.date && e.row.date > d ? e.row.date : d; }, '');
-    var marketTaken = false;
+    // Поставщики в Беларуси (Промстрой, Сарыарка) — цены BYN без НДС: свой список, в offers и mc не попадает, в расчёт — только
+    // кнопкой (Андрей 2026-12-21). Из нескольких прайсов одного поставщика — самый новый
+    var newestMarket = {}, marketTaken = {};
+    marketEntries.forEach(function (e) { var l = e.row.label; if (!newestMarket[l] || (e.row.date || '') > newestMarket[l]) newestMarket[l] = e.row.date || ''; });
     marketEntries.forEach(function (e) {
       var notes = [];
-      if ((e.row.date || '') === newestMarket && !marketTaken) {
-        marketTaken = true;
-        out.market = withSource(e.result.items, { type: 'market', label: e.result.supplier || 'Промстрой', date: e.row.date, stale: e.row.stale,
-          fileId: e.row.id, fileName: e.row.name, fileUrl: fileUrlOf(e.row.id) });
+      if ((e.row.date || '') === newestMarket[e.row.label] && !marketTaken[e.row.label]) {
+        marketTaken[e.row.label] = true;
+        out.market = out.market.concat(withSource(e.result.items, { type: 'market', label: e.result.supplier || 'Промстрой', date: e.row.date, stale: e.row.stale,
+          terms: e.result.terms || Market && Market.TERMS || null, fileId: e.row.id, fileName: e.row.name, fileUrl: fileUrlOf(e.row.id) }));
         if (e.row.stale) notes.push('устарел — проверьте скрипт Google');
         if (e.result.surchargeNote) notes.push(e.result.surchargeNote);
       } else {

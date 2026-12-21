@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<script src="theme.js?v=b18e2e3c6f"></script>
+<title>Сравнение поставщиков труб — БелСтальИмпорт</title>
+<style>
+:root {
+  --ink: #172F47; --brand: #0271A1; --accent: #0BA7BF;
+  --bg: #FFFFFF; --band: #F2F5F8; --line: rgba(23,47,71,.15); --muted: #4A5D70;
+  --warn: #B42318; --up: #067647; --down: #B42318;
+  --field-line: rgba(23,47,71,.35);
+  color-scheme: light;
+}
+/* тёмная тема (theme.js) — только на экране: печать и КП всегда светлые */
+@media screen {
+  :root[data-theme="dark"] {
+    --ink: #E3EAF1; --brand: #58B4E6; --accent: #2BC0D6; --bg: #18232E; --band: #0F161D;
+    --line: rgba(227,234,241,.14); --muted: #9DB0C3; --warn: #F97066; --up: #4FC97F; --down: #F97066;
+    --field-line: rgba(227,234,241,.3);
+    color-scheme: dark;
+  }
+  :where(:root[data-theme="dark"]) a:not(.btn) { color: var(--brand); }
+}
+.theme-select { width: auto; min-height: 36px; padding: 4px 8px; font: inherit; font-size: .875rem; letter-spacing: 0; color: var(--ink); background: var(--bg); border: 1px solid var(--field-line); border-radius: 8px; cursor: pointer; }
+.theme-select[hidden] { display: none; }
+.theme-select:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+*, *::before, *::after { box-sizing: border-box; }
+body {
+  margin: 0; background: var(--band); color: var(--ink);
+  font: 1.0625rem/1.5 system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  -webkit-text-size-adjust: 100%;
+}
+.container { max-width: 1040px; margin: 0 auto; padding: 0 20px; }
+.site-header { background: var(--bg); border-bottom: 1px solid var(--line); }
+.site-header .container { display: flex; align-items: center; gap: 12px; padding-top: 12px; padding-bottom: 12px; flex-wrap: wrap; }
+.logo { flex: none; }
+.brand { font-weight: 600; }
+.nav { margin-left: auto; display: flex; gap: 16px; flex-wrap: wrap; }
+.nav a { color: var(--brand); }
+h1 { font-size: clamp(1.5rem, 6vw, 2.25rem); line-height: 1.2; margin: 28px 0 6px; overflow-wrap: anywhere; }
+h2 { font-size: 1.25rem; margin: 0 0 12px; }
+.muted { color: var(--muted); font-size: .9375rem; }
+.bad { color: var(--warn); font-weight: 600; }
+.card { background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: 20px; margin: 20px 0; }
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 10px 20px;
+  font: inherit; font-weight: 600; border-radius: 8px; border: 2px solid var(--brand);
+  background: var(--bg); color: var(--brand); cursor: pointer;
+}
+.btn:focus-visible, select:focus-visible, summary:focus-visible, input:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.btn:disabled { opacity: .5; cursor: default; }
+.actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.pick { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+.pick label { font-weight: 600; }
+select { min-height: 44px; padding: 6px 10px; font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--field-line); border-radius: 8px; }
+.check { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; }
+.check input { width: 20px; height: 20px; accent-color: var(--brand); }
+.kinds { display: flex; flex-wrap: wrap; gap: 8px; }
+.kinds button { min-height: 44px; padding: 6px 14px; font: inherit; color: var(--brand); background: var(--bg); border: 1px solid var(--brand); border-radius: 8px; cursor: pointer; }
+.kinds button[aria-pressed="true"] { background: var(--brand); color: var(--bg); font-weight: 600; }
+.kinds button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+#cmp-size { min-height: 44px; width: 160px; padding: 6px 10px; font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--field-line); border-radius: 8px; }
+/* Шапка с поставщиками видна при прокрутке: строк больше сотни */
+.table-wrap { overflow: auto; max-height: 80vh; }
+table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+th, td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: right; vertical-align: top; white-space: nowrap; }
+th:first-child, td:first-child { text-align: left; position: sticky; left: 0; background: var(--bg); }
+th { font-size: .875rem; color: var(--ink); font-weight: 700; position: sticky; top: 0; z-index: 1; background: var(--bg); box-shadow: inset 0 -1px var(--line); border-bottom: 0; }
+th:first-child { z-index: 2; }
+td small { display: block; font-size: .8125rem; color: var(--muted); }
+td.best { background: color-mix(in srgb, var(--up) 14%, transparent); color: var(--up); }
+.sum { margin: 16px 0 12px; }
+.src-list { margin: 12px 0 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 4px 20px; font-size: .9375rem; }
+footer { padding: 24px 20px 48px; }
+@media (max-width: 640px) { th, td { padding: 8px 6px; font-size: .9375rem; } }
+</style>
+</head>
+<body>
+<header class="site-header">
+  <div class="container">
+    <img class="logo" src="logo.png" alt="" width="40" height="40">
+    <span class="brand">БелСтальИмпорт · сравнение поставщиков</span>
+    <nav class="nav"><a href="helper.html">Помощник менеджера</a><a href="dynamics.html">Динамика цен МС</a><a href="calc.html">Калькулятор веса</a></nav>
+    <select class="theme-select" id="theme-select" aria-label="Тема оформления" hidden><option value="light">☀ Светлая</option><option value="dark">☾ Тёмная</option><option value="auto">◐ Как в системе</option></select>
+  </div>
+</header>
+
+<main class="container">
+  <h1>Сравнение поставщиков труб</h1>
+  <p class="muted">Позиции, которые есть хотя бы у двух поставщиков; самая дешёвая цена подсвечена. Всё в BYN за тонну без НДС. МС и НТПЗ — вход в РБ:
+    цена без НДС России по курсу НБРБ плюс доставка <span id="cmp-delivery"></span> %. ПСМ и Сарыарка — самовывоз из Минска; надбавка ПСМ за объём до 0,1 т здесь не учтена.</p>
+
+  <section class="card">
+    <div class="actions">
+      <button class="btn" type="button" id="drive-sign">Войти через Google и обновить</button>
+      <span class="muted" id="cmp-status" role="status"></span>
+    </div>
+    <p class="muted" id="cmp-rate" role="status"></p>
+    <ul class="src-list" id="cmp-sources"></ul>
+  </section>
+
+  <section class="card">
+    <div class="actions">
+      <div class="kinds" id="cmp-kinds" role="group" aria-label="Вид трубы"></div>
+      <label for="cmp-size">Размер</label> <input id="cmp-size" type="text" autocomplete="off" placeholder="80 40 3">
+    </div>
+    <p class="sum" id="cmp-sum" role="status"></p>
+    <div class="table-wrap" id="cmp-table"></div>
+  </section>
+</main>
+<footer class="container muted">БелСтальИмпорт · внутренний пилот.</footer>
+
+<script src="calc-core.js?v=0db0d4753f"></script>
+<script src="helper-settings.js?v=42d7a64238"></script>
+<script src="grades-core.js?v=5d0c0d6bc9"></script>
+<script src="parse-core.js?v=e79eba2901"></script>
+<script src="join-core.js?v=decbc0d16d"></script>
+<script src="xls-core.js?v=4ff6d0f51d"></script>
+<script src="zip-core.js?v=f4d66220a2"></script>
+<script src="mc-price-core.js?v=6c88cde4ae"></script>
+<script src="offer-core.js?v=63ddf984e4"></script>
+<script src="market-core.js?v=38df9b4989"></script>
+<script src="ntpz-core.js?v=2d726cf79c"></script>
+<script src="saryarka-core.js?v=790d93c6b3"></script>
+<script src="pdf-reader.js?v=292084dc3b"></script>
+<script src="sources-core.js?v=bc93397d61"></script>
+<script src="sources-store.js?v=b0331ae777"></script>
+<script src="drive.js?v=9e3330babf"></script>
+<script src="match-core.js?v=16a2daa7f5"></script>
+<script src="helper-core.js?v=b73925750e"></script>
+<script src="compare-core.js?v=119b80e362"></script>
+<script>
+(function () {
+  'use strict';
+  var S = window.HelperSettings, SC = window.SourcesCore, Store = window.SourcesStore, C = window.CompareCore, H = window.HelperCore;
+  var $ = function (id) { return document.getElementById(id); };
+  var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
+  var fmt = function (x, d) { return x.toLocaleString('ru-RU', { minimumFractionDigits: 0, maximumFractionDigits: d || 0 }); };
+  var dayText = function (iso) { return iso ? iso.slice(8, 10) + '.' + iso.slice(5, 7) + '.' + iso.slice(0, 4) : '—'; };
+  var todayIso = function () { var d = new Date(), p = function (n) { return (n < 10 ? '0' : '') + n; }; return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()); };
+
+  // Источники — тот же кеш, что у помощника: что загружено там, видно и здесь, и наоборот
+  var CACHE_KEY = Store.cacheKey(S.driveFolderId), NBRB_SAVED_KEY = 'metal-price-helper.nbrb.v1';
+  var cache = {}, token = null, sources = { mc: [], ntpz: [], market: [], list: [] }, kind = C.KINDS[0].kind;
+  var nbrb = 'loading', nbrbSaved = null;
+  try { nbrbSaved = JSON.parse(localStorage.getItem(NBRB_SAVED_KEY)); } catch (e) { /* нет сохранённого курса */ }
+
+  var status = function (text, bad) { $('cmp-status').textContent = text; $('cmp-status').className = bad ? 'bad' : 'muted'; };
+
+  function apply() {
+    sources = SC.summary(cache, todayIso(), S, new Date().toISOString());
+    render();
+  }
+
+  function cellHtml(cell, best) {
+    if (!cell) return '<td class="muted">—</td>';
+    var main = !cell.count ? '—' : cell.value === null ? 'нет курса' : '<b>' + fmt(cell.value) + '</b>';
+    var notes = [cell.rub === null ? null : fmt(cell.rub) + ' ₽', cell.tu === null ? null : 'по ТУ ' + fmt(cell.tu)].filter(Boolean);
+    var title = cell.text ? cell.text + (cell.count > 1 ? ' · строк в прайсе: ' + cell.count + ', взята дешёвая' : '') : '';
+    return '<td' + (best ? ' class="best"' : '') + (title ? ' title="' + esc(title) + '"' : '') + '>' + (best ? '✓ ' : '') + main +
+      (notes.length ? '<small>' + esc(notes.join(' · ')) + '</small>' : '') + '</td>';
+  }
+
+  function render() {
+    // Курс и запас на случай, когда НБРБ молчит, — по правилам помощника
+    var rated = H.evaluate({ nbrb: nbrb, nbrbSaved: nbrbSaved }), rate = rated.rate, info = rated.rateInfo;
+    $('cmp-rate').textContent = rate === null
+      ? (nbrb === 'loading' ? 'Запрашиваем курс НБРБ…' : 'Курса НБРБ нет — цены МС и НТПЗ не посчитаны. Обновите страницу.')
+      : 'Курс: ' + fmt(rate, 4) + ' BYN за ' + S.rateScale + ' RUB' +
+        (info.source === 'nbrb-saved' ? ' — сохранённый на ' + info.saved.date + ', НБРБ не ответил' : ' — НБРБ на ' + info.nbrb.date);
+    var local = function (mine) { return sources.market.filter(function (i) { return (i.source.label === 'Сарыарка') === mine; }); };
+    var have = { mc: sources.mc, ntpz: sources.ntpz, psm: local(false), saryarka: local(true) };
+    $('cmp-sources').innerHTML = C.SUPPLIERS.map(function (s) {
+      var src = have[s.id].length ? have[s.id][0].source : null;
+      return '<li><strong>' + s.title + '</strong> — ' + (src ? 'прайс от ' + dayText(src.date) + (src.stale ? ' <span class="bad">устарел</span>' : '')
+        : '<span class="bad">прайс не загружен</span>') + '</li>';
+    }).join('');
+    Array.prototype.forEach.call($('cmp-kinds').children, function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-kind') === kind)); });
+    var r = C.build(sources, rate, S, { kind: kind, size: $('cmp-size').value });
+    var wins = C.SUPPLIERS.filter(function (s) { return r.wins[s.id]; }).sort(function (a, b) { return r.wins[b.id] - r.wins[a.id]; })
+      .map(function (s) { return s.title + ' — ' + r.wins[s.id]; });
+    $('cmp-sum').innerHTML = r.rows.length ? 'Позиций: <strong>' + r.rows.length + '</strong>' + (wins.length ? '. Дешевле всех: ' + wins.join(', ') : '') : '';
+    if (!r.rows.length) {
+      $('cmp-table').innerHTML = '<p class="muted">' + (!sources.list.length ? 'Прайсов пока нет — нажмите «Войти через Google и обновить».'
+        : $('cmp-size').value ? 'Такого размера у двух поставщиков нет.' : 'Общих позиций нет.') + '</p>';
+      return;
+    }
+    $('cmp-table').innerHTML = '<table><thead><tr><th scope="col">Размер</th>' + C.SUPPLIERS.map(function (s) { return '<th scope="col">' + s.title + '</th>'; }).join('') +
+      '<th scope="col">Разброс</th></tr></thead><tbody>' + r.rows.map(function (row) {
+        return '<tr><td>' + esc(row.size) + '<small>' + esc(row.grade) + '</small></td>' +
+          C.SUPPLIERS.map(function (s) { return cellHtml(row.cells[s.id], row.best.indexOf(s.id) >= 0); }).join('') +
+          '<td>' + (row.spreadPct === null ? '—' : fmt(row.spreadPct, 1) + ' %') + '</td></tr>';
+      }).join('') + '</tbody></table>';
+  }
+
+  // Папка → новое и изменённое в общий с помощником кеш (правила те же — SourcesCore.plan)
+  function refresh() {
+    status('Читаем папку…');
+    return Promise.all([window.Drive.list(S.driveFolderId, token), Store.load(CACHE_KEY)]).then(function (got) {
+      var files = got[0], byId = {}, failed = [], done = 0;
+      cache = got[1].files;
+      var plan = SC.plan(files, cache, { mcLatestOnly: true }), syncedAt = new Date().toISOString();
+      files.forEach(function (f) { byId[f.id] = f; });
+      plan.drop.forEach(function (id) { delete cache[id]; });
+      plan.keep.forEach(function (id) { cache[id].createdTime = byId[id].createdTime; });
+      return plan.download.reduce(function (chain, id) {
+        return chain.then(function () {
+          var f = byId[id];
+          status('Загружаем ' + (++done) + ' из ' + plan.download.length + ': ' + f.name + '…');
+          return window.Drive.download(id, token, f.exportXlsx).then(function (bytes) { return SC.parseFile(f.name, bytes); })
+            .then(function (result) { cache[id] = { name: f.name, modifiedTime: f.modifiedTime, createdTime: f.createdTime, parser: SC.PARSER_VERSION, result: result }; })
+            .catch(function (e) { failed.push(f.name + ' (' + e.message + ')'); });
+        });
+      }, Promise.resolve()).then(function () {
+        return Store.save(S.driveFolderId, CACHE_KEY, { files: cache, syncedAt: syncedAt });
+      }).then(function () {
+        apply();
+        status(failed.length ? 'Не скачалось: ' + failed.join('; ') : 'Обновлено.', failed.length > 0);
+      });
+    });
+  }
+
+  function loadRate() {
+    var abort = typeof AbortController === 'function' ? new AbortController() : null;
+    var timer = setTimeout(function () { if (abort) abort.abort(); }, 10000);
+    fetch('https://api.nbrb.by/exrates/rates/RUB?parammode=2', abort ? { signal: abort.signal } : {})
+      .then(function (res) { if (!res.ok) throw new Error(String(res.status)); return res.json(); })
+      .then(function (json) { nbrb = json; }, function () { nbrb = 'failed'; })
+      .then(function () { clearTimeout(timer); render(); });
+  }
+
+  $('cmp-delivery').textContent = fmt(S.dealsDeliveryPct, 1);
+  $('cmp-kinds').innerHTML = C.KINDS.map(function (k) { return '<button type="button" data-kind="' + k.kind + '">' + k.title + '</button>'; }).join('');
+  $('cmp-kinds').addEventListener('click', function (e) {
+    var b = e.target.closest('button[data-kind]');
+    if (b) { kind = b.getAttribute('data-kind'); render(); }
+  });
+  $('cmp-size').addEventListener('input', render);
+  $('drive-sign').addEventListener('click', function () {
+    status('Входим через Google…');
+    window.Drive.signIn(S.googleClientId).then(function (t) { token = t.token; return refresh(); }).catch(function (e) { status(e.message, true); });
+  });
+  Store.load(CACHE_KEY).then(function (c) {
+    cache = c.files;
+    apply();
+    var fresh = SC.freshness(c.syncedAt, new Date().toISOString(), S, Object.keys(cache).length > 0), old = SC.outdated(cache);
+    var warning = old.warning || fresh.warning;
+    status(warning || fresh.text || '', !!warning);
+  });
+  loadRate();
+})();
+</script>
+</body>
+</html>

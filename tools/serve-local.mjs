@@ -32,14 +32,15 @@ const SAFE_PATH = /^\/(?:vendor\/(?:tesseract|pdfjs|pdfjs\/wasm)\/)?[A-Za-z0-9_-
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 /** Текст первой страницы PDF (прайс НТПЗ) — тем же pdf.js, что в браузере; рисование в Node не нужно, поэтому заглушки */
-async function readPdf(u8) {
+async function readPdf(u8, all) {
   for (const name of ['DOMMatrix', 'Path2D', 'ImageData']) globalThis[name] ??= class {};
   const pdfjs = await import(pathToFileURL(join(ROOT, 'vendor/pdfjs/pdf.min.mjs')).href);
   pdfjs.GlobalWorkerOptions.workerSrc = pathToFileURL(join(ROOT, 'vendor/pdfjs/pdf.worker.min.mjs')).href;
-  const doc = await pdfjs.getDocument({ data: u8, isEvalSupported: false }).promise;
-  const { items } = await (await doc.getPage(1)).getTextContent();
+  const doc = await pdfjs.getDocument({ data: u8.slice(), isEvalSupported: false }).promise;
+  const pages = [];
+  for (let i = 1; i <= (all ? doc.numPages : 1); i++) pages.push((await (await doc.getPage(i)).getTextContent()).items);
   await doc.destroy();
-  return items;
+  return all ? pages : pages[0];
 }
 
 /** Все Excel, zip и прайс НТПЗ (PDF) из папки образцов (рекурсивно), кроме папок «заявки» — заявки менеджеров источником цен не бывают */
@@ -48,7 +49,7 @@ async function sampleFiles(dir) {
   for (const e of await readdir(dir, { withFileTypes: true })) {
     const path = join(dir, e.name);
     if (e.isDirectory()) { if (!/заявк/i.test(e.name)) out.push(...await sampleFiles(path)); }
-    else if (/\.(xls|xlsx|zip)$|(?:нтпз|ntpz)[^\\/]*\.pdf$/i.test(e.name)) out.push(path);
+    else if (/\.(xls|xlsx|zip)$|(?:нтпз|ntpz|сарыарка|saryarka)[^\\/]*\.pdf$/i.test(e.name)) out.push(path);
   }
   return out;
 }
@@ -68,7 +69,7 @@ async function samplesData(dir) {
   const now = new Date(), two = (x) => String(x).padStart(2, '0');
   const summary = Sources.summary(cache, `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`, {}, now.toISOString());
   const noLink = new Map();
-  for (const key of ['offers', 'mc', 'ntpz']) {
+  for (const key of ['offers', 'mc', 'ntpz', 'market']) {
     summary[key] = summary[key].map((it) => {
       if (!noLink.has(it.source)) noLink.set(it.source, { ...it.source, fileUrl: null });
       return { ...it, source: noLink.get(it.source) };
@@ -115,6 +116,11 @@ export async function start({ port = 8080, samples = null } = {}) {
         body = body.toString('utf8')
           .replace(/<script src="helper-core\.js(?:\?v=[0-9a-f]+)?"><\/script>/, (tag) => '<script src="/__samples.js"></script>' +
             '<script>SourcesCore.summary=function(){return window.__SRC;};</script>\n' + tag)
+          .replace(/<body[^>]*>/, (m) => m + banner(samples));
+      }
+      if (data && path === '/suppliers.html') {
+        body = body.toString('utf8')
+          .replace(/<script src="compare-core\.js[^"]*"><\/script>/, (m) => '<script src="/__samples.js"></script><script>SourcesCore.summary=function(){return window.__SRC;};</script>\n' + m)
           .replace(/<body[^>]*>/, (m) => m + banner(samples));
       }
       if (data && path === '/dynamics.html') {

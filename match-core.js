@@ -200,6 +200,7 @@
   var COATING = /(?:^|[^A-Za-zА-Яа-яЁё])(?:zn|z|ц)\s?-?(\d{2,3})(?!\d)|(\d{2,3})\s?г\/м/i;
   var COATING_UNKNOWN = 'покрытие в заявке не указано';
   var TU = /(?:^|[^А-Яа-яЁё])ТУ(?![А-Яа-яЁё])/;
+  var TU_DIFF = 'по ТУ, а не по ГОСТ';
   var TU_KINDS = /^(?:sheet-zinc|pipe-prof)/;
 
   function coatingOf(text) {
@@ -222,7 +223,7 @@
   function tuDiffs(base, want, item, offer) {
     // У НТПЗ «по ТУ» дешевле ГОСТа и у круглых труб, и у чёрного листа (Андрей 2026-12-21) — правило для любого вида
     if (offer || !(TU_KINDS.test(base) || item.source && item.source.type === 'ntpz')) return [];
-    return TU.test(item.text || item.name || '') && !TU.test(want.text || want.name || '') ? ['по ТУ, а не по ГОСТ'] : [];
+    return TU.test(item.text || item.name || '') && !TU.test(want.text || want.name || '') ? [TU_DIFF] : [];
   }
 
   // Категория металла (решение Андрея 2026-12-16): подбор идёт только внутри своей категории. Чёрный металл ищется среди
@@ -452,7 +453,7 @@
   // Типы вариантов (решения Андрея 2026-12-16), в порядке показа: точное; точное из СП с истёкшим сроком (в расчёте тоже);
   // другой раскрой; раскрой не указан — ценовой ориентир; прочее (другая марка, вид, покрытие, неконд…).
   // В расчёт автоматически идут только exact и expired: остальное выбирает менеджер
-  var TYPE_ORDER = ['exact', 'expired', 'ntpz', 'analog', 'alt-cut', 'reference', 'other'];
+  var TYPE_ORDER = ['exact', 'expired', 'ntpz', 'local', 'local-tu', 'analog', 'alt-cut', 'reference', 'other'];
 
   function typeOfSimilar(r) {
     // Аналог марки — только если, кроме марки, всё совпало: иначе это «другое предложение» (с пометкой об аналоге)
@@ -486,7 +487,9 @@
       variants — ВСЕ найденные предложения без лимита, по типам (TYPE_ORDER): [{ type, item, items, diffs, count }];
       в расчёт идут только exact и expired, то есть offer и mc выше. */
   // ntpz — прайс НТПЗ (альтернатива МС, Андрей 2026-12-21): res.ntpz — точные совпадения от дешёвой; на offer, mc и similar не влияет
-  function findFor(want, offers, mc, ntpz) {
+  // local — поставщики в Беларуси (ПСМ, Сарыарка; BYN без НДС, Андрей 2026-12-21): точные — тип 'local', отличие только «по ТУ» — 'local-tu'.
+  // Прочее похожее не показываем: в общих группах цены в рублях, вперемешку с BYN их не сравнить
+  function findFor(want, offers, mc, ntpz, local) {
     var res = { ntpz: [], offer: null, offerOthers: [], mc: null, mcRange: null, similar: [], hint: null, variants: [] };
     if (!want || want.nonMetal || !want.key || want.kind === 'other') return res;
     var offerMatches = [], mcMatches = [], simOffer = [], simMc = [], assumed = null, raw = [], finishOpen = false;
@@ -518,6 +521,12 @@
       if (r.assumedGrade) assumed = r.assumedGrade;
       if (r.level === 'match') res.ntpz.push(item);
       raw.push({ type: r.level === 'match' ? 'ntpz' : typeOfSimilar(r), item: item, diffs: r.diffs });
+    });
+    (local || []).forEach(function (item) {
+      if (typeof item.price !== 'number') return;
+      var r = compare(want, item);
+      if (r.level === 'match') raw.push({ type: 'local', item: item, diffs: [] });
+      else if (r.level && r.diffs.length === 1 && r.diffs[0] === TU_DIFF) raw.push({ type: 'local-tu', item: item, diffs: r.diffs });
     });
     res.ntpz.sort(byPrice);
     offerMatches.sort(byPrice);
@@ -646,7 +655,7 @@
   }
 
   /** Какая рядовая сталь подразумевается у позиции без марки (Ст3, арматура А500С, х/к лист 08пс, бесшовная труба Ст20) */
-  var api = { ordinaryText: ordinaryText, gradeGroup: gradeGroup, standardCut: standardCut, compare: compare, findFor: findFor, mcFor: mcFor, mcIndex: mcIndex, marketFor: marketFor };
+  var api = { ordinaryText: ordinaryText, gradeGroup: gradeGroup, standardCut: standardCut, compare: compare, findFor: findFor, mcFor: mcFor, mcIndex: mcIndex, bucketOf: bucketOf, marketFor: marketFor, isTu: function (text) { return TU.test(text || ''); } };
   if (isNode) module.exports = api;
   else root.MatchCore = api;
 })(this);

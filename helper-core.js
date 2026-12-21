@@ -44,7 +44,7 @@
     return { status: 'unrecognized', statusText: null, key: null, name: null, source: line, length: null, lengthText: null,
       qty: null, unit: null, grade: null, gost: null, beamGost: null, note: null, tons: null, kg: null,
       price: null, priceInfo: null, hint: null, priceNote: null, entryPerTon: null, sum: null, mcLink: null,
-      priceFrom: null, market: null, ntpz: null, supplierNote: null, offer: null, offerOthers: [], mcPrice: null, mcRange: null, similar: [], matchHint: null, stockNote: null,
+      priceFrom: null, market: null, saryarka: null, ntpz: null, supplierNote: null, offer: null, offerOthers: [], mcPrice: null, mcRange: null, similar: [], matchHint: null, stockNote: null,
       expiredNote: null, gradeNote: null, vatNote: null, variants: [], pickId: null, usedId: null, pickNote: null, pickMissing: false, picked: null,
       no: null, joined: 1, orphanQty: false };
   }
@@ -185,12 +185,14 @@
   // Откуда цена. vat: цена с НДС России — на делитель НДС делятся только такие.
   // Новый источник (спецпредложение, прайс) — новая строка здесь, расчёт не меняется
   var SOURCES = { 'mc-manual': { label: 'mc.ru вручную', vat: true }, 'offer': { label: 'спецпредложение', vat: true },
-    'mc-price': { label: 'прайс МС', vat: true }, 'ntpz': { label: 'НТПЗ', vat: true } };
+    'mc-price': { label: 'прайс МС', vat: true }, 'ntpz': { label: 'НТПЗ', vat: true },
+    // Поставщик в Беларуси (ПСМ, Сарыарка): BYN/т без НДС, самовывоз — ни НДС РФ, ни курса, ни доставки из РФ
+    'local': { label: 'поставщик в Беларуси', vat: false, byn: true } };
 
   // Позиция источника → ключ SOURCES
   function sourceOf(item) {
     var t = item.source && item.source.type;
-    return t === 'offer' || t === 'ntpz' ? t : 'mc-price';
+    return t === 'market' ? 'local' : t === 'offer' || t === 'ntpz' ? t : 'mc-price';
   }
 
   /** «ГГГГ-ММ-ДД» → миллисекунды UTC, или null, если такого дня нет (2026-13-45). */
@@ -242,7 +244,8 @@
     var d = price.date.split('-');
     return { value: price.value, date: price.date, dateText: d[2] + '.' + d[1],
       source: price.source, sourceLabel: price.label || SOURCES[price.source].label, itemText: price.text || null,
-      stale: price.source !== 'offer' && daysBetween(price.date, today) > cfg.priceStaleDays };
+      // Белорусские прайсы стареют по своим срокам (Сарыарка меняет цены раз в несколько недель) — их знает SourcesCore
+      stale: price.source === 'local' ? !!price.stale : price.source !== 'offer' && daysBetween(price.date, today) > cfg.priceStaleDays };
   }
 
   /** Цена из памяти → подсказка у поля цены: «92 000, вписана 05.12». */
@@ -303,7 +306,7 @@
     return { id: itemId(item), text: item.text, label: src.label || SOURCES[sourceOf(item)].label,
       price: item.price === undefined ? null : item.price, tons: item.tons === undefined ? null : item.tons,
       date: date, dateText: d[2] + '.' + d[1],
-      stale: offer ? !!src.stale : !!src.stale || daysBetween(date, today) > cfg.priceStaleDays,
+      stale: offer || src.type === 'market' ? !!src.stale : !!src.stale || daysBetween(date, today) > cfg.priceStaleDays,
       expired: offer && !!src.expired, validTo: offer && src.validTo ? src.validTo : null,
       priceNote: item.priceNote || null, vatNote: item.vatNote || null };
   }
@@ -319,10 +322,11 @@
     if (view.expired) warnings.push(EXPIRED);
     if (view.vatNote) warnings.push(view.vatNote);
     if (item.weightNote) warnings.push(item.weightNote.charAt(0).toUpperCase() + item.weightNote.slice(1));
-    if (src.type !== 'offer' && view.stale && (v.type === 'exact' || v.type === 'ntpz')) warnings.push(STALE);
-    return { id: view.id, type: v.type, kind: src.type === 'offer' || src.type === 'ntpz' ? src.type : 'mc',
+    if (src.type !== 'offer' && view.stale && (v.type === 'exact' || v.type === 'ntpz' || src.type === 'market')) warnings.push(STALE);
+    if (src.type === 'market') [item.surchargeText, src.terms].filter(Boolean).forEach(function (w) { warnings.push(w.charAt(0).toUpperCase() + w.slice(1)); });
+    return { id: view.id, type: v.type, kind: src.type === 'offer' || src.type === 'ntpz' || src.type === 'market' ? src.type : 'mc',
       label: view.label, sheet: /^sheet/.test(item.key || ''), size: String(item.key || '').replace(/^[^:]*:/, ''), grade: item.grade || null,
-      cut: item.cut || null, price: view.price, currency: '₽/т', text: item.text, fileName: src.fileName || null,
+      cut: item.cut || null, price: view.price, currency: src.type === 'market' ? 'BYN/т' : '₽/т', text: item.text, fileName: src.fileName || null,
       // Даты в файле нет — её не выдумываем: у остальных видов itemView подставляет сегодняшнюю, здесь это была бы неправда
       fileUrl: src.fileUrl || null, date: utcDay(src.date) !== null ? view.date : null,
       dateText: utcDay(src.date) !== null ? view.dateText : null, validTo: view.validTo, expired: view.expired,
@@ -348,7 +352,7 @@
 
   /** Позиция СП или прайса, взятая в расчёт, → цена в том же виде, что вписанная: { value, date, source, label, text } */
   function autoPrice(view, source) {
-    return { value: view.price, date: view.date, source: source, label: view.label, text: view.text };
+    return { value: view.price, date: view.date, source: source, label: view.label, text: view.text, stale: view.stale };
   }
 
   // Выбор менеджера (edit.pick — id варианта): почему цена из него требует внимания. Точное предложение — без предупреждения
@@ -364,6 +368,7 @@
     if (v.type === 'reference') return 'Выбран ценовой ориентир: ' + REFERENCE;
     // Аналог марки (иностранная марка, Андрей 2026-12-18): исходную марку не подменяем — говорим, что взят аналог
     if (v.type === 'analog') return 'Взят ' + v.diffs.join('; ') + ' — уточните у клиента, подходит ли аналог';
+    if (v.type === 'local-tu') return 'Выбрана труба ' + diffs + ' — уточните у клиента, подходит ли';
     if (v.type === 'other') return 'Выбрано предложение, отличающееся от заявки (' + diffs + ') — подтвердите у поставщика';
     return null;
   }
@@ -372,8 +377,17 @@
       Цена, вписанная менеджером, главнее; затем вариант, который он выбрал (edit.pick); иначе СП; иначе прайс МС
       (или он, если менеджер так выбрал). Альтернативные раскрои, ориентиры и прочее сами в расчёт не идут. */
   function pickPrice(row, typed, edit, sources, today, cfg) {
-    var found = row.want && Match ? Match.findFor(row.want, sources.offers || [], sources.mc || [], sources.ntpz || [])
+    var found = row.want && Match ? Match.findFor(row.want, sources.offers || [], sources.mc || [], sources.ntpz || [], sources.market || [])
       : { ntpz: [], offer: null, offerOthers: [], mc: null, mcRange: null, similar: [], hint: null, variants: [] };
+    // ПСМ берёт надбавку за малый объём: цена предложения — уже с ней, по тоннам строки
+    found.variants.forEach(function (v) {
+      if (v.type !== 'local' && v.type !== 'local-tu') return;
+      v.items = v.items.map(function (i) {
+        var sc = surchargeFor(i.group, row.tons, cfg);
+        return Object.assign({}, i, { price: round2(i.price + sc.add), surchargeText: sc.text });
+      });
+      v.item = v.items[0];
+    });
     var view = function (item) { return item && itemView(item, today, cfg); };
     row.offer = view(found.offer);
     row.offerOthers = found.offerOthers.map(view);
@@ -416,7 +430,9 @@
     // В файле СП цена без НДС (счёт на экспорт): в расчёт она идёт, умноженная на НДС России — менеджер видит, откуда число
     row.vatNote = price && price.source === 'offer' && chosenView.vatNote ? chosenView.vatNote : null;
     row.ntpz = ntpzView(found.ntpz, row, price ? chosen : null, today, cfg);
-    row.supplierNote = price && price.source === 'ntpz' ? 'НТПЗ: ' + [Ntpz.TERMS, chosen.weightNote].filter(Boolean).join('; ') : null;
+    row.supplierNote = price && price.source === 'ntpz' ? 'НТПЗ: ' + [Ntpz.TERMS, chosen.weightNote].filter(Boolean).join('; ')
+      : price && price.source === 'local' ? chosenView.label + ': ' + [chosen.source.terms, chosen.surchargeText].filter(Boolean).join('; ') : null;
+    row.supplierTerms = price && price.source === 'local' ? chosen.source.terms || null : null;
     row.variants = variantViews(found, chosen, today, cfg);
     row.picked = pickedV ? row.variants.filter(function (x) { return x.inCalc; })[0] || null : null;
     return price;
@@ -434,14 +450,19 @@
       pct: mc ? Math.round((mc - v.price) / mc * 1000) / 10 : null, count: items.length, to: items[items.length - 1].price, inCalc: item === chosen };
   }
 
-  /** Ориентир рынка у строки (Промстрой, Андрей 2026-12-20): цена BYN/т без НДС, самовывоз; надбавка за малый объём — по тоннам
-      строки. Ни на цену, ни на вход, ни на итог не влияет */
+  // Надбавка ПСМ; у Сарыарки групп надбавок нет
+  function surchargeFor(group, tons, cfg) {
+    return Market && group ? Market.surcharge(group, tons, cfg.psmetSurcharges) : { add: 0, text: null };
+  }
+
+  /** Цена белорусского поставщика у строки (ПСМ, Сарыарка): BYN/т без НДС, самовывоз; у ПСМ надбавка за малый объём — по тоннам
+      строки. Сама на цену, вход и итог не влияет — в расчёт только кнопкой (id — для edits.pick) */
   function marketView(row, market, cfg) {
     var found = row.want && Match && Match.marketFor ? Match.marketFor(row.want, market) : null;
     if (!found) return null;
     var it = found.item, src = it.source || {};
-    var sc = Market ? Market.surcharge(it.group, row.tons, cfg.psmetSurcharges) : { add: 0, text: null };
-    return { supplier: src.label || it.supplier || 'Промстрой', group: it.group, price: it.price, surcharge: sc.add, surchargeText: sc.text,
+    var sc = surchargeFor(it.group, row.tons, cfg);
+    return { id: itemId(it), inCalc: row.priceFrom === 'local' && row.pickId === itemId(it), terms: src.terms || null, supplier: src.label || it.supplier || 'Промстрой', group: it.group, price: it.price, surcharge: sc.add, surchargeText: sc.text,
       total: round2(it.price + sc.add), from: found.from, to: found.to, count: found.count, date: src.date || null,
       stale: !!src.stale, cutAssumed: /^sheet/.test(it.key) };
   }
@@ -491,6 +512,13 @@
         (row.hint ? ' (в памяти: ' + row.hint.text + ', не подтверждена)' : ''));
       return lines.concat(weightStep(row));
     }
+    if (SOURCES[price.source].byn) {
+      lines.push('Цена: ' + numText(price.value) + ' BYN/т без НДС, от ' + row.priceInfo.dateText + ' (' + row.priceInfo.sourceLabel + '): «' + row.priceInfo.itemText + '»' +
+        (row.priceInfo.stale ? ' — ' + STALE : ''));
+      lines.push('Вход: ' + bynText(calc.perTon) + ' BYN/т — поставщик в Беларуси, самовывоз: без курса и доставки из РФ', weightStep(row));
+      if (row.tons !== null) lines.push('Сумма: ' + bynText(calc.perTon) + ' × ' + tonsText(row.tons) + ' = ' + bynText(calc.sum) + ' BYN');
+      return lines;
+    }
     var vat = SOURCES[price.source].vat;
     // Цена вписана менеджером или взята из СП/прайса: у второй — дата файла и позиция в нём
     var typed = price.source === 'mc-manual';
@@ -525,8 +553,8 @@
   }
 
   /** Шаг «тоннаж»: от него ставка доставки; неполный — у скольких позиций нет веса. */
-  function tonnageStep(tons, noWeight) {
-    return 'Тоннаж заявки: ' + tonsText(tons) + ' — металл с известным весом, с ценой и без' +
+  function tonnageStep(tons, noWeight, localTons) {
+    return 'Тоннаж заявки: ' + tonsText(tons) + (localTons ? ', из РФ — ' + tonsText(round3(tons - localTons)) + ' (от них ставка доставки)' : '') + ' — металл с известным весом, с ценой и без' +
       (noWeight ? '; неполный: нет веса у ' + noWeight + ' поз., ставка может измениться' : '');
   }
 
@@ -535,6 +563,7 @@
   function deliveryWhy(d) { return d.region === 'moscow' ? 'тоннаж ' + d.reason : d.reason; }
 
   function deliveryStep(d) {
+    if (d.local) return 'Доставка из РФ: нет — весь металл у поставщиков в Беларуси, самовывоз';
     var why = deliveryWhy(d);
     return d.rate === null ? 'Доставка: ставки нет — ' + why + '; уточнить у снабжения, вход посчитан без доставки'
       : 'Доставка: ' + bynText(d.rate) + ' BYN/т — ' + why + ', Москва и МО';
@@ -574,6 +603,7 @@
 
   /** Строка сводки «доставка»: ставка или «уточнить у снабжения» и почему. */
   function deliverySummary(d) {
+    if (d.local) return 'Доставка из РФ: нет — металл у поставщиков в Беларуси, самовывоз';
     var why = deliveryWhy(d);
     return d.rate === null ? 'Доставка: уточнить у снабжения — ' + why + ', вход посчитан без доставки'
       : 'Доставка: ' + commaDecimal(d.rate) + ' BYN/т — ' + why + ', Москва и МО, во входе';
@@ -586,7 +616,8 @@
     if (!metal.length) return null;
     var table = [COPY_HEAD].concat(metal.map(function (row) {
       return [copyName(row), row.qty === null ? '' : commaDecimal(row.qty) + ' ' + (row.unit || ''), cell(row.tons, 3),
-        cell(row.price), row.priceInfo ? row.priceInfo.sourceLabel + ', ' + row.priceInfo.dateText : '',
+        // Колонка цены — в рублях с НДС: цена в BYN стоит рядом с поставщиком, а не в ней
+        cell(row.currency === 'BYN' ? null : row.price), row.priceInfo ? row.priceInfo.sourceLabel + ', ' + (row.currency === 'BYN' ? commaDecimal(row.price) + ' BYN/т без НДС, ' : '') + row.priceInfo.dateText : '',
         cell(row.entryPerTon), cell(row.sum)];
     }), [['Итого', '', cell(totals.tons, 3), '', '', '', totals.priced ? cell(totals.sum) : '']]);
     var summary = [rateSummary(ctx.rated, ctx.cfg), deliverySummary(ctx.delivery)];
@@ -648,15 +679,26 @@
       tons += row.tons;
     });
 
-    // Ставка доставки зависит от общего тоннажа, поэтому вход считается, когда он известен
-    var delivery = deliveryFor(round3(tons), state.region || 'moscow', cfg);
     // Цена — у всего металла в заявке: её можно вписать и до веса. Вход за тонну без веса
     // посчитать можно, сумму — нет
     var sources = state.sources || {};
-    metal.forEach(function (row) {
+    var bySupplier = function (label) { return (sources.market || []).filter(function (i) { return ((i.source || {}).label || i.supplier) === label; }); };
+    var saryarka = bySupplier('Сарыарка'), psm = (sources.market || []).filter(function (i) { return saryarka.indexOf(i) < 0; });
+    var picked = metal.map(function (row) {
       var price = pickPrice(row, orderPrice(prices[row.key], today), edits[row.id] || {}, sources, today, cfg);
-      row.market = marketView(row, sources.market || [], cfg);
       row.priceFrom = price && price.source;
+      return price;
+    });
+    // Ставка доставки — по тоннам, которые едут из РФ: купленное в Беларуси (Андрей 2026-12-21) в них не входит
+    var isLocal = function (row) { return row.priceFrom === 'local'; };
+    var localTons = round3(metal.filter(isLocal).reduce(function (s, row) { return s + (row.tons || 0); }, 0));
+    var delivery = deliveryFor(round3(tons - localTons), state.region || 'moscow', cfg);
+    if (metal.length && metal.every(isLocal)) { delivery.rate = null; delivery.reason = 'весь металл у поставщиков в Беларуси'; delivery.local = true; }
+    metal.forEach(function (row, n) {
+      var price = picked[n];
+      row.market = marketView(row, psm, cfg);
+      row.saryarka = marketView(row, saryarka, cfg);
+      row.currency = isLocal(row) ? 'BYN' : 'RUB';
       row.priceInfo = price && priceInfo(price, today, cfg);
       row.price = price && price.value;
       // Цены в заявке нет — подсказываем из памяти; в расчёт она идёт, только когда менеджер её подтвердит
@@ -666,10 +708,14 @@
       var calc = { row: row, price: price };
       calcs.push(calc);
       if (!price) return;
+      if (isLocal(row)) {
+        calc.perTon = round2(row.price);
+      } else {
       calc.noVat = round2(SOURCES[price.source].vat ? row.price / cfg.vatDivisor : row.price);
       if (rate === null) return;
       calc.converted = round2(calc.noVat * rate / cfg.rateScale);
       calc.perTon = round2(calc.converted + (delivery.rate || 0));
+      }
       row.entryPerTon = Math.round(calc.perTon);
       if (row.tons === null) return;
       calc.sum = round2(calc.perTon * row.tons);
@@ -690,10 +736,16 @@
     var unpriced = metal.filter(function (row) { return row.price === null; }).length;
     var noWeight = rows.filter(function (row) { return row.metal && !row.deleted && row.tons === null; }).length;
     if (noWeight) warnings.push('Тоннаж неполный (нет веса у ' + noWeight + ' поз.), ставка доставки может измениться');
-    var stale = metal.filter(function (row) { return row.priceInfo && row.priceInfo.stale; }).length;
+    var localStale = metal.filter(function (row) { return isLocal(row) && row.priceInfo.stale; }).length;
+    if (localStale) warnings.push('Прайс поставщика в Беларуси устарел у ' + localStale + ' поз. — уточните цену у него');
+    var stale = metal.filter(function (row) { return !isLocal(row) && row.priceInfo && row.priceInfo.stale; }).length;
     if (stale) warnings.push('Цена устарела у ' + stale + ' поз. — проверьте на mc.ru' + (metal.some(function (row) { return row.priceFrom === 'ntpz' && row.priceInfo.stale; }) ? ' и ntpz.ru' : ''));
     var ntpzRows = metal.filter(function (row) { return row.priceFrom === 'ntpz'; }).length;
     if (ntpzRows) warnings.push('Взята цена НТПЗ у ' + ntpzRows + ' поз.: ' + Ntpz.TERMS);
+    ['Промстрой', 'Сарыарка'].forEach(function (label) {
+      var mine = metal.filter(function (row) { return isLocal(row) && row.priceInfo.sourceLabel === label; });
+      if (mine.length) warnings.push('Взята цена ' + label + ' у ' + mine.length + ' поз.: ' + [mine[0].supplierTerms, 'доставка до клиента во вход не включена'].filter(Boolean).join('; '));
+    });
     var shortStock = metal.filter(function (row) { return row.stockNote; }).length;
     if (shortStock) warnings.push('Остатка СП не хватает у ' + shortStock + ' поз. — проверьте наличие у поставщика');
     var expiredRows = metal.filter(function (row) { return row.expiredNote; }).length;
@@ -705,14 +757,14 @@
     if (pickedRows) warnings.push('Выбраны вручную предложения, отличающиеся от заявки (другой раскрой, ориентир и т. п.) — у ' + pickedRows + ' поз. — подтвердите у поставщика');
     var pickMissing = metal.filter(function (row) { return row.pickMissing; }).length;
     if (pickMissing) warnings.push('Выбранное предложение не найдено в источниках у ' + pickMissing + ' поз. — расчёт по автоматическому подбору');
-    if (delivery.rate === null) warnings.push('Доставку уточнить у снабжения — вход посчитан без доставки');
+    if (delivery.rate === null && !delivery.local) warnings.push('Доставку уточнить у снабжения — вход посчитан без доставки');
 
     var sumNote = unpriced ? 'без ' + unpriced + ' ' + positionsGenitive(unpriced) + ', цену уточнить у снабжения' : null;
     var ctx = { cfg: cfg, rate: rate, delivery: delivery };
     // Расчёт по шагам: откуда каждая цифра. BYN — до копеек, итог — целыми, тонны — 3 знака
     var steps = {
       rate: rateStep(rated, cfg),
-      tonnage: tonnageStep(round3(tons), noWeight),
+      tonnage: tonnageStep(round3(tons), noWeight, localTons),
       delivery: deliveryStep(delivery),
       rows: calcs.map(function (calc) {
         return { id: calc.row.id, title: calc.row.no + '. ' + calc.row.name, lines: rowSteps(calc, ctx) };

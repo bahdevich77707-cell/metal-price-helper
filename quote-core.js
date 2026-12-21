@@ -116,7 +116,7 @@
 
   /** Результат evaluate + состояние КП → всё, что видит менеджер, и лист КП для печати.
       opts: { client, today «ГГГГ-ММ-ДД», settings }. */
-  var MARKET_NOTE = 'Цены ПСМ (Промстрой металл) — самовывоз со склада в Минске, без доставки, с надбавкой за малый объём; от 0,8–1 т у ПСМ скидка (размер в прайсе не указан)';
+  var MARKET_NOTE = 'Цены ПСМ (Промстрой металл) — самовывоз со склада в Минске, без доставки, с надбавкой за малый объём; от 0,8–1 т у ПСМ скидка (размер в прайсе не указан). Сарыарка — самовывоз из Минска, предоплата 100%';
 
   /** Цена клиенту, сумма, НДС и всего — из входа, тонн и наценки; entry или tons нет → всё null. Общее для
       обычной строки и объединённой (Андрей 2026-12-21). */
@@ -133,13 +133,23 @@
 
   /** Ориентир рынка (Промстрой) для строки или объединённой позиции: сравнение с ценой клиенту. Только на
       экране, в печатное КП не идёт. */
-  function marketOf(market, price, loaded) {
-    var d = market && price !== null ? Math.round((price - market) / market * 1000) / 10 : null;
+  function marketOf(name, market, price, loaded, taken) {
+    var d = taken ? null : market && price !== null ? Math.round((price - market) / market * 1000) / 10 : null;
     return { market: market, marketDiffPct: d, marketAbove: d !== null && d > 0,
-      marketText: market === null ? (loaded === false ? 'ПСМ: прайс не загружен' : 'ПСМ: такой позиции в прайсе нет')
-        : 'ПСМ ' + H.numText(Math.round(market)) + ' BYN/т' + (d === null ? '' : ' · мы ' + (d > 0 ? '▲ на ' + H.numText(d) + ' % дороже'
+      marketText: market === null ? (loaded === false ? name + ': прайс не загружен' : name + ': такой позиции в прайсе нет')
+        : name + ' ' + H.numText(Math.round(market)) + ' BYN/т' + (taken ? ' — ' + (name === 'ПСМ' ? 'взят' : 'взята') + ' в расчёт' : d === null ? '' : ' · мы ' + (d > 0 ? '▲ на ' + H.numText(d) + ' % дороже'
           : d < 0 ? '▼ на ' + H.numText(-d) + ' % дешевле' : 'по той же цене')) };
   }
+
+  // Сарыарка делает трубы: у другого металла её строка — только если позиция в прайсе нашлась (лист)
+  var TUBES = { pipe: true, 'pipe-prof': true, vgp: true };
+  function saryarkaOf(row, price, opts) {
+    var total = row && row.saryarka ? row.saryarka.total : null;
+    if (!row || total === null && !TUBES[row.kind]) return { saryarkaText: null, saryarkaAbove: false };
+    var m = marketOf('Сарыарка', total, price, opts.saryarkaLoaded, takenFrom(row, 'Сарыарка'));
+    return { saryarkaText: m.marketText, saryarkaAbove: m.marketAbove };
+  }
+  function takenFrom(row, label) { return !!row && row.priceFrom === 'local' && row.priceInfo.sourceLabel === label; }
 
   function build(result, quote, opts) {
     opts = opts || {};
@@ -162,22 +172,22 @@
     // Наценка, цена клиенту, сумма и рынок — общее для обычной строки и объединённой (Андрей 2026-12-21).
     // available/reason/included задаёт вызывающий код: у объединённой строки они всегда «доступна»,
     // у обычной — как решит reasonOf (веса может не быть, а цена за тонну при этом всё равно посчитана)
-    var rowFor = function (id, name, tons, entry, mine, marketTotal) {
+    var rowFor = function (id, name, tons, entry, mine, marketTotal, source) {
       var own = parsePct(mine.markup), bad = own !== null && isNaN(own);
       var pct = own === null || bad ? orderPct : own;
       var pr = priceOf(entry, tons, pct, cfg, vatPct);
-      var mk = marketOf(marketTotal, pr.price, opts.marketLoaded);
+      var mk = marketOf('ПСМ', marketTotal, pr.price, opts.marketLoaded, takenFrom(source, 'Промстрой'));
       return Object.assign({ id: id, name: name, tons: tons, entry: entry,
         markupInput: str(mine.markup), markupPct: pct, markupOwn: own !== null && !bad, markupBad: bad,
         low: pct < cfg.quoteMinMarkupPct, lowText: pct < cfg.quoteMinMarkupPct ? LOW : null,
         // Прибыль (Андрей 2026-12-19) — от прихода: (цена клиенту − вход) × тонны, без НДС; клиент её не видит
-        profit: pr.sum !== null ? round2((pr.price - entry) * tons) : null }, pr, mk);
+        profit: pr.sum !== null ? round2((pr.price - entry) * tons) : null }, pr, mk, saryarkaOf(source, pr.price, opts));
     };
     var rows = (result.rows || []).filter(function (row) { return row.metal && !row.deleted; }).map(function (row) {
       var reason = reasonOf(row);
       var entry = reason === 'нет цены' || reason === 'нет курса' ? null : row.entryPerTon;
       var mine = q.rows[row.id] || {};
-      var x = rowFor(row.id, H.positionName(row), row.tons, entry, mine, row.market ? row.market.total : null);
+      var x = rowFor(row.id, H.positionName(row), row.tons, entry, mine, row.market ? row.market.total : null, row);
       x.available = reason === null;
       x.reason = reason;
       x.included = reason === null && !mine.off;
@@ -215,7 +225,10 @@
       // Надбавка ПСМ за малый объём — по сумме тонн: клиент берёт всё вместе (Андрей 2026-12-21)
       var marketRow = (result.rows || []).filter(function (row) { return ids.indexOf(row.id) >= 0 && row.market; })[0];
       var marketTotal = marketRow ? H.marketTotalFor(marketRow.market, tons, cfg.psmetSurcharges) : null;
-      var x = rowFor(mergedId, r.name, tons, entry, q.rows[mergedId] || {}, marketTotal);
+      // Объединены строки разных поставщиков — «взята в расчёт» верно, только если у всех один
+      var sourceRows = (result.rows || []).filter(function (row) { return ids.indexOf(row.id) >= 0; });
+      var sameSource = sourceRows.every(function (row) { return row.priceFrom === sourceRows[0].priceFrom && (row.priceInfo || {}).sourceLabel === (sourceRows[0].priceInfo || {}).sourceLabel; });
+      var x = rowFor(mergedId, r.name, tons, entry, q.rows[mergedId] || {}, marketTotal, sameSource ? sourceRows[0] : Object.assign({}, sourceRows[0], { priceFrom: null }));
       x.available = true;
       x.reason = null;
       x.included = !(q.rows[mergedId] || {}).off;

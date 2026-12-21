@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
-<meta name="app-version" content="c457434bc5">
+<meta name="app-version" content="4f60e08747">
 <script src="theme.js?v=b18e2e3c6f"></script>
 <title>Помощник менеджера: вход в РБ — БелСтальИмпорт</title>
 <style>
@@ -359,7 +359,7 @@ footer { padding: 24px 0 40px; }
       хранятся в этом браузере (в заявку и историю не идут). Номер, адресат, оплата и доставка сохраняются вместе с заявкой и в истории.</p>
     <div class="quote-fields">
       <div><label for="quote-markup">Наценка, %</label><input id="quote-markup" type="text" inputmode="decimal" autocomplete="off"></div>
-      <div class="psm-toggle"><label><input type="checkbox" id="quote-psm"> Сравнить с ПСМ</label></div>
+      <div class="psm-toggle"><label><input type="checkbox" id="quote-psm"> Сравнить с ПСМ и Сарыаркой</label></div>
       <div><label for="quote-days">Действует, дней</label><input id="quote-days" type="text" inputmode="numeric" autocomplete="off"></div>
       <div><label for="quote-number">№ КП</label><input id="quote-number" type="text" autocomplete="off" placeholder="010935"></div>
       <div><label for="quote-to">Кому (адресат)</label><input class="wide" id="quote-to" type="text" autocomplete="off"></div>
@@ -406,7 +406,7 @@ footer { padding: 24px 0 40px; }
 
   <section class="card" id="sources-card">
     <h2>Источники цен <span class="sources-new" id="sources-new"></span></h2>
-    <p class="muted"><a href="dynamics.html" target="_blank" rel="noopener">Динамика цен МС</a> — как менялись цены по прайсам МС из папки.</p>
+    <p class="muted"><a href="dynamics.html" target="_blank" rel="noopener">Динамика цен МС</a> — как менялись цены по прайсам МС из папки. <a href="suppliers.html" target="_blank" rel="noopener">Сравнение поставщиков</a> — трубы у МС, НТПЗ, ПСМ и Сарыарки, самые дешёвые подсвечены.</p>
     <p class="muted">Спецпредложения (СП) и прайс Металл Сервиса (МС) лежат в общей папке снабжения на Google Диске. У каждой позиции заявки помощник сначала ищет её в СП, потом в прайсе МС и считает вход по найденной цене. Совпадением считается только та же позиция: марка, раскрой листа, вид трубы; СП без марки — как рядовая сталь, с пометкой.
       Похожее (другой раскрой, аналог марки, другая марка) видно в списке предложений под позицией — в расчёт оно идёт кнопкой «Взять в расчёт».</p>
     <div class="actions">
@@ -461,7 +461,7 @@ footer { padding: 24px 0 40px; }
 <div class="quote-sheet" id="quote-sheet"></div>
 
 <script src="calc-core.js?v=0db0d4753f"></script>
-<script src="helper-settings.js?v=f6e5e64290"></script>
+<script src="helper-settings.js?v=42d7a64238"></script>
 <script src="grades-core.js?v=5d0c0d6bc9"></script>
 <script src="parse-core.js?v=e79eba2901"></script>
 <script src="join-core.js?v=decbc0d16d"></script>
@@ -471,23 +471,24 @@ footer { padding: 24px 0 40px; }
 <script src="scan-table-core.js?v=ab1173a921"></script>
 <script src="mc-price-core.js?v=6c88cde4ae"></script>
 <script src="offer-core.js?v=63ddf984e4"></script>
-<script src="market-core.js?v=93e6a01fcc"></script>
+<script src="market-core.js?v=38df9b4989"></script>
 <script src="ntpz-core.js?v=2d726cf79c"></script>
-<script src="match-core.js?v=86d1b91da2"></script>
-<script src="sources-core.js?v=f20b5cf6c4"></script>
+<script src="saryarka-core.js?v=790d93c6b3"></script>
+<script src="match-core.js?v=16a2daa7f5"></script>
+<script src="sources-core.js?v=bc93397d61"></script>
 <script src="sources-store.js?v=b0331ae777"></script>
 <script src="drive.js?v=9e3330babf"></script>
-<script src="helper-core.js?v=61f3756649"></script>
+<script src="helper-core.js?v=b73925750e"></script>
 <script src="request-file-core.js?v=9d59dd7269"></script>
 <script src="ocr.js?v=482ee488f7"></script>
 <script src="pdf-core.js?v=3fe2419d81"></script>
 <script src="pdf-reader.js?v=292084dc3b"></script>
 <script src="scan-reader.js?v=8c18e1abc7"></script>
-<script src="variants-core.js?v=4319ea8d85"></script>
+<script src="variants-core.js?v=6755372e4e"></script>
 <script src="deals-core.js?v=734302cc47"></script>
 <script src="catalog-core.js?v=ca8bb97f6e"></script>
 <script src="history-core.js?v=ebdca9ebce"></script>
-<script src="quote-core.js?v=c2bc60c2e0"></script>
+<script src="quote-core.js?v=bd988aff14"></script>
 <script>
 (function () {
   'use strict';
@@ -610,7 +611,6 @@ footer { padding: 24px 0 40px; }
     if (row.gradeNote) out.push('<p class="v-note bad">' + esc(row.gradeNote) + '</p>');
     if (row.vatNote) out.push('<p class="v-note hint">' + esc(row.vatNote) + '</p>');
     if (row.matchHint) out.push('<p class="v-note hint">' + esc(row.matchHint) + '</p>');
-    if (row.market) out.push('<p class="v-note">' + marketText(row.market) + '</p>');
     // Сколько строк той же позиции в прайсе МС и в каком разбросе; взята средняя
     if (row.mcPrice && row.mcRange) {
       var rg = row.mcRange;
@@ -624,6 +624,7 @@ footer { padding: 24px 0 40px; }
         (nt.inCalc ? pickButton('unpick', row.id, 'Вернуть автоматический выбор') : pickButton('pick', row.id, 'Взять в расчёт', nt.id)) +
         '<br><span class="muted">' + esc(nt.more) + '</span></p>');
     }
+    [row.market, row.saryarka].forEach(function (m) { if (m) out.push(localHtml(m, row.id)); });
     // Выбор менеджера: СП или прайс МС (когда есть оба, цену не вписали руками и вариант не выбран)
     if (row.offer && row.mcPrice && row.priceFrom !== 'mc-manual' && !row.pickId) {
       out.push('<p class="v-note">' + (row.priceFrom === 'offer'
@@ -638,9 +639,13 @@ footer { padding: 24px 0 40px; }
     }
     return out.join('');
   }
-  // Ориентир рынка у строки (Андрей 2026-12-20): в расчёт не идёт
+  // Поставщик в Беларуси у строки (ПСМ, Сарыарка — Андрей 2026-12-21): в расчёт — только кнопкой
+  function localHtml(m, rowId) {
+    return '<p class="v-note">' + marketText(m) + (!m.id ? '' : ' ' + (m.inCalc ? pickButton('unpick', rowId, 'Вернуть автоматический выбор')
+      : pickButton('pick', rowId, 'Взять в расчёт', m.id))) + '</p>';
+  }
   function marketText(m) {
-    var parts = [esc(m.supplier) + ' (ориентир рынка, самовывоз): ' + fmt(m.total, 0) + ' BYN/т без НДС'];
+    var parts = ['<strong>' + esc(m.supplier) + '</strong> (Беларусь, самовывоз): ' + fmt(m.total, 0) + ' BYN/т без НДС'];
     if (m.surchargeText) parts.push(esc(m.surchargeText));
     if (m.count > 1) parts.push(m.count + ' стр. от ' + fmt(m.from, 0) + ' до ' + fmt(m.to, 0) + ', взята дешёвая');
     if (m.cutAssumed) parts.push('формат у Промстроя не указан — считаем стандартным');
@@ -828,7 +833,7 @@ footer { padding: 24px 0 40px; }
       $('match-' + row.id).innerHTML = matchHtml(row);
       // Цена из СП или прайса — в подсказке поля: впишет свою — она главнее
       var priceInput = $('rows').querySelector(cellSelector(row.id, 'price'));
-      priceInput.placeholder = row.priceFrom && row.priceFrom !== 'mc-manual' ? fmt(row.price, 0) + ' — ' + row.priceInfo.sourceLabel : 'цена Москвы';
+      priceInput.placeholder = row.priceFrom && row.priceFrom !== 'mc-manual' ? fmt(row.price, 0) + (row.currency === 'BYN' ? ' BYN' : '') + ' — ' + row.priceInfo.sourceLabel : 'цена Москвы';
       $('tnote-' + row.id).innerHTML = tonsNote(row);
       $('entry-' + row.id).textContent = numberOrDash(row.entryPerTon, 0);
       $('sum-' + row.id).textContent = numberOrDash(row.sum, 0);
@@ -853,7 +858,7 @@ footer { padding: 24px 0 40px; }
       : '';
     var d = r.delivery, metal = t.recognized + t.noWeight;
     var items = [['Позиций в расчёте', t.priced + ' из ' + metal], ['Тоннаж', fmt(t.tons, 3) + ' т'],
-      ['Доставка', (d.rate === null ? 'уточнить у снабжения' : fmt(d.rate, 0) + ' BYN/т, во входе') + ' — ' + esc(d.reason)],
+      ['Доставка', (d.local ? 'из РФ не нужна' : d.rate === null ? 'уточнить у снабжения' : fmt(d.rate, 0) + ' BYN/т, во входе') + ' — ' + esc(d.reason)],
       ['Вход в РБ без НДС', t.priced ? '<span class="big">' + total + ' BYN</span>' : '—']];
     // Подпись итога и предупреждения — без подписи слева, на всю ширину итога
     if (t.sumNote) items.push([null, '<span class="muted">' + esc(t.sumNote) + '</span>']);
@@ -885,7 +890,8 @@ footer { padding: 24px 0 40px; }
   function saveRequisites() { try { localStorage.setItem(REQ_KEY, $('quote-requisites').value); } catch (e) { /* без памяти */ } }
   var money2 = function (x) { return x.toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
   var quoteOf = function (r) { return Q.build(r, state.quote, { client: $('client').value,
-    marketLoaded: !!(state.sources && state.sources.market && state.sources.market.length) }); };
+    marketLoaded: localLoaded('Промстрой'), saryarkaLoaded: localLoaded('Сарыарка') }); };
+  function localLoaded(label) { return ((state.sources && state.sources.market) || []).some(function (i) { return i.source.label === label; }); }
 
   function quoteRowHtml(x) {
     var no = x.rowNo, cls = !x.available ? 'na' : x.included && x.low ? 'low' : '';
@@ -906,6 +912,7 @@ footer { padding: 24px 0 40px; }
       '<td class="pos">' + no + '. ' + esc(x.name) + '<span class="src">' + esc(x.qtyText) + '</span>' +
       // «Сравнить с ПСМ» (Андрей 2026-12-20): сравнение под названием — видно без прокрутки вправо; дороже ПСМ — красным
       (psmOn && x.marketText ? '<span class="src psm' + (x.marketAbove ? ' bad' : '') + '">' + esc(x.marketText) + '</span>' : '') +
+      (psmOn && x.saryarkaText ? '<span class="src psm' + (x.saryarkaAbove ? ' bad' : '') + '">' + esc(x.saryarkaText) + '</span>' : '') +
       (notes.length ? '<span class="why">' + notes.join(' · ') + '</span>' : '') + '</td>' +
       '<td class="num" data-label="Тонны">' + numberOrDash(x.tons, 3) + '</td>' +
       '<td class="num" data-label="Вход, BYN/т">' + numberOrDash(x.entry, 0) + '</td>' +
