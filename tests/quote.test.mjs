@@ -163,7 +163,7 @@ describe('QuoteCore.build: цена клиенту = вход + наценка, 
 
 describe('QuoteCore.clean: из памяти устройства — только похожее на состояние КП', () => {
   // + поля формы КП (2026-12-17): номер, адресат, условия оплаты и доставки
-  const EMPTY = { markup: '', days: '', number: '', to: '', payment: '', delivery: '', rows: {} };
+  const EMPTY = { markup: '', days: '', number: '', to: '', payment: '', delivery: '', rows: {}, merged: [] };
   test('мусор — пустое состояние', () => {
     assert.deepEqual(Q.clean(null), EMPTY);
     assert.deepEqual(Q.clean([1]), EMPTY);

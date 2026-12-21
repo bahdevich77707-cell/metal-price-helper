@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
-<meta name="app-version" content="e5e19073dd">
+<meta name="app-version" content="0b16d4c6dd">
 <script src="theme.js?v=b18e2e3c6f"></script>
 <title>Помощник менеджера: вход в РБ — БелСтальИмпорт</title>
 <style>
@@ -486,7 +486,7 @@ footer { padding: 24px 0 40px; }
 <script src="deals-core.js?v=734302cc47"></script>
 <script src="catalog-core.js?v=ca8bb97f6e"></script>
 <script src="history-core.js?v=ebdca9ebce"></script>
-<script src="quote-core.js?v=8fb0918841"></script>
+<script src="quote-core.js?v=444e3be14f"></script>
 <script>
 (function () {
   'use strict';
@@ -887,6 +887,11 @@ footer { padding: 24px 0 40px; }
     if (!x.available) notes.push('не идёт в КП: ' + x.reason);
     if (x.markupBad) notes.push('<span class="bad">наценка не число — взята общая</span>');
     if (x.included && x.low) notes.push('<span class="bad">' + esc(x.lowText) + '</span>');
+    // Объединение одинаковых позиций (Андрей 2026-12-21): та же марка/раскрой/толщина несколькими строками заявки —
+    // обычно из-за разных партий с разной ценой; тонны складываются, вход — средний, взвешенный по тоннам
+    if (x.merged) notes.push('<button class="link-btn" type="button" data-unmerge="' + esc(x.memberIds.join(',')) + '">Разъединить обратно на ' + x.memberIds.length + ' строки</button>');
+    else if (x.mergeCandidate) notes.push('Такая же позиция есть ещё (вместе ' + fmt(x.mergeCandidate.tons, 3) + ' т) — ' +
+      '<button class="link-btn" type="button" data-merge="' + esc(x.mergeCandidate.ids.join(',')) + '">Объединить в одну</button>');
     return '<tr' + (cls ? ' class="' + cls + '"' : '') + '><td>' + check + '</td>' +
       '<td class="pos">' + no + '. ' + esc(x.name) + '<span class="src">' + esc(x.qtyText) + '</span>' +
       // «Сравнить с ПСМ» (Андрей 2026-12-20): сравнение под названием — видно без прокрутки вправо; дороже ПСМ — красным
@@ -1006,6 +1011,18 @@ footer { padding: 24px 0 40px; }
     if (e.target.checked) delete quoteRowOf(id).off; else quoteRowOf(id).off = true;
     renderNumbers();
   });
+  // Объединить / разъединить одинаковые позиции в КП (Андрей 2026-12-21)
+  $('quote-rows').addEventListener('click', function (e) {
+    var merge = e.target.closest('button[data-merge]'), unmerge = e.target.closest('button[data-unmerge]');
+    if (merge) {
+      state.quote.merged.push(merge.getAttribute('data-merge').split(',').map(Number));
+    } else if (unmerge) {
+      var ids = unmerge.getAttribute('data-unmerge');
+      state.quote.merged = state.quote.merged.filter(function (g) { return g.join(',') !== ids; });
+      delete state.quote.rows['m' + ids];
+    } else return;
+    renderNumbers();
+  });
   // Печать — только лист КП: свежий, по тому, что сейчас на экране. Обычная печать страницы (Ctrl+P) — как была
   $('quote-print').addEventListener('click', function () {
     if (!renderQuote().ready) return;
@@ -1043,7 +1060,7 @@ footer { padding: 24px 0 40px; }
   $('steps-toggle').addEventListener('click', function () { showSteps($('steps').hidden); renderNumbers(); });
 
   // Новый разбор — правки прежнего текста к нему не относятся, отметки КП по строкам тоже
-  $('parse').addEventListener('click', function () { state.text = $('text').value; state.edits = {}; state.quote.rows = {}; renderRows(); });
+  $('parse').addEventListener('click', function () { state.text = $('text').value; state.edits = {}; state.quote.rows = {}; state.quote.merged = []; renderRows(); });
   // Неразобранный текст заявки тоже переживает обновление страницы
   $('text').addEventListener('input', function () { saveOrder(); });
   // Клиент — ещё и «Кому» в КП

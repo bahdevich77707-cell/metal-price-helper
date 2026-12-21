@@ -118,6 +118,29 @@
       opts: { client, today «ГГГГ-ММ-ДД», settings }. */
   var MARKET_NOTE = 'Цены ПСМ (Промстрой металл) — самовывоз со склада в Минске, без доставки, с надбавкой за малый объём; от 0,8–1 т у ПСМ скидка (размер в прайсе не указан)';
 
+  /** Цена клиенту, сумма, НДС и всего — из входа, тонн и наценки; entry или tons нет → всё null. Общее для
+      обычной строки и объединённой (Андрей 2026-12-21). */
+  function priceOf(entry, tons, pct, cfg, vatPct) {
+    var out = { price: null, why: null, sum: null, vat: null, total: null };
+    if (entry === null) return out;
+    out.price = clientPrice(entry, pct, cfg.quoteRoundTo);
+    var raw = Math.round(entry * (100 + pct) * 1e4) / 1e6;
+    out.why = 'Вход ' + H.numText(entry) + ' + ' + H.numText(pct) + ' % = ' + H.numText(round2(raw)) + ' → ' + H.numText(out.price) + ' BYN/т';
+    if (tons !== null) out.sum = round2(out.price * tons);
+    if (out.sum !== null) { out.vat = vatOf(out.sum, vatPct); out.total = round2(out.sum + out.vat); }
+    return out;
+  }
+
+  /** Ориентир рынка (Промстрой) для строки или объединённой позиции: сравнение с ценой клиенту. Только на
+      экране, в печатное КП не идёт. */
+  function marketOf(market, price) {
+    var d = market && price !== null ? Math.round((price - market) / market * 1000) / 10 : null;
+    return { market: market, marketDiffPct: d, marketAbove: d !== null && d > 0,
+      marketText: market === null ? 'ПСМ: такой позиции в прайсе нет'
+        : 'ПСМ ' + H.numText(Math.round(market)) + ' BYN/т' + (d === null ? '' : ' · мы ' + (d > 0 ? '▲ на ' + H.numText(d) + ' % дороже'
+          : d < 0 ? '▼ на ' + H.numText(-d) + ' % дешевле' : 'по той же цене')) };
+  }
+
   function build(result, quote, opts) {
     opts = opts || {};
     var cfg = Object.assign({}, DEFAULTS, opts.settings);
@@ -136,39 +159,86 @@
     }
 
     var vatPct = typeof cfg.quoteVatPct === 'number' ? cfg.quoteVatPct : 20;
-    var rows = (result.rows || []).filter(function (row) { return row.metal && !row.deleted; }).map(function (row) {
-      var mine = q.rows[row.id] || {};
+    // Наценка, цена клиенту, сумма и рынок — общее для обычной строки и объединённой (Андрей 2026-12-21).
+    // available/reason/included задаёт вызывающий код: у объединённой строки они всегда «доступна»,
+    // у обычной — как решит reasonOf (веса может не быть, а цена за тонну при этом всё равно посчитана)
+    var rowFor = function (id, name, tons, entry, mine, marketTotal) {
       var own = parsePct(mine.markup), bad = own !== null && isNaN(own);
       var pct = own === null || bad ? orderPct : own;
-      var reason = reasonOf(row);
-      var x = { id: row.id, rowNo: row.no, name: H.positionName(row), qtyText: row.qty === null ? '' : H.numText(row.qty) + ' ' + unitText(row.qty, row.unit),
-        tons: row.tons, entry: reason === 'нет цены' || reason === 'нет курса' ? null : row.entryPerTon,
+      var pr = priceOf(entry, tons, pct, cfg, vatPct);
+      var mk = marketOf(marketTotal, pr.price);
+      return Object.assign({ id: id, name: name, tons: tons, entry: entry,
         markupInput: str(mine.markup), markupPct: pct, markupOwn: own !== null && !bad, markupBad: bad,
         low: pct < cfg.quoteMinMarkupPct, lowText: pct < cfg.quoteMinMarkupPct ? LOW : null,
-        available: reason === null, reason: reason, included: reason === null && !mine.off, price: null, sum: null, why: null,
-        expiredNote: row.expiredNote || null, gradeNote: row.gradeNote || null, pickNote: row.pickNote && !row.pickMissing ? row.pickNote : null };
-      if (x.entry !== null) {
-        x.price = clientPrice(x.entry, pct, cfg.quoteRoundTo);
-        var raw = Math.round(x.entry * (100 + pct) * 1e4) / 1e6;
-        x.why = 'Вход ' + H.numText(x.entry) + ' + ' + H.numText(pct) + ' % = ' + H.numText(round2(raw)) + ' → ' + H.numText(x.price) + ' BYN/т';
-      }
-      if (x.price !== null && x.tons !== null) x.sum = round2(x.price * x.tons);
-      if (x.sum !== null) { x.vat = vatOf(x.sum, vatPct); x.total = round2(x.sum + x.vat); }
-      // Прибыль строки (Андрей 2026-12-19) — от прихода: (цена клиенту − вход) × тонны, без НДС; клиент её не видит
-      x.profit = x.sum !== null && x.entry !== null ? round2((x.price - x.entry) * x.tons) : null;
-      // Ориентир рынка (Андрей 2026-12-20): Промстрой с надбавкой за объём, самовывоз; сравнение с нашей ценой клиенту без НДС.
-      // Только на экране — в печатное КП не идёт
-      x.market = row.market ? row.market.total : null;
-      x.marketDiffPct = x.market && x.price !== null ? Math.round((x.price - x.market) / x.market * 1000) / 10 : null;
-      // Подпись под позицией при галочке «Сравнить с ПСМ» (Андрей 2026-12-20: колонку справа не видно без прокрутки)
-      x.marketAbove = x.marketDiffPct !== null && x.marketDiffPct > 0;
-      var d = x.marketDiffPct;
-      x.marketText = x.market === null ? 'ПСМ: такой позиции в прайсе нет'
-        : 'ПСМ ' + H.numText(Math.round(x.market)) + ' BYN/т' + (d === null ? '' : ' · мы ' + (d > 0 ? '▲ на ' + H.numText(d) + ' % дороже'
-          : d < 0 ? '▼ на ' + H.numText(-d) + ' % дешевле' : 'по той же цене'));
+        // Прибыль (Андрей 2026-12-19) — от прихода: (цена клиенту − вход) × тонны, без НДС; клиент её не видит
+        profit: pr.sum !== null ? round2((pr.price - entry) * tons) : null }, pr, mk);
+    };
+    var rows = (result.rows || []).filter(function (row) { return row.metal && !row.deleted; }).map(function (row) {
+      var reason = reasonOf(row);
+      var entry = reason === 'нет цены' || reason === 'нет курса' ? null : row.entryPerTon;
+      var mine = q.rows[row.id] || {};
+      var x = rowFor(row.id, H.positionName(row), row.tons, entry, mine, row.market ? row.market.total : null);
+      x.available = reason === null;
+      x.reason = reason;
+      x.included = reason === null && !mine.off;
+      x.rowNo = row.no;
+      x.qtyText = row.qty === null ? '' : H.numText(row.qty) + ' ' + unitText(row.qty, row.unit);
+      x.expiredNote = row.expiredNote || null;
+      x.gradeNote = row.gradeNote || null;
+      x.pickNote = row.pickNote && !row.pickMissing ? row.pickNote : null;
       // Количество в КП — тонны; просили в других единицах — это видно в названии
       x.printName = x.name + (row.unit && row.unit !== 'т' && row.qty !== null ? ' (в заявке: ' + x.qtyText.trim() + ')' : '');
+      x.merged = false;
+      x.memberIds = null;
+      x.mergeCandidate = null;
       return x;
+    });
+
+    // Объединение одинаковых позиций (Андрей 2026-12-21): клиент заказал то же самое (марка, раскрой, толщина — то
+    // есть то же название в КП) несколькими строками заявки — обычно из-за разных партий/СП с разной ценой. В КП это
+    // одна позиция: тонны складываются, вход — среднее, взвешенное по тоннам каждой строки (так общая стоимость не
+    // меняется от того, что было несколько строк), наценку менеджер ставит уже на объединённую позицию.
+    var byId = {};
+    rows.forEach(function (r) { byId[r.id] = r; });
+    var mergedOut = [], usedIds = {};
+    rows.forEach(function (r) {
+      if (usedIds[r.id]) return;
+      var group = q.merged.filter(function (g) { return g.indexOf(r.id) >= 0; })[0];
+      var members = group && group.every(function (id) { return byId[id] && byId[id].available && byId[id].name === r.name; })
+        ? group.map(function (id) { return byId[id]; }) : null;
+      if (!members) { mergedOut.push(r); return; }
+      members.forEach(function (m) { usedIds[m.id] = true; });
+      var ids = members.map(function (m) { return m.id; });
+      var tons = round3(members.reduce(function (s, m) { return s + m.tons; }, 0));
+      var entry = round2(members.reduce(function (s, m) { return s + m.entry * m.tons; }, 0) / tons);
+      var mergedId = 'm' + ids.join(',');
+      var marketTotal = members.reduce(function (v, m) { return v === null ? m.market : v; }, null);
+      var x = rowFor(mergedId, r.name, tons, entry, q.rows[mergedId] || {}, marketTotal);
+      x.available = true;
+      x.reason = null;
+      x.included = !(q.rows[mergedId] || {}).off;
+      x.rowNo = members.map(function (m) { return m.rowNo; }).join('+');
+      x.qtyText = 'объединено ' + members.length + ' строк заявки: №№ ' + ids.join(', ');
+      x.expiredNote = members.map(function (m) { return m.expiredNote; }).filter(Boolean)[0] || null;
+      x.gradeNote = members.map(function (m) { return m.gradeNote; }).filter(Boolean)[0] || null;
+      x.pickNote = members.map(function (m) { return m.pickNote; }).filter(Boolean)[0] || null;
+      x.printName = x.name;
+      x.merged = true;
+      x.memberIds = ids;
+      x.mergeCandidate = null;
+      mergedOut.push(x);
+    });
+    rows = mergedOut;
+
+    // Подсказка «можно объединить»: та же позиция (точное совпадение названия в КП) встречается больше одного раза,
+    // ещё не объединена и идёт в КП — у каждой такой строки видно, с чем и сколько тонн получится вместе
+    var byName = {};
+    rows.forEach(function (r) { if (!r.merged && r.available && r.included) (byName[r.name] = byName[r.name] || []).push(r); });
+    Object.keys(byName).forEach(function (name) {
+      var group = byName[name];
+      if (group.length < 2) return;
+      var ids = group.map(function (r) { return r.id; }), tons = round3(group.reduce(function (s, r) { return s + r.tons; }, 0));
+      group.forEach(function (r) { r.mergeCandidate = { ids: ids, tons: tons }; });
     });
 
     var items = rows.filter(function (x) { return x.included; }).map(function (x, i) { return Object.assign({ no: i + 1 }, x); });
@@ -215,9 +285,11 @@
       warnings: warnings, ready: items.length > 0 };
   }
 
-  /** Состояние КП из памяти устройства или истории: только строки и флаг off, id строки — число. */
+  /** Состояние КП из памяти устройства или истории: строки, флаг off, объединения.
+      id строки — число; id объединённой строки — «m» и id исходных строк через запятую («m9,10»),
+      своя наценка и флаг «не в КП» у неё хранятся под этим же ключом. */
   function clean(q) {
-    var out = { markup: '', days: '', number: '', to: '', payment: '', delivery: '', rows: {} };
+    var out = { markup: '', days: '', number: '', to: '', payment: '', delivery: '', rows: {}, merged: [] };
     if (!isPlain(q)) return out;
     out.markup = str(q.markup);
     out.days = str(q.days);
@@ -228,11 +300,24 @@
     if (isPlain(q.rows)) {
       Object.keys(q.rows).forEach(function (id) {
         var r = q.rows[id];
-        if (!/^\d+$/.test(id) || !isPlain(r)) return;
+        if (!/^(?:\d+|m\d+(?:,\d+)+)$/.test(id) || !isPlain(r)) return;
         var c = {};
         if (r.off === true) c.off = true;
         if (typeof r.markup === 'string') c.markup = r.markup;
         out.rows[id] = c;
+      });
+    }
+    // Объединённые группы (Андрей 2026-12-21): каждая — ≥2 разных целых id строк; один и тот же id дважды
+    // (повреждённое состояние) — вторая группа с ним отбрасывается
+    var seen = {};
+    if (Array.isArray(q.merged)) {
+      q.merged.forEach(function (g) {
+        if (!Array.isArray(g)) return;
+        var ids = g.filter(function (id) { return Number.isInteger(id) && id >= 0; });
+        ids = ids.filter(function (id, i) { return ids.indexOf(id) === i; }).sort(function (a, b) { return a - b; });
+        if (ids.length < 2 || ids.some(function (id) { return seen[id]; })) return;
+        ids.forEach(function (id) { seen[id] = true; });
+        out.merged.push(ids);
       });
     }
     return out;
