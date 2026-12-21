@@ -404,7 +404,7 @@
     // «16 мм 1,5×3», «0,5х1250х2500», «1250х2500х2» (толщина в конце), «10 мм» (без размера листа)
     sheet: function (area, ctx) {
       var g = dimGroups(area), d, used;
-      var dash = DASH_WL.exec(area);
+      var dash = DASH_WL.exec(area), metres = false;
       if (g[0] && g[0].nums.length === 3) { d = g[0].nums; used = [g[0].text]; }
       else if (ctx.parenThick !== null) {
         // ММК: толщина в скобках, ширина-длина — «1400-2500» или «1500*6000»
@@ -418,10 +418,12 @@
         var wl = g[1] && g[1].nums.length === 2;
         d = wl ? [g[0].nums[0]].concat(g[1].nums) : g[0].nums;
         used = wl ? [g[0].text, g[1].text] : [g[0].text];
+        // «100 мм 2,45×4,05»: раскрой в метрах отдельно — толщина первая, какой бы большой ни была (так пишет название сам помощник)
+        metres = !!wl && Math.max.apply(null, g[1].nums) <= 20;
       }
       if (!d) return null;
       // Размер листа в миллиметрах (есть число больше 20): толщина — самое малое из трёх, где бы ни стояла
-      if (d.length === 3 && Math.max.apply(null, d) > 20) {
+      if (!metres && d.length === 3 && Math.max.apply(null, d) > 20) {
         var t = Math.min.apply(null, d), rest = d.slice();
         rest.splice(rest.indexOf(t), 1);
         d = [t].concat(rest);

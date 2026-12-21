@@ -161,10 +161,10 @@ describe('блок «Что есть в СП» в помощнике', () => {
     // Андрей 2026-12-19: «Зачем задваивать? Выбрали и всё» — у взятой позиции кнопки нет, только «✓ в заявке» и тонны
     assert.match(html, /\(x\.variantId && x\.price !== null && !\(t && t\.length\) \? '<button class="btn secondary take" type="button" data-take="' \+ x\.idx \+ '">В заявку<\/button>'/);
     const card = html.slice(html.indexOf('function catalogCard('), html.indexOf('function renderCatalog('));
-    assert.ok(card.indexOf('cat-main') >= 0 && card.indexOf('cat-more') > card.indexOf('data-take'), 'кнопка — в первой строке карточки, сравнение — во второй');
+    assert.ok(card.indexOf('cat-main') >= 0 && card.indexOf('takeControl(x, t)') > 0 && card.indexOf('cat-more') > card.indexOf('takeControl(x, t)'), 'кнопка — в первой строке карточки, сравнение — во второй');
     // Андрей 2026-12-19: вход в РБ — на виду, в первой строке рядом с ценой
-    assert.ok(card.indexOf('cat-entry') >= 0 && card.indexOf('cat-entry') < card.indexOf('data-take'), 'вход — в первой строке, перед кнопкой');
-    const take = html.slice(html.indexOf('function takeToOrder('), html.indexOf("$('catalog-kinds').addEventListener"));
+    assert.ok(card.indexOf('cat-entry') >= 0 && card.indexOf('cat-entry') < card.indexOf('takeControl(x, t)'), 'вход — в первой строке, перед кнопкой');
+    const take = html.slice(html.indexOf('function takeToOrder('), html.indexOf('function updateOrderBar('));
     assert.ok(take.length > 0, 'есть takeToOrder');
     assert.doesNotMatch(take, /state\.edits = \{\}/, 'правки заявки не сбрасываются');
     assert.match(take, /editsOf\(id\)\.pick = x\.variantId/);
@@ -180,13 +180,13 @@ describe('блок «Что есть в СП» в помощнике', () => {
     assert.match(html, /<button class="btn" type="button" id="order-bar-go">К заявке и КП ↑<\/button>/);
     const take = html.slice(html.indexOf('function takeToOrder('), html.indexOf('function updateOrderBar('));
     assert.doesNotMatch(take, /scrollIntoView/, 'страница остаётся в списке СП');
-    const card = html.slice(html.indexOf('function catalogCard('), html.indexOf('function renderCatalog('));
+    const card = html.slice(html.indexOf('function takeControl('), html.indexOf('function catalogCard('));
     assert.match(card, /data-cat-qty="/);
     assert.match(card, /✓ в заявке/);
     assert.doesNotMatch(card, /Ещё раз/);
     const nums = html.slice(html.indexOf('function renderNumbers('), html.indexOf('function renderNumbers(') + 6000);
     assert.match(nums, /updateOrderBar\(r\)/);
-    assert.match(html, /\$\('catalog'\)\.addEventListener\('input'/);
+    assert.match(html, /\['catalog', 'deals'\]\.forEach/, 'правка тонн и кнопка — в обоих списках');
   });
 
   // Андрей 2026-12-19: прибыль видна при сборке КП — в таблице КП, итоге КП и полоске заявки; доставка в КП — выбором
@@ -220,5 +220,29 @@ describe('блок «Что есть в СП» в помощнике', () => {
     assert.match(html, /В СП нет — цены Металл Сервиса/);
     assert.match(html, /H\.entryByn\(x\.price, catalogFor\.rate, S\)/, 'вход у строк МС — по той же формуле');
     assert.match(html, /\$\('catalog-size'\)\.addEventListener\('input'/);
+  });
+});
+
+// Андрей 2026-12-21: «сделай выбор в заявку оттуда ещё, так же как и „Что есть в СП“»
+describe('«Выгодные СП»: кнопка «В заявку»', () => {
+  test('CatalogCore.offerRow — та же строка для заявки, что у «Что есть в СП»; нет такой — null', () => {
+    const offers = [
+      { kind: 'rebar', key: 'rebar:12', name: 'Арматура 12', text: 'Арматура 12 А500С', grade: 'А500С', price: 50000, tons: 5.2, fileIdx: 7, source: { fileId: 'F', label: 'СП А' } },
+      { kind: 'rebar', key: 'rebar:14', name: 'Арматура 14', text: 'Арматура 14 А500С', grade: 'А500С', price: 51000, tons: 3, fileIdx: 8, source: { fileId: 'F', label: 'СП А' } }];
+    const x = C.offerRow(offers, 1);
+    assert.equal(x.line, 'Арматура 14 А500С');
+    assert.equal(x.variantId, 'F:8');
+    assert.equal(x.tons, 3);
+    const { nums, ...same } = x;
+    assert.deepEqual(same, C.build(offers, { kind: 'rebar', size: '14' }).rows[0]);
+    assert.equal(C.offerRow(offers, 5), null);
+    assert.equal(C.offerRow(null, 0), null);
+  });
+  test('кнопка — под названием позиции, без новой колонки; отметки обновляются без пересчёта таблицы', () => {
+    const deals = html.slice(html.indexOf('function renderDeals('), html.indexOf('function takeControl('));
+    assert.match(deals, /<td class="pos">[\s\S]*<div class="deal-take" data-deal="' \+ x\.id \+ '"><\/div><\/td>/);
+    assert.match(deals, /renderDealTakes\(\)/);
+    assert.match(html, /\$\('deals-card'\)\.open && !\$\('deals'\)\.contains\(document\.activeElement\)\) renderDealTakes\(r\)/);
+    assert.match(html, /\(\$\('catalog-card'\)\.open \|\| \$\('deals-card'\)\.open\) && sm\.count > 0/, 'полоска заявки — и при «Выгодных СП»');
   });
 });

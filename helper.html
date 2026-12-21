@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
-<meta name="app-version" content="b46780038a">
+<meta name="app-version" content="8bfb2c42cc">
 <script src="theme.js?v=b18e2e3c6f"></script>
 <title>Помощник менеджера: вход в РБ — БелСтальИмпорт</title>
 <style>
@@ -152,6 +152,8 @@ tr.match-row > td { padding: 0 6px 12px; }
 .order-bar #order-bar-text { font-weight: 700; }
 .order-bar #order-bar-go { margin-left: auto; min-height: 44px; }
 body.has-order-bar { padding-bottom: 80px; }
+.deal-take { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 6px; }
+.deal-take:empty { display: none; }
 .cat-taken { color: var(--good); font-weight: 700; white-space: nowrap; }
 .cat-qty { display: inline-flex; align-items: center; gap: 4px; }
 .cat-qty input { width: 90px; min-height: 40px; padding: 4px 8px; text-align: right; }
@@ -430,7 +432,7 @@ footer { padding: 24px 0 40px; }
     <p class="muted">Каждая позиция спецпредложений сравнивается с той же позицией прайса Металл Сервиса — по тому же правилу, что в заявке: марка, раскрой листа, вид трубы.
       Выгода — насколько СП дешевле МС, в % от цены МС. Вход — без НДС России, по курсу из блока «Позиции», с доставкой <span id="deal-delivery"></span>% (в среднем на 20 т).
       Лист нестандартного раскроя от 1,5×3 сравнивается со стандартным листом МС — раскрой подсвечен; лист без раскроя в СП считается стандартным.
-      Скрыты: остаток меньше минимума, неходовая толщина, раскрой меньше 1,5×3, выгода меньше порога, позиции без аналога в МС. Объём от <span id="deal-prio"></span> т — первым списком.</p>
+      Скрыты: остаток меньше минимума, неходовая толщина, раскрой меньше 1,5×3, выгода меньше порога, позиции без аналога в МС. Объём от <span id="deal-prio"></span> т — первым списком. «В заявку» ставит позицию в заявку с остатком СП — тонны можно сразу поправить.</p>
     <div class="deal-filters">
       <div><label for="deal-tons">Остаток от, т</label><input id="deal-tons" type="text" inputmode="decimal" autocomplete="off"></div>
       <div><label for="deal-pct">Выгода от, %</label><input id="deal-pct" type="text" inputmode="decimal" autocomplete="off"></div>
@@ -458,7 +460,7 @@ footer { padding: 24px 0 40px; }
 <script src="calc-core.js?v=0db0d4753f"></script>
 <script src="helper-settings.js?v=f4b7922741"></script>
 <script src="grades-core.js?v=5d0c0d6bc9"></script>
-<script src="parse-core.js?v=fbbe79c26c"></script>
+<script src="parse-core.js?v=9d7216e718"></script>
 <script src="join-core.js?v=decbc0d16d"></script>
 <script src="xls-core.js?v=4ff6d0f51d"></script>
 <script src="zip-core.js?v=f4d66220a2"></script>
@@ -468,7 +470,7 @@ footer { padding: 24px 0 40px; }
 <script src="offer-core.js?v=63ddf984e4"></script>
 <script src="market-core.js?v=93e6a01fcc"></script>
 <script src="match-core.js?v=5b92eda244"></script>
-<script src="sources-core.js?v=0a4083a2dc"></script>
+<script src="sources-core.js?v=ae4f768cf1"></script>
 <script src="sources-store.js?v=b0331ae777"></script>
 <script src="drive.js?v=9e3330babf"></script>
 <script src="helper-core.js?v=01804ece99"></script>
@@ -479,7 +481,7 @@ footer { padding: 24px 0 40px; }
 <script src="scan-reader.js?v=8c18e1abc7"></script>
 <script src="variants-core.js?v=548e2fe478"></script>
 <script src="deals-core.js?v=734302cc47"></script>
-<script src="catalog-core.js?v=f69abb74b8"></script>
+<script src="catalog-core.js?v=0721ebce9e"></script>
 <script src="history-core.js?v=ebdca9ebce"></script>
 <script src="quote-core.js?v=8fb0918841"></script>
 <script>
@@ -829,6 +831,7 @@ footer { padding: 24px 0 40px; }
     updateOrderBar(r);
     if ($('catalog-card').open && !$('catalog').contains(document.activeElement)) renderCatalog(r);
     if (r.rate !== dealsRate) renderDeals(r.rate);
+    else if ($('deals-card').open && !$('deals').contains(document.activeElement)) renderDealTakes(r);
     // «Скопировано» относится к прежним цифрам — после любой правки его нет
     $('copy').hidden = !r.copy;
     $('copy-status').textContent = '';
@@ -1481,7 +1484,9 @@ footer { padding: 24px 0 40px; }
       return '<tr' + (x.shown ? '' : ' class="off"') + '><td class="pos">' + (x.priority ? '<span class="prio">объём</span> ' : '') + esc(x.text) +
         '<span class="src">' + esc(x.supplier) + ' · ' + dayText(x.date) + (x.mcText ? ' · МС: ' + esc(x.mcText) : '') + '</span>' +
         (x.cutStd ? '<span class="cut">раскрой в СП: <strong>' + esc(x.cutOffer || 'не указан') + '</strong> · стандарт: <strong>' + esc(x.cutStd) + '</strong></span>' : '') +
-        (notes.length ? '<span class="why">' + notes.map(function (n) { return /^марка в СП не указана/.test(n) ? '<span class="bad">' + esc(n) + '</span>' : esc(n); }).join(' · ') + '</span>' : '') + '</td>' +
+        (notes.length ? '<span class="why">' + notes.map(function (n) { return /^марка в СП не указана/.test(n) ? '<span class="bad">' + esc(n) + '</span>' : esc(n); }).join(' · ') + '</span>' : '') +
+        // Под названием, а не колонкой справа: таблица широкая, до последней колонки пришлось бы прокручивать
+        '<div class="deal-take" data-deal="' + x.id + '"></div></td>' +
         '<td class="num" data-label="Остаток, т">' + (x.tons === null || x.tons === undefined ? '—' : fmt(x.tons, 3)) + '</td>' +
         '<td class="num" data-label="СП, ₽/т">' + money0(x.price) + '</td>' +
         '<td class="num" data-label="МС, ₽/т">' + money0(x.mcPrice) + '</td>' +
@@ -1489,6 +1494,7 @@ footer { padding: 24px 0 40px; }
         '<td class="num" data-label="Вход СП / МС, BYN/т">' + (x.entryOffer === null ? '—' : fmt(x.entryOffer, 0) + ' / ' + money0(x.entryMc)) + '</td>' +
         '<td class="num" data-label="Разница входа, BYN/т">' + money0(x.diffByn) + '</td></tr>';
     }).join('') : '<tr><td colspan="7" class="empty">' + (d.counts.total ? 'Выгодных позиций нет при этих фильтрах — отметьте «показать скрытые», чтобы увидеть почему.' : 'Загрузите источники цен — тогда здесь появятся позиции СП.') + '</td></tr>';
+    renderDealTakes();
   }
   $('deal-tons').value = fmt(S.dealsMinTons, 3);
   $('deal-pct').value = fmt(S.dealsMinBenefitPct, 1);
@@ -1499,9 +1505,26 @@ footer { padding: 24px 0 40px; }
 
   // Что есть в СП: все позиции СП выбранного вида металла — ядро отбирает и сортирует, страница показывает
   var catalogKind = null, lastCatalog = { rows: [] };
+  // «В заявку» или «✓ в заявке» с полем тонн — одно и то же в «Что есть в СП» и в «Выгодных СП» (Андрей 2026-12-21).
+  // t — строки заявки, где выбрано это предложение (CatalogCore.taken); поле тонн связано со строкой
+  function takeControl(x, t) {
+    return (t && t.length ? '<span class="cat-taken">✓ в заявке</span><label class="cat-qty">' + t.map(function (row) {
+      var typed = state.edits[row.id] && state.edits[row.id].qty;
+      return '<input type="text" inputmode="decimal" autocomplete="off" data-cat-qty="' + row.id + '" value="' + esc(typed !== undefined ? typed : row.qty === null ? '' : fmt(row.qty, 3)) +
+        '" aria-label="Тонны в заявке: ' + esc(x.name) + '">';
+    }).join('') + ' т</label>' : '') +
+      (x.variantId && x.price !== null && !(t && t.length) ? '<button class="btn secondary take" type="button" data-take="' + x.idx + '">В заявку</button>' : '');
+  }
+  // Кнопки и отметки в «Выгодных СП» — отдельно от таблицы: правка заявки меняет только их, сравнение с МС не пересчитывается
+  function renderDealTakes(r) {
+    var takenMap = window.CatalogCore.taken((r || H.evaluate(state)).rows);
+    Array.prototype.forEach.call($('deals').querySelectorAll('.deal-take'), function (el) {
+      var x = window.CatalogCore.offerRow(state.sources.offers, el.getAttribute('data-deal'));
+      el.innerHTML = x ? takeControl(x, x.variantId ? takenMap[x.variantId] : null) : '';
+    });
+  }
   // Карточка позиции (Андрей 2026-12-19: таблицу приходилось прокручивать вправо до «В заявку»): первая строка — что нужно
   // во время звонка (название, марка, остаток, цена, кнопка), вторая — поставщик, сравнение с МС и вход, ниже — исходная строка
-  // t — строки заявки, где выбрано это предложение (CatalogCore.taken): отметка «✓ в заявке» и поле тонн, связанное со строкой
   function catalogCard(x, d, t) {
     var money0 = function (v) { return v === null || v === undefined ? '—' : fmt(v, 0); };
     var price = x.price === null ? esc(x.priceNote || 'цена не указана') : fmt(x.price, 0) + ' ₽/т';
@@ -1531,12 +1554,7 @@ footer { padding: 24px 0 40px; }
       '<span class="cat-price">' + price + '</span>' +
       // Вход в РБ — на виду, рядом с ценой (Андрей 2026-12-19)
       (entry === null || entry === undefined ? '' : '<span class="cat-entry">вход ' + money0(entry) + ' BYN/т</span>') +
-      (t && t.length ? '<span class="cat-taken">✓ в заявке</span><label class="cat-qty">' + t.map(function (row) {
-        var typed = state.edits[row.id] && state.edits[row.id].qty;
-        return '<input type="text" inputmode="decimal" autocomplete="off" data-cat-qty="' + row.id + '" value="' + esc(typed !== undefined ? typed : row.qty === null ? '' : fmt(row.qty, 3)) +
-          '" aria-label="Тонны в заявке: ' + esc(x.name) + '">';
-      }).join('') + ' т</label>' : '') +
-      (x.variantId && x.price !== null && !(t && t.length) ? '<button class="btn secondary take" type="button" data-take="' + x.idx + '">В заявку</button>' : '') + '</div>' +
+      takeControl(x, t) + '</div>' +
       '<div class="cat-more">' + more.join(' · ') + '</div>' +
       '<div class="cat-src">' + esc(x.text) + (d.mcText ? ' · МС: ' + esc(d.mcText) : '') + '</div>' +
       (d.cutStd ? '<span class="cut">раскрой в СП: <strong>' + esc(d.cutOffer || 'не указан') + '</strong> · стандарт: <strong>' + esc(d.cutStd) + '</strong></span>' : '') +
@@ -1578,11 +1596,12 @@ footer { padding: 24px 0 40px; }
     renderRows();
     // Страница остаётся в списке СП (Андрей 2026-12-19): позиция отмечена «✓ в заявке», внизу — полоска заявки
     renderCatalog();
+    renderDealTakes();
     $('order-bar-msg').textContent = 'Добавлено: ' + x.name + (x.tons !== null ? ' — ' + fmt(x.tons, 3) + ' т' : ' — впишите тонны');
   }
-  // Полоска внизу: видна, пока открыт список СП и в заявке есть металл
+  // Полоска внизу: видна, пока открыт список СП (любой из двух) и в заявке есть металл
   function updateOrderBar(r) {
-    var sm = window.CatalogCore.summary(r || H.evaluate(state)), show = $('catalog-card').open && sm.count > 0;
+    var sm = window.CatalogCore.summary(r || H.evaluate(state)), show = ($('catalog-card').open || $('deals-card').open) && sm.count > 0;
     $('order-bar').hidden = !show;
     document.body.classList.toggle('has-order-bar', show);
     if (!show) return;
@@ -1595,20 +1614,26 @@ footer { padding: 24px 0 40px; }
   }
   $('order-bar-go').addEventListener('click', function () { $('rows').closest('.card').scrollIntoView({ block: 'start' }); });
   $('catalog-card').addEventListener('toggle', function () { if ($('catalog-card').open) renderCatalog(); updateOrderBar(); });
+  $('deals-card').addEventListener('toggle', function () { if ($('deals-card').open) renderDealTakes(); updateOrderBar(); });
   // Тонны на карточке — это количество строки заявки: правка сразу пересчитывает заявку и полоску
-  $('catalog').addEventListener('input', function (e) {
-    var id = e.target.getAttribute && e.target.getAttribute('data-cat-qty');
-    if (id === null || id === undefined) return;
-    editsOf(id).qty = e.target.value;
-    editsOf(id).unit = 'т';
-    $('order-bar-msg').textContent = '';
-    renderRows();
-  });
-  $('catalog').addEventListener('click', function (e) {
-    var b = e.target.closest('button[data-take]');
-    if (!b) return;
-    var x = lastCatalog.rows.filter(function (r) { return String(r.idx) === b.getAttribute('data-take'); })[0];
-    if (x) takeToOrder(x);
+  ['catalog', 'deals'].forEach(function (list) {
+    $(list).addEventListener('input', function (e) {
+      var id = e.target.getAttribute && e.target.getAttribute('data-cat-qty');
+      if (id === null || id === undefined) return;
+      editsOf(id).qty = e.target.value;
+      editsOf(id).unit = 'т';
+      $('order-bar-msg').textContent = '';
+      renderRows();
+    });
+    $(list).addEventListener('click', function (e) {
+      var b = e.target.closest('button[data-take]');
+      if (!b) return;
+      var idx = b.getAttribute('data-take');
+      // В «Что есть в СП» номер может быть и строкой прайса МС — ищем в показанном списке; в «Выгодных СП» — всегда позиция СП
+      var x = list === 'deals' ? window.CatalogCore.offerRow(state.sources.offers, idx)
+        : lastCatalog.rows.filter(function (r) { return String(r.idx) === idx; })[0];
+      if (x) takeToOrder(x);
+    });
   });
   $('catalog-kinds').addEventListener('click', function (e) {
     var b = e.target.closest('button[data-kind]');

@@ -76,6 +76,9 @@
     return { kinds: kinds, kind: kind, from: fromMc ? 'mc' : 'offer', rows: rows };
   }
 
+  /** Позиция СП по номеру в offers → строка для «В заявку», как в build; нет такой — null. Для «Выгодных СП» (id строки DealsCore — тот же номер) */
+  function offerRow(offers, i) { return offers && offers[i] ? rowOf(offers[i], i, false) : null; }
+
   /** Строки заявки (HelperCore.evaluate().rows) → { id варианта: [{ id строки, qty }] } — что из списка уже взято в заявку
       (выбор строки pickId); удалённые строки не считаются. Для отметки «✓ в заявке» и поля тонн на карточке */
   function taken(rows) {
@@ -94,7 +97,7 @@
     return { count: count, tons: t.tons || 0, sum: t.priced ? t.sum : null };
   }
 
-  var api = { build: build, taken: taken, summary: summary };
+  var api = { build: build, offerRow: offerRow, taken: taken, summary: summary };
   if (isNode) module.exports = api;
   else root.CatalogCore = api;
 })(this);
