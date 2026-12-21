@@ -37,6 +37,17 @@ describe('Промстрой в КП на экране', () => {
     assert.equal(q.rows[2].marketText, 'ПСМ: такой позиции в прайсе нет');
   });
 
+  test('объединённая позиция: надбавка ПСМ — по сумме тонн, а не по тоннам первой строки (Андрей 2026-12-21)', () => {
+    const rebar = (id, tons, add) => Object.assign(row(id, 1860, 0), { name: 'Арматура 12', key: 'k', qty: tons, tons,
+      market: { price: 1800, surcharge: add, total: 1800 + add, group: 'rebar' } });
+    const two = (a, b) => build([a, b], { merged: [[1, 2]] }).rows;
+    const big = two(rebar(1, 0.4, 80), rebar(2, 0.8, 50));
+    assert.equal(big.length, 1);
+    assert.equal(big[0].market, 1800, '1,2 т — без надбавки');
+    assert.equal(two(rebar(1, 0.3, 80), rebar(2, 0.4, 80))[0].market, 1850, '0,7 т — надбавка до 1 т');
+    assert.equal(build([rebar(1, 0.4, 80), rebar(2, 0.8, 50)]).rows[0].market, 1880, 'не объединены — у каждой своя');
+  });
+
   test('прайс ПСМ не загружен — так и сказано, а не «такой позиции нет»', () => {
     const q = Q.build({ rows: [row(1, 1860, null)], rate: 3.65 }, { markup: '0' }, { client: 'Клиент', today: '2026-12-21', marketLoaded: false });
     assert.equal(q.rows[0].marketText, 'ПСМ: прайс не загружен');

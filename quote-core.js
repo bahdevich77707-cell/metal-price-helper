@@ -212,7 +212,9 @@
       var tons = round3(members.reduce(function (s, m) { return s + m.tons; }, 0));
       var entry = round2(members.reduce(function (s, m) { return s + m.entry * m.tons; }, 0) / tons);
       var mergedId = 'm' + ids.join(',');
-      var marketTotal = members.reduce(function (v, m) { return v === null ? m.market : v; }, null);
+      // Надбавка ПСМ за малый объём — по сумме тонн: клиент берёт всё вместе (Андрей 2026-12-21)
+      var marketRow = (result.rows || []).filter(function (row) { return ids.indexOf(row.id) >= 0 && row.market; })[0];
+      var marketTotal = marketRow ? H.marketTotalFor(marketRow.market, tons, cfg.psmetSurcharges) : null;
       var x = rowFor(mergedId, r.name, tons, entry, q.rows[mergedId] || {}, marketTotal);
       x.available = true;
       x.reason = null;

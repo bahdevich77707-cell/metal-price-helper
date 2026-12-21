@@ -441,9 +441,14 @@
     if (!found) return null;
     var it = found.item, src = it.source || {};
     var sc = Market ? Market.surcharge(it.group, row.tons, cfg.psmetSurcharges) : { add: 0, text: null };
-    return { supplier: src.label || it.supplier || 'Промстрой', price: it.price, surcharge: sc.add, surchargeText: sc.text,
+    return { supplier: src.label || it.supplier || 'Промстрой', group: it.group, price: it.price, surcharge: sc.add, surchargeText: sc.text,
       total: round2(it.price + sc.add), from: found.from, to: found.to, count: found.count, date: src.date || null,
       stale: !!src.stale, cutAssumed: /^sheet/.test(it.key) };
+  }
+
+  /** Цена рынка за тонну для другого тоннажа (объединённая позиция КП): надбавка — по сумме тонн, а не строки */
+  function marketTotalFor(view, tons, table) {
+    return Market && view.group ? round2(view.price + Market.surcharge(view.group, tons, table).add) : view.total;
   }
 
   /** Строка — металл: позиция с весом или без, а не «не металл» и не «не распознано». */
@@ -762,7 +767,7 @@
   }
 
   // numText и copyName — для КП (quote-core.js): те же разряды и то же название позиции, что видит менеджер
-  var api = { evaluate: evaluate, bookToText: bookToText, entryByn: entryByn, numText: numText, positionName: copyName };
+  var api = { evaluate: evaluate, bookToText: bookToText, entryByn: entryByn, numText: numText, positionName: copyName, marketTotalFor: marketTotalFor };
   if (isNode) module.exports = api;
   else root.HelperCore = api;
 })(this);
