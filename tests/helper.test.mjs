@@ -91,7 +91,7 @@ describe('предупреждения и счётчики итога', () => {
     const r = H.evaluate({ text, rate: '3,65', prices: { [keys[0]]: '80 000' } });
     assert.equal(r.totals.recognized, 2);
     assert.equal(r.totals.priced, 1);
-    assert.deepEqual(r.warnings, [NO_DELIVERY]);
+    assert.deepEqual(r.warnings, ['Вне расчёта: 1 поз. (не металл или нет в калькуляторе веса) — в сумму и КП не вошли, цену по ним дайте отдельно', NO_DELIVERY]);
   });
 
   test('всё с ценой и курсом, доставка по ставке — предупреждений нет', () => {

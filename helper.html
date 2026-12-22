@@ -7,7 +7,7 @@
 <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
 <link rel="icon" type="image/svg+xml" href="favicon.svg">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<meta name="app-version" content="2aec3c8c32">
+<meta name="app-version" content="b2e5cd2541">
 <script src="theme.js?v=b18e2e3c6f"></script>
 <title>Помощник менеджера: вход в РБ — БелСтальИмпорт</title>
 <style>
@@ -167,6 +167,11 @@ tr.match-row > td { padding: 0 6px 12px; }
 .sources-new { font-size: .9375rem; font-weight: 600; color: var(--brand); margin-left: 8px; }
 .file-name { color: var(--muted); font-size: .875rem; }
 .empty { color: var(--muted); }
+.offcalc { margin-top: 14px; padding: 12px 14px; border: 1px solid var(--soft-line); border-radius: 8px; background: var(--soft); }
+.offcalc h3 { margin: 0 0 4px; font-size: 1rem; }
+.offcalc ul { margin: 8px 0 0; padding-left: 0; list-style: none; }
+.offcalc li { padding: 6px 0; border-top: 1px solid var(--soft-line); overflow-wrap: anywhere; }
+.offcalc .why { display: block; color: var(--muted); font-size: 14px; }
 .skipped { margin-top: 10px; color: var(--muted); font-size: 14px; }
 .skipped > summary { cursor: pointer; }
 .skipped ul { margin: 6px 0 0; padding-left: 20px; overflow-wrap: anywhere; }
@@ -375,6 +380,13 @@ footer { padding: 24px 0 40px; }
         <tfoot id="foot"></tfoot>
       </table>
     </div>
+    <div class="offcalc" id="offcalc" hidden>
+      <h3 id="offcalc-title"></h3>
+      <p class="muted">Не металл или нет в калькуляторе веса (заглушки, крепёж, сетка и т. п.): в тоннаж, сумму и КП эти позиции не входят, заявку можно закрыть без них.
+        Цену по ним даст снабжение или поставщик. Нужна как металл — «Вернуть в расчёт» и впишите вес и цену.</p>
+      <ul id="offcalc-list"></ul>
+      <div class="actions"><button class="btn secondary" type="button" id="offcalc-copy">Скопировать список для снабжения</button><span class="copy-status" id="offcalc-status" role="status"></span></div>
+    </div>
     <details class="skipped" id="skipped" hidden><summary id="skipped-sum"></summary><ul id="skipped-list"></ul></details>
   </section>
 
@@ -503,8 +515,8 @@ footer { padding: 24px 0 40px; }
 <script src="calc-core.js?v=0db0d4753f"></script>
 <script src="helper-settings.js?v=f33a2b33c6"></script>
 <script src="grades-core.js?v=5d0c0d6bc9"></script>
-<script src="parse-core.js?v=e79eba2901"></script>
-<script src="join-core.js?v=decbc0d16d"></script>
+<script src="parse-core.js?v=bca178b5b8"></script>
+<script src="join-core.js?v=1e260208a2"></script>
 <script src="xls-core.js?v=4ff6d0f51d"></script>
 <script src="zip-core.js?v=f4d66220a2"></script>
 <script src="docx-core.js?v=f18daadd3e"></script>
@@ -515,10 +527,10 @@ footer { padding: 24px 0 40px; }
 <script src="ntpz-core.js?v=2d726cf79c"></script>
 <script src="saryarka-core.js?v=790d93c6b3"></script>
 <script src="match-core.js?v=16a2daa7f5"></script>
-<script src="sources-core.js?v=96ef3fb73d"></script>
+<script src="sources-core.js?v=c179c7265e"></script>
 <script src="sources-store.js?v=b0331ae777"></script>
 <script src="drive.js?v=9e3330babf"></script>
-<script src="helper-core.js?v=cb44291c1a"></script>
+<script src="helper-core.js?v=7e9922f543"></script>
 <script src="request-file-core.js?v=9d59dd7269"></script>
 <script src="ocr.js?v=482ee488f7"></script>
 <script src="pdf-core.js?v=3fe2419d81"></script>
@@ -839,7 +851,17 @@ footer { padding: 24px 0 40px; }
     var sel = id !== null && focused.tagName === 'INPUT' ? [focused.selectionStart, focused.selectionEnd] : null;
     // шапку таблицы не показываем: по ней поняты колонки, а менеджер работает только с позициями (Андрей, 2026-12-18)
     // Текст письма («Добрый день!», просьба, срок, подпись) тоже не позиция: он свёрнут под таблицей, чтобы можно было проверить, что не пропало лишнее (Андрей, 2026-12-22)
-    var shownRows = r.rows.filter(function (row) { return row.status !== 'header' && row.status !== 'text'; });
+    var shownRows = r.rows.filter(function (row) { return row.status !== 'header' && row.status !== 'text' && !row.offCalc; });
+    // Не металл и «нет в калькуляторе веса» — отдельным списком вне расчёта (Андрей, 2026-12-22)
+    var off = r.rows.filter(function (row) { return row.offCalc && !row.deleted; });
+    $('offcalc').hidden = !off.length;
+    $('offcalc-title').textContent = 'Вне расчёта: ' + off.length + ' поз.';
+    $('offcalc-list').innerHTML = off.map(function (row) {
+      var qty = row.qty === null || row.qty === undefined ? '' : ' — ' + H.numText(row.qty) + (row.unit ? ' ' + row.unit : '');
+      return '<li><b>' + esc(row.name || row.source) + '</b>' + esc(qty) + '<span class="why">' + esc(row.offReason) +
+        (row.status === 'extra' ? ' · <button class="link-btn" type="button" data-keep="' + row.id + '">Вернуть в расчёт</button>' : ' · если это металл, исправьте строку письма и нажмите «Разобрать»') +
+        '</span></li>';
+    }).join('');
     var skipped = r.rows.filter(function (row) { return row.status === 'text'; });
     $('skipped').hidden = !skipped.length;
     $('skipped-sum').textContent = 'Пропущено строк письма: ' + skipped.length + ' — приветствие, просьбы, подпись; в расчёт не идут';
@@ -1323,6 +1345,24 @@ footer { padding: 24px 0 40px; }
   });
   // Правка позиции меняет состав строки (сортамент, поля, ключ цены) — перерисовываем таблицу, когда
   // менеджер ушёл из поля: после того, как фокус встал на новое место. Остальное — числа на месте
+  // «Вернуть в расчёт» у позиции из списка «Вне расчёта»: дальше она строка таблицы без веса — вес и цену впишет менеджер
+  $('offcalc').addEventListener('click', function (e) {
+    var keepBtn = e.target.closest('[data-keep]');
+    if (!keepBtn) return;
+    var keepId = keepBtn.getAttribute('data-keep');
+    editsOf(keepId).keep = '1';
+    renderRows();
+    var keptTons = $('rows').querySelector(cellSelector(keepId, 'tons'));
+    if (keptTons) keptTons.focus();
+  });
+  // Список для снабжения или ответа клиенту: что помощник не посчитал
+  $('offcalc-copy').addEventListener('click', function () {
+    var list = H.evaluate(state).rows.filter(function (row) { return row.offCalc && !row.deleted; });
+    var text = 'Позиции вне расчёта (не металл или нет в калькуляторе веса) — нужна цена:\n' + list.map(function (row) { return '- ' + row.source; }).join('\n');
+    toClipboard(text).then(function (ok) {
+      $('offcalc-status').textContent = ok ? 'Список скопирован' : 'Не удалось скопировать — выделите список и скопируйте вручную';
+    });
+  });
   $('rows').addEventListener('change', function (e) {
     if (e.target.getAttribute('data-field') === 'name') setTimeout(renderRows, 0);
     else renderNumbers();

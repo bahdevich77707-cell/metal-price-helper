@@ -37,7 +37,7 @@
   // needLength — штуки без длины хлыста; noWeight — металл, вес которого не определён
   var STATUS_TEXT = { ok: null, unsure: 'неуверенное сопоставление', needLength: 'уточните длину',
     noWeight: 'вес не определён', nonMetal: 'не металл', unrecognized: 'не распознано',
-    header: 'шапка таблицы', text: 'текст письма' };
+    header: 'шапка таблицы', text: 'текст письма', extra: 'вне расчёта' };
 
   /** Строка, которую помощник не понял: показываем как есть, в расчёт не идёт. */
   function unrecognizedRow(line) {
@@ -543,7 +543,7 @@
   }
 
   /** Строка — металл: позиция с весом или без, а не «не металл» и не «не распознано». */
-  function isMetal(row) { return row.status !== 'nonMetal' && row.status !== 'unrecognized' && row.status !== 'header' && row.status !== 'text'; }
+  function isMetal(row) { return row.status !== 'nonMetal' && row.status !== 'unrecognized' && row.status !== 'header' && row.status !== 'text' && row.status !== 'extra'; }
 
   // Число с единицей количества: «3 т», «12 шт», «6,5м», «20 м.п.»; «5 тыс», «20 декабря» — не количество
   var QTY_IN_LINE = /\d\s*(?:тн|тонн[а-яё]*|т|шт[а-яё]*|лист[а-яё]*|метр[а-яё]*|м[2²]|м\.?\s?п|п\.?\s?м|мп|м|кг|pcs)(?![A-Za-zА-Яа-яЁё\d])/i;
@@ -734,8 +734,15 @@
       if (found && row.status === 'unrecognized') row.status = 'header';
       // «Добрый день!», просьба, срок, подпись: в позиции и в счётчики не идёт (Андрей, 2026-12-22)
       else if (row.status === 'unrecognized' && isLetterText(line)) row.status = 'text';
+      // Не металл и металл не из калькулятора веса без тонн в письме (заглушка, саморез, крепёж) — «вне расчёта»: отдельным списком,
+      // в тоннаж, предупреждения и КП не идут (Андрей, 2026-12-22: «а то они открыты, и нам сложно закрыть заявку»). «Вернуть в расчёт» — edits.keep
+      // Остаётся в расчёте, если менеджер уже взялся за строку: вписал вес или цену либо нажал «Вернуть в расчёт» (сетку с ручным весом так и считают)
+      if (row.status === 'noWeight' && row.kind === 'other' && row.tons === null && !edit.keep && parseInput(edit.tons) === null &&
+        orderPrice(prices[row.key], today) === null) row.status = 'extra';
+      row.offCalc = row.status === 'extra' || row.status === 'nonMetal';
+      row.offReason = row.status === 'extra' ? 'нет в калькуляторе веса: вес и цену по такой позиции помощник не считает' : row.status === 'nonMetal' ? 'не металл' : null;
       row.id = id;
-      row.no = row.status === 'header' || row.status === 'text' ? null : ++shown;
+      row.no = row.status === 'header' || row.status === 'text' || row.offCalc ? null : ++shown;
       row.joined = group.parts.length;
       // Количество стоит отдельной строкой, а к какой позиции оно относится, из письма неясно — не угадываем, говорим менеджеру
       if (group.orphanQty) { row.orphanQty = true; row.note = QTY_ORPHAN; }
@@ -819,6 +826,8 @@
     var unpriced = metal.filter(function (row) { return row.price === null; }).length;
     var noWeight = rows.filter(function (row) { return row.metal && !row.deleted && row.tons === null; }).length;
     if (noWeight) warnings.push('Тоннаж неполный (нет веса у ' + noWeight + ' поз.), ставка доставки может измениться');
+    var offCalc = rows.filter(function (row) { return row.offCalc && !row.deleted; }).length;
+    if (offCalc) warnings.push('Вне расчёта: ' + offCalc + ' поз. (не металл или нет в калькуляторе веса) — в сумму и КП не вошли, цену по ним дайте отдельно');
     var localStale = metal.filter(function (row) { return isLocal(row) && row.priceInfo.stale; }).length;
     if (localStale) warnings.push('Прайс поставщика в Беларуси устарел у ' + localStale + ' поз. — уточните цену у него');
     var stale = metal.filter(function (row) { return !isLocal(row) && row.priceInfo && row.priceInfo.stale; }).length;

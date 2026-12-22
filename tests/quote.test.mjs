@@ -100,13 +100,10 @@ describe('QuoteCore.build: цена клиенту = вход + наценка, 
       { edits: { 3: { deleted: true } } });
     const q = Q.build(r, {}, opts());
     const byId = Object.fromEntries(q.rows.map((x) => [x.id, x]));
-    assert.deepEqual(Object.keys(byId).map(Number), [0, 1, 4]);
+    assert.deepEqual(Object.keys(byId).map(Number), [0, 1]); // сетка без цены и веса — «вне расчёта», в КП её нет
     assert.equal(byId[0].available, true);
     assert.equal(byId[1].available, false);
     assert.equal(byId[1].reason, 'нет веса');
-    assert.equal(byId[4].available, false);
-    assert.equal(byId[4].included, false);
-    assert.equal(byId[4].reason, 'нет цены');
     const noRate = Q.build(evaluate(ONE, ONE_PRICE, { rate: '' }), {}, opts()).rows[0];
     assert.equal(noRate.available, false);
     assert.equal(noRate.reason, 'нет курса');

@@ -278,6 +278,14 @@ describe('helper.html: КП скачивается файлом', () => {
 
 describe('helper.html: шапка таблицы скрыта', () => {
   test('список позиций рисуется без строк шапки', () => {
-    assert.match(html, /r\.rows\.filter\(function \(row\) \{ return row\.status !== 'header' && row\.status !== 'text'; \}\)/);
+    assert.match(html, /r\.rows\.filter\(function \(row\) \{ return row\.status !== 'header' && row\.status !== 'text' && !row\.offCalc; \}\)/);
+  });
+});
+
+describe('helper.html: список «Вне расчёта»', () => {
+  test('под таблицей — блок со списком, кнопкой «Вернуть в расчёт» и копированием списка', () => {
+    assert.match(html, /id="offcalc"/);
+    assert.match(html, /data-keep="/);
+    assert.match(html, /id="offcalc-copy"/);
   });
 });

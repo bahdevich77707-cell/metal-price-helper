@@ -18,8 +18,12 @@ describe('статусы строк', () => {
     assert.ok(!r.warnings.some((w) => w.startsWith('Тоннаж неполный')));
   });
 
-  test('металл, которого нет в калькуляторе (сетка кладочная), — «вес не определён», название как в письме', () => {
-    const r = H.evaluate({ text: '3. Сетка кладочная 50х50х4 ГОСТ 23279-2012 — 20 шт' });
+  test('металл, которого нет в калькуляторе (сетка кладочная), — «вне расчёта»; вернули в расчёт — «вес не определён», название как в письме', () => {
+    const off = H.evaluate({ text: '3. Сетка кладочная 50х50х4 ГОСТ 23279-2012 — 20 шт' }).rows[0];
+    assert.equal(off.status, 'extra'); // Андрей, 2026-12-22: список «вне расчёта», в тоннаж и КП не идёт
+    assert.equal(off.statusText, 'вне расчёта');
+    assert.equal(off.metal, false);
+    const r = H.evaluate({ text: '3. Сетка кладочная 50х50х4 ГОСТ 23279-2012 — 20 шт', edits: { 0: { keep: '1' } } });
     const row = r.rows[0];
     assert.equal(row.status, 'noWeight');
     assert.equal(row.statusText, 'вес не определён');
@@ -202,7 +206,7 @@ describe('цена у позиции без веса', () => {
 
   test('подсказка из памяти есть и у позиции без веса', () => {
     const k = key(MESH);
-    const r = H.evaluate({ text: MESH, today: TODAY, memory: { [k]: { value: 61000, date: TODAY, source: 'mc-manual' } } });
+    const r = H.evaluate({ text: MESH, today: TODAY, edits: { 0: { keep: '1' } }, memory: { [k]: { value: 61000, date: TODAY, source: 'mc-manual' } } });
     assert.equal(r.rows[0].hint.text, '61 000, вписана 05.12');
   });
 
@@ -256,7 +260,7 @@ describe('ручной вес и расчёт рядом', () => {
 
 describe('что можно править у строки', () => {
   test('металл или нет, есть ли у позиции длина хлыста и что показать в поле длины', () => {
-    const r = H.evaluate({ text: 'Труба профильная 120*80*5 (6-12м) — 18 м\nЛист 16 мм 1,5×3 — 4 шт\nСетка кладочная 50х50х4 — 20 шт\nБетон М300 — 5 м3' });
+    const r = H.evaluate({ text: 'Труба профильная 120*80*5 (6-12м) — 18 м\nЛист 16 мм 1,5×3 — 4 шт\nСетка кладочная 50х50х4 — 20 шт\nБетон М300 — 5 м3', edits: { 2: { keep: '1' } } });
     assert.deepEqual(r.rows.map((x) => [x.metal, x.lengthEditable, x.lengthInput]),
       [[true, true, '6–12'], [true, false, ''], [true, false, ''], [false, false, '']]);
     assert.deepEqual(r.units, ['м', 'шт', 'лист', 'т']);

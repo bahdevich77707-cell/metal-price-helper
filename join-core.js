@@ -34,6 +34,31 @@
     return !!pos && !pos.nonMetal && ((pos.qty !== null && pos.qty !== undefined) || (pos.tons !== null && pos.tons !== undefined));
   }
 
+  // Две позиции в одной строке («Труба 80*80*5 с 245- 50 м п полоса 80*5- 6 м п», Андрей 2026-12-22) — вторая и следующие получают id
+  // «номер строки + SPLIT_STEP × порядковый номер»: id остаются целыми, правки прежних строк не сдвигаются
+  var SPLIT_STEP = 100000;
+
+  /** Строка → части, если в ней две законченные позиции подряд: слева позиция с количеством, справа — тоже начало позиции
+      (слово сортамента) и тоже с количеством. Табличные строки (с табуляцией) не делим. Сомневаемся — строка как есть. */
+  function splitInline(line) {
+    if (line.indexOf('\t') >= 0) return [line];
+    var parts = [], rest = line;
+    for (;;) {
+      var cut = -1, len = 0, re = /\s+/g, m;
+      while ((m = re.exec(rest))) {
+        var right = rest.slice(m.index + m[0].length);
+        if (!right || !Parse.startsWithKind(right) || !complete(Parse.parseLine(right))) continue;
+        if (!complete(Parse.parseLine(rest.slice(0, m.index)))) continue;
+        cut = m.index; len = m[0].length; break;
+      }
+      if (cut < 0) break;
+      parts.push(rest.slice(0, cut).replace(/[\s;,]+$/, ''));
+      rest = rest.slice(cut + len);
+    }
+    parts.push(rest);
+    return parts;
+  }
+
   /** Непустые строки письма → группы { id, text, parts, orphanQty, ambiguous }. id — номер первой строки группы,
       parts — номера её строк, text — строки через пробел. orphanQty — строка похожа на количество, но ни к какой позиции
       не относится; ambiguous — у позиции количество стоит отдельной строкой, но из письма неясно, чьё оно */
@@ -52,6 +77,12 @@
       if (found) hint = found; else if (hint && hint.qtyCol !== undefined && line.indexOf('\t') < 0) hint = null;
       if (hint || found) { single(); continue; }
       if (qtyOnly(line)) { single({ orphanQty: true }); continue; }
+      var pieces = splitInline(line);
+      if (pieces.length > 1) {
+        pieces.forEach(function (text, n) { out.push({ id: i + n * SPLIT_STEP, text: text, parts: [i], orphanQty: false, ambiguous: false, split: n > 0 }); });
+        i++;
+        continue;
+      }
 
       var pos = Parse.parseLine(line);
       var head = pos ? !pos.nonMetal && !complete(pos) : Parse.startsWithKind(line);
