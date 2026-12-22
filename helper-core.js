@@ -43,7 +43,7 @@
   function unrecognizedRow(line) {
     return { status: 'unrecognized', statusText: null, key: null, name: null, source: line, length: null, lengthText: null,
       qty: null, unit: null, grade: null, gost: null, beamGost: null, note: null, tons: null, kg: null,
-      price: null, priceInfo: null, hint: null, priceNote: null, entryPerTon: null, sum: null, mcLink: null,
+      price: null, priceInfo: null, hint: null, priceNote: null, entryPerTon: null, entryPerM2: null, priceM2: null, areaM2: null, mesh: null, sum: null, mcLink: null,
       priceFrom: null, market: null, saryarka: null, ntpz: null, supplierNote: null, offer: null, offerOthers: [], mcPrice: null, mcRange: null, similar: [], matchHint: null, stockNote: null,
       expiredNote: null, gradeNote: null, vatNote: null, variants: [], pickId: null, usedId: null, pickNote: null, pickMissing: false, picked: null,
       no: null, joined: 1, orphanQty: false };
@@ -53,7 +53,7 @@
   var QTY_ORPHAN = 'похоже на количество, но к позиции не привязано — чьё оно, из письма неясно: впишите количество у нужной позиции';
   var QTY_AMBIGUOUS = 'рядом стоит строка с количеством, но чьё оно — этой позиции или соседней, из письма неясно: впишите количество вручную';
 
-  var UNITS = ['м', 'шт', 'лист', 'т'];
+  var UNITS = ['м', 'м²', 'шт', 'лист', 'т'];
   var LINE_EDITS = ['name', 'qty', 'unit', 'length'];
 
   /** Длина хлыста так, как её показать в поле: «12», «6–12»; нет — пусто. */
@@ -96,7 +96,7 @@
     var pos = Parse.parseLine(edited ? edited.line : text);
     if (pos && pos.nonMetal) row.status = 'nonMetal';
     if (!pos || pos.nonMetal) return row;
-    ['kind', 'key', 'name', 'length', 'lengthText', 'qty', 'unit', 'grade', 'gost', 'beamGost', 'note', 'kg'].forEach(function (f) { row[f] = pos[f]; });
+    ['kind', 'key', 'name', 'length', 'lengthText', 'qty', 'unit', 'grade', 'gost', 'beamGost', 'note', 'kg', 'mesh'].forEach(function (f) { row[f] = pos[f]; });
     // Для подбора по СП и прайсу МС: позиция и строка, как её поняли (нержавейку, бесшовную, оцинковку ключ не различает)
     // Не перечисляется: это не то, что видит менеджер, и строка таблицы с табуляцией не должна отличать строку от такой же в письме
     Object.defineProperty(row, 'want', { value: Object.assign({ text: edited ? edited.line : text }, pos), enumerable: false });
@@ -760,6 +760,12 @@
       row.weightSource = row.tons === null ? null : row.unit === 'т' ? 'letter' : 'calc';
       var manual = row.metal ? parseInput(edit.tons) : null;
       if (manual !== null) { row.tons = round3(manual); row.weightSource = 'manual'; }
+      // Сетка продаётся и считается в м²: площадь — из количества или из веса (штуки с размером карты, тонны)
+      if (row.mesh && row.mesh.kgM2 && row.tons !== null) {
+        var exact = row.weightSource === 'manual' || row.qty === null ? null : row.unit === 'м²' ? row.qty
+          : (row.unit === 'шт' || row.unit === 'лист') && row.mesh.card ? row.qty * row.mesh.card.w * row.mesh.card.l : null;
+        row.areaM2 = exact !== null ? round3(exact) : round3(row.tons * 1000 / row.mesh.kgM2);
+      }
       rows.push(row);
       // Удалённая строка видна (её можно вернуть), но в расчёт не идёт
       if (!row.metal || row.deleted) return;
@@ -807,6 +813,8 @@
       calc.perTon = round2(calc.converted + (delivery.rate || 0));
       }
       row.entryPerTon = Math.round(calc.perTon);
+      // Сетка: цена и вход — за м² (Андрей, 2026-12-22); расчёт идёт по весу (₽/т-эквивалент), доставка — по тоннажу
+      if (row.mesh && row.mesh.kgM2) { row.priceM2 = round2(row.price * row.mesh.kgM2 / 1000); row.entryPerM2 = round3(calc.perTon * row.mesh.kgM2 / 1000); }
       if (row.tons === null) return;
       calc.sum = round2(calc.perTon * row.tons);
       row.sum = Math.round(calc.sum);

@@ -168,7 +168,7 @@ describe('блок «Что есть в СП» в помощнике', () => {
     assert.ok(take.length > 0, 'есть takeToOrder');
     assert.doesNotMatch(take, /state\.edits = \{\}/, 'правки заявки не сбрасываются');
     assert.match(take, /editsOf\(id\)\.pick = x\.variantId/);
-    assert.match(take, /editsOf\(id\)\.unit = 'т'/, 'единица — тонны');
+    assert.match(take, /editsOf\(id\)\.unit = x\.unit \|\| 'т'/, 'единица — из строки: тонны, у сетки м²');
     // Андрей 2026-12-19: количество — сразу тоннаж из СП (остаток), менеджер может поправить
     assert.match(take, /if \(x\.tons !== null\) editsOf\(id\)\.qty = String\(x\.tons\)\.replace\('\.', ','\)/);
     assert.match(take, /renderCatalog\(\)/, 'страница остаётся в списке, позиция отмечена');

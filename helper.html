@@ -7,7 +7,7 @@
 <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
 <link rel="icon" type="image/svg+xml" href="favicon.svg">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<meta name="app-version" content="b2e5cd2541">
+<meta name="app-version" content="c9e4ac8dad">
 <script src="theme.js?v=b18e2e3c6f"></script>
 <title>Помощник менеджера: вход в РБ — БелСтальИмпорт</title>
 <style>
@@ -167,6 +167,7 @@ tr.match-row > td { padding: 0 6px 12px; }
 .sources-new { font-size: .9375rem; font-weight: 600; color: var(--brand); margin-left: 8px; }
 .file-name { color: var(--muted); font-size: .875rem; }
 .empty { color: var(--muted); }
+.unit-tag { margin-left: 4px; color: var(--muted); font-size: 13px; white-space: nowrap; }
 .offcalc { margin-top: 14px; padding: 12px 14px; border: 1px solid var(--soft-line); border-radius: 8px; background: var(--soft); }
 .offcalc h3 { margin: 0 0 4px; font-size: 1rem; }
 .offcalc ul { margin: 8px 0 0; padding-left: 0; list-style: none; }
@@ -513,24 +514,24 @@ footer { padding: 24px 0 40px; }
 <div class="quote-sheet" id="quote-sheet"></div>
 
 <script src="calc-core.js?v=0db0d4753f"></script>
-<script src="helper-settings.js?v=f33a2b33c6"></script>
+<script src="helper-settings.js?v=ec49b9b0cf"></script>
 <script src="grades-core.js?v=5d0c0d6bc9"></script>
-<script src="parse-core.js?v=bca178b5b8"></script>
+<script src="parse-core.js?v=41cdeba5bb"></script>
 <script src="join-core.js?v=1e260208a2"></script>
 <script src="xls-core.js?v=4ff6d0f51d"></script>
 <script src="zip-core.js?v=f4d66220a2"></script>
 <script src="docx-core.js?v=f18daadd3e"></script>
 <script src="scan-table-core.js?v=ab1173a921"></script>
-<script src="mc-price-core.js?v=e4764667b4"></script>
+<script src="mc-price-core.js?v=4a0b0c6ac7"></script>
 <script src="offer-core.js?v=63ddf984e4"></script>
 <script src="market-core.js?v=38df9b4989"></script>
 <script src="ntpz-core.js?v=2d726cf79c"></script>
 <script src="saryarka-core.js?v=790d93c6b3"></script>
-<script src="match-core.js?v=16a2daa7f5"></script>
-<script src="sources-core.js?v=c179c7265e"></script>
+<script src="match-core.js?v=75c0b7e0b6"></script>
+<script src="sources-core.js?v=fcaf3abe0c"></script>
 <script src="sources-store.js?v=b0331ae777"></script>
 <script src="drive.js?v=9e3330babf"></script>
-<script src="helper-core.js?v=7e9922f543"></script>
+<script src="helper-core.js?v=0d35bff5b1"></script>
 <script src="request-file-core.js?v=9d59dd7269"></script>
 <script src="ocr.js?v=482ee488f7"></script>
 <script src="pdf-core.js?v=3fe2419d81"></script>
@@ -538,9 +539,9 @@ footer { padding: 24px 0 40px; }
 <script src="scan-reader.js?v=8c18e1abc7"></script>
 <script src="variants-core.js?v=6755372e4e"></script>
 <script src="deals-core.js?v=734302cc47"></script>
-<script src="catalog-core.js?v=ca8bb97f6e"></script>
+<script src="catalog-core.js?v=e63bc2bb32"></script>
 <script src="history-core.js?v=ebdca9ebce"></script>
-<script src="quote-core.js?v=bd988aff14"></script>
+<script src="quote-core.js?v=2392441411"></script>
 <script>
 (function () {
   'use strict';
@@ -626,6 +627,15 @@ footer { padding: 24px 0 40px; }
   };
   var numberOrDash = function (x, d) { return x === null ? '—' : fmt(x, d); };
   var priceText = function (p) { return p === undefined ? '' : typeof p === 'string' ? p : fmt(p.value, 0); };
+  // Сетка (Андрей, 2026-12-22): цену и вход показываем за м², а хранится цена в ₽/т по массе 1 м² — расчёт и доставка идут по весу
+  var plainNum = function (t) { var v = parseFloat(String(t).replace(/[\s\u00a0]/g, '').replace(',', '.')); return isNaN(v) ? null : v; };
+  var m2Text = function (x) { return String(Math.round(x * 100) / 100).replace('.', ','); };
+  var meshKg = function (row) { return row.mesh && row.mesh.kgM2 ? row.mesh.kgM2 : null; };
+  // Цена в поле строки: сетка — в ₽/м², остальное как есть
+  function shownPrice(row) {
+    var t = priceText(state.prices[row.key]), kg = meshKg(row), v = t === '' ? null : plainNum(t);
+    return kg && v !== null ? m2Text(v * kg / 1000) : t;
+  }
 
   // Подбор по СП и прайсу МС (этап 5): под позицией — все найденные предложения по группам, без лимита, всё раскрыто.
   // Что показать, решает VariantsCore; здесь только разметка
@@ -756,7 +766,9 @@ footer { padding: 24px 0 40px; }
   // Одна и та же позиция в нескольких строках — одна цена во всех полях
   function setPriceInputs(key, value, except) {
     Array.prototype.forEach.call(document.querySelectorAll('#rows input[data-key]'), function (el) {
-      if (el !== except && el.getAttribute('data-key') === key) el.value = value;
+      if (el === except || el.getAttribute('data-key') !== key) return;
+      var kg = parseFloat(el.getAttribute('data-kg')), v = plainNum(value);
+      el.value = kg && v !== null ? m2Text(v * kg / 1000) : value;
     });
   }
 
@@ -780,6 +792,7 @@ footer { padding: 24px 0 40px; }
       return 'вписан вручную' + (row.calcTons === null ? '' : (row.unit === 'т' ? ', в письме ' : ', по расчёту ') + fmt(row.calcTons, 3)) +
         ' <button class="link-btn" type="button" data-reset-tons="' + row.id + '">Вернуть расчёт</button>';
     }
+    if (meshKg(row) && row.weightSource === 'calc') return 'масса ' + m2Text(meshKg(row)) + ' кг/м²' + (row.areaM2 !== undefined && row.unit !== 'м²' ? ', площадь ' + fmt(row.areaM2, 1) + ' м²' : '') + '; вес — для ставки доставки';
     return row.weightSource === null ? '<span class="bad">впишите вес, т</span>' : row.weightSource === 'letter' ? 'из письма' : '';
   }
 
@@ -832,11 +845,13 @@ footer { padding: 24px 0 40px; }
       field(row, 'tons', row.tons === null ? '' : fmt(row.tons, 3), ' inputmode="decimal" aria-label="Тонны, строка ' + no + '"' +
         ' aria-describedby="tnote-' + row.id + '"') +
       '<span class="pnote" id="tnote-' + row.id + '"></span></td>' +
-      '<td class="price" data-label="Цена, ₽/т с НДС"><input type="text" inputmode="decimal" autocomplete="off"' +
-      ' data-id="' + row.id + '" data-field="price" data-key="' + esc(row.key) + '" aria-label="Цена, ₽/т с НДС: ' + esc(row.name) + '"' +
-      ' aria-describedby="pnote-' + row.id + '" placeholder="цена Москвы" value="' + esc(priceText(state.prices[row.key])) + '">' +
+      '<td class="price" data-label="' + (meshKg(row) ? 'Цена, ₽/м² с НДС' : 'Цена, ₽/т с НДС') + '"><input type="text" inputmode="decimal" autocomplete="off"' +
+      ' data-id="' + row.id + '" data-field="price" data-key="' + esc(row.key) + '"' + (meshKg(row) ? ' data-kg="' + meshKg(row) + '"' : '') +
+      ' aria-label="Цена, ' + (meshKg(row) ? '₽/м²' : '₽/т') + ' с НДС: ' + esc(row.name) + '"' +
+      ' aria-describedby="pnote-' + row.id + '" placeholder="цена Москвы" value="' + esc(shownPrice(row)) + '">' +
+      (meshKg(row) ? '<span class="unit-tag">₽/м²</span>' : '') +
       '<span class="pnote" id="pnote-' + row.id + '"></span>' + mcButton(row) + '</td>' +
-      '<td class="num" data-label="Вход, BYN/т" id="entry-' + row.id + '"></td>' +
+      '<td class="num" data-label="' + (meshKg(row) ? 'Вход, BYN/м²' : 'Вход, BYN/т') + '" id="entry-' + row.id + '"></td>' +
       '<td class="num" data-label="Сумма, BYN" id="sum-' + row.id + '"></td></tr>' +
       // Все найденные предложения — на всю ширину под позицией (в узкой ячейке цены они не помещаются)
       '<tr class="match-row"><td colspan="7"><div class="match" id="match-' + row.id + '"></div></td></tr>';
@@ -975,9 +990,9 @@ footer { padding: 24px 0 40px; }
       $('match-' + row.id).innerHTML = matchHtml(row);
       // Цена из СП или прайса — в подсказке поля: впишет свою — она главнее
       var priceInput = $('rows').querySelector(cellSelector(row.id, 'price'));
-      priceInput.placeholder = row.priceFrom && row.priceFrom !== 'mc-manual' ? fmt(row.price, 0) + (row.currency === 'BYN' ? ' BYN' : '') + ' — ' + row.priceInfo.sourceLabel : 'цена Москвы';
+      priceInput.placeholder = row.priceFrom && row.priceFrom !== 'mc-manual' ? (meshKg(row) ? m2Text(row.priceM2) : fmt(row.price, 0)) + (row.currency === 'BYN' ? ' BYN' : '') + ' — ' + row.priceInfo.sourceLabel : 'цена Москвы';
       $('tnote-' + row.id).innerHTML = tonsNote(row);
-      $('entry-' + row.id).textContent = numberOrDash(row.entryPerTon, 0);
+      $('entry-' + row.id).innerHTML = meshKg(row) ? numberOrDash(row.entryPerM2, 2) + (row.entryPerM2 !== null && row.entryPerM2 !== undefined ? '<span class="unit-tag">за м²</span>' : '') : numberOrDash(row.entryPerTon, 0);
       $('sum-' + row.id).textContent = numberOrDash(row.sum, 0);
       // Посчитанный вес меняется с количеством; поле, где менеджер пишет, не трогаем
       var tons = $('rows').querySelector(cellSelector(row.id, 'tons'));
@@ -1056,10 +1071,11 @@ footer { padding: 24px 0 40px; }
       (psmOn && x.marketText ? '<span class="src psm' + (x.marketAbove ? ' bad' : '') + '">' + esc(x.marketText) + '</span>' : '') +
       (psmOn && x.saryarkaText ? '<span class="src psm' + (x.saryarkaAbove ? ' bad' : '') + '">' + esc(x.saryarkaText) + '</span>' : '') +
       (notes.length ? '<span class="why">' + notes.join(' · ') + '</span>' : '') + '</td>' +
-      '<td class="num" data-label="Тонны">' + numberOrDash(x.tons, 3) + '</td>' +
-      '<td class="num" data-label="Вход, BYN/т">' + numberOrDash(x.entry, 0) + '</td>' +
+      // Сетка — в м²: количество, вход и цена клиенту за м² (Андрей, 2026-12-22); вес нужен только для доставки
+      '<td class="num" data-label="' + (x.perM2 ? 'Площадь, м²' : 'Тонны') + '">' + (x.perM2 ? fmt(x.area, 1) : numberOrDash(x.tons, 3)) + '</td>' +
+      '<td class="num" data-label="' + (x.perM2 ? 'Вход, BYN/м²' : 'Вход, BYN/т') + '">' + (x.perM2 ? numberOrDash(x.entryM2, 2) : numberOrDash(x.entry, 0)) + '</td>' +
       '<td class="mk" data-label="Наценка, %">' + mk + '</td>' +
-      '<td class="num" data-label="Цена клиенту, BYN/т"' + (x.why ? ' title="' + esc(x.why) + '"' : '') + '>' + numberOrDash(x.price, 0) + '</td>' +
+      '<td class="num" data-label="' + (x.perM2 ? 'Цена клиенту, BYN/м²' : 'Цена клиенту, BYN/т') + '"' + (x.why ? ' title="' + esc(x.why) + '"' : '') + '>' + (x.perM2 ? (x.price === null ? '—' : money2(x.price)) : numberOrDash(x.price, 0)) + '</td>' +
       '<td class="num" data-label="Сумма, BYN">' + (x.sum === null ? '—' : money2(x.sum)) + '</td>' +
       // Прибыль от прихода — только менеджеру, в печатное КП не идёт
       '<td class="num" data-label="Прибыль, BYN">' + numberOrDash(x.profit, 0) + '</td></tr>';
@@ -1070,7 +1086,7 @@ footer { padding: 24px 0 40px; }
     // Данные листа — из полей страницы (что видит менеджер), а не из localStorage: хранилище бывает закрыто (приватное окно)
     var c = q.company, req = $('quote-requisites').value.trim();
     var rows = q.items.map(function (x) {
-      return '<tr><td class="num">' + x.no + '</td><td>' + esc(x.printName) + '</td><td></td><td>т</td><td class="num">' + fmt(x.tons, 3, true) +
+      return '<tr><td class="num">' + x.no + '</td><td>' + esc(x.printName) + '</td><td></td><td>' + (x.perM2 ? 'м²' : 'т') + '</td><td class="num">' + (x.perM2 ? fmt(x.area, 2, true) : fmt(x.tons, 3, true)) +
         '</td><td class="num">' + money2(x.price) + '</td><td class="num">' + money2(x.sum) + '</td><td class="num">' + fmt(q.vatPct, 0) +
         '</td><td class="num">' + money2(x.vat) + '</td><td class="num">' + money2(x.total) + '</td></tr>';
     }).join('');
@@ -1082,7 +1098,7 @@ footer { padding: 24px 0 40px; }
       '<p class="qs-valid">Срок действия ' + esc(q.daysText) + '.</p>' +
       '<table class="qs-table"><thead><tr><th>№</th><th>Наименование товара (услуги)</th><th>Склад</th><th>Ед.</th><th>Кол-во</th><th>Цена</th><th>Сумма</th>' +
       '<th>Ставка НДС, %</th><th>Сумма НДС</th><th>Всего с НДС</th></tr></thead><tbody>' + rows + '</tbody>' +
-      '<tfoot><tr><td colspan="4">Итого:</td><td class="num">' + fmt(q.totals.tons, 3, true) + '</td><td></td><td class="num">' + money2(q.totals.sum) +
+      '<tfoot><tr><td colspan="4">Итого:</td><td class="num">' + (q.items.some(function (x) { return x.perM2; }) ? '' : fmt(q.totals.tons, 3, true)) + '</td><td></td><td class="num">' + money2(q.totals.sum) +
       '</td><td></td><td class="num">' + money2(q.totals.vat) + '</td><td class="num">' + money2(q.totals.total) + '</td></tr></tfoot></table>' +
       '<p class="qs-words">Сумма Итого: ' + esc(q.sumWords) + '</p><p class="qs-words">В том числе НДС: ' + esc(q.vatWords) + '</p>' +
       '<p class="qs-terms">Условия оплаты: ' + esc(q.payment) + '</p><p class="qs-terms">Доставка: ' + esc(q.delivery) + '</p>' +
@@ -1114,7 +1130,7 @@ footer { padding: 24px 0 40px; }
     $('quote-delivery').hidden = dPick !== 'other';
     $('quote-markup').placeholder = fmt(window.HelperSettings.quoteMarkupPct, 2);
     $('quote-days').placeholder = String(window.HelperSettings.quoteValidDays);
-    $('quote-total').textContent = q.ready ? 'В КП: ' + q.totals.count + ' поз., ' + fmt(q.totals.tons, 3) + ' т — ' + money2(q.totals.sum) +
+    $('quote-total').textContent = q.ready ? 'В КП: ' + q.totals.count + ' поз., ' + fmt(q.totals.tons, 3) + ' т' + (q.items.some(function (x) { return x.perM2; }) ? ' (по весу, сетка — в м²)' : '') + ' — ' + money2(q.totals.sum) +
       ' BYN без НДС,' + ' с НДС ' + money2(q.totals.total) + ' BYN; ' + q.validText + '. ' + 'Прибыль ' + fmt(q.totals.profit, 0) + ' BYN' + (q.totals.margin === null ? '' : ', маржа ' + fmt(q.totals.margin, 1) + ' %') +
       ' — только для вас, в КП не печатается.' : 'В КП пока нет ни одной позиции.';
     // Реквизиты живут в браузере, не в ядре: пусто — в шапке КП их не будет
@@ -1336,8 +1352,10 @@ footer { padding: 24px 0 40px; }
   $('rows').addEventListener('input', function (e) {
     var key = e.target.getAttribute('data-key'), id = e.target.getAttribute('data-id');
     if (key) {
-      state.prices[key] = e.target.value;
-      setPriceInputs(key, e.target.value, e.target);
+      // Сетка: в поле ₽/м², в заявке — ₽/т по массе 1 м² (расчёт идёт по весу)
+      var kg = parseFloat(e.target.getAttribute('data-kg')), typed = plainNum(e.target.value);
+      state.prices[key] = kg && typed !== null ? String(Math.round(typed * 1000 / kg * 100) / 100).replace('.', ',') : e.target.value;
+      setPriceInputs(key, priceText(state.prices[key]), e.target);
     } else if (id !== null) {
       editsOf(id)[e.target.getAttribute('data-field')] = e.target.value;
     } else return;
@@ -1730,7 +1748,7 @@ footer { padding: 24px 0 40px; }
   // во время звонка (название, марка, остаток, цена, кнопка), вторая — поставщик, сравнение с МС и вход, ниже — исходная строка
   function catalogCard(x, d, t) {
     var money0 = function (v) { return v === null || v === undefined ? '—' : fmt(v, 0); };
-    var price = x.price === null ? esc(x.priceNote || 'цена не указана') : fmt(x.price, 0) + ' ₽/т';
+    var price = x.price === null ? esc(x.priceNote || 'цена не указана') : x.priceM2 ? fmt(x.priceM2, 0) + ' ₽/м²' + (x.width ? ' · ширина ' + esc(x.width) + ' мм' : '') : fmt(x.price, 0) + ' ₽/т';
     var who = (x.fileUrl ? '<a href="' + esc(x.fileUrl) + '" target="_blank" rel="noopener">' + esc(x.supplier) + '</a>' : esc(x.supplier)) +
       (x.date ? ', ' + dayText(x.date) : '') + (x.expired ? ' <span class="bad">срок истёк</span>' : '');
     var more = [who], entry;
@@ -1756,7 +1774,7 @@ footer { padding: 24px 0 40px; }
       (x.tons === null ? '' : ' <span class="cat-tons">· ' + fmt(x.tons, 3) + ' т</span>') +
       '<span class="cat-price">' + price + '</span>' +
       // Вход в РБ — на виду, рядом с ценой (Андрей 2026-12-19)
-      (entry === null || entry === undefined ? '' : '<span class="cat-entry">вход ' + money0(entry) + ' BYN/т</span>') +
+      (entry === null || entry === undefined ? '' : x.kgM2 ? '<span class="cat-entry">вход ' + fmt(entry * x.kgM2 / 1000, 2) + ' BYN/м²</span>' : '<span class="cat-entry">вход ' + money0(entry) + ' BYN/т</span>') +
       takeControl(x, t) + '</div>' +
       '<div class="cat-more">' + more.join(' · ') + '</div>' +
       '<div class="cat-src">' + esc(x.text) + (d.mcText ? ' · МС: ' + esc(d.mcText) : '') + '</div>' +
@@ -1792,7 +1810,7 @@ footer { padding: 24px 0 40px; }
     var rows = H.evaluate(state).rows, id = rows.length ? rows[rows.length - 1].id : null;
     if (id === null) return;
     editsOf(id).pick = x.variantId;
-    editsOf(id).unit = 'т';
+    editsOf(id).unit = x.unit || 'т';
     // Количество — сразу тоннаж из СП (Андрей 2026-12-19); у строк МС остатка нет — тонны впишет менеджер
     if (x.tons !== null) editsOf(id).qty = String(x.tons).replace('.', ',');
     saveOrder();

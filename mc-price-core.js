@@ -18,7 +18,7 @@
   function parseSource(s) { return Parse.parseLine(s, { vgpBySize: false }); }
 
   // Файлы архива metserv.zip, из которых берутся цены для заявок; остальные игнорируются
-  var FILES = ['sortovojprokat', 'listovojprokat', 'truby', 'nerzhaveika', 'cvetmet'];
+  var FILES = ['sortovojprokat', 'listovojprokat', 'truby', 'nerzhaveika', 'cvetmet', 'metizy'];
   var LOW_ALLOY = /НИЗКОЛЕГ/i;
 
   // Раздел → с какого слова начать строку для parseLine. Первое совпадение по названию раздела.
@@ -262,9 +262,48 @@
     return /nerzh/.test(f) ? 'stainless' : /cvetmet/.test(f) ? 'nonferrous' : 'steel';
   }
 
+  // Файл «Метизы» (metizy.xls): из него берём только раздел «СЕТКА СТАЛЬНАЯ СВАРНАЯ» (кладочная и арматурная; Андрей, 2026-12-22).
+  // Плетёная (рабица) и тканая — не те сетки; крепёж, лента, калиброванный круг и прочее не берём вовсе. Цена в файле за м²,
+  // а весь подбор считает за тонну: цена пересчитывается по массе 1 м² (price — ₽/т-эквивалент, priceM2 — как в прайсе)
+  var MESH_TITLE = /^СЕТКА СТАЛЬНАЯ СВАРНАЯ/;
+  var MESH_ROW = /^(\d+(?:[.,]\d+)?)\s*[xхXХ]\s*(\d+(?:[.,]\d+)?)(.*)$/;
+
+  function parseMesh(book) {
+    var out = { date: null, items: [], skipped: 0 };
+    (book && book.sheets || []).forEach(function (sheet) {
+      var rows = sheet.rows || [];
+      if (!out.date) out.date = dateOf(rows);
+      var title = { 0: null, 5: null };
+      rows.forEach(function (row) {
+        [0, 5].forEach(function (from) {
+          var h = (row || []).slice(from, from + 4);
+          if (h.every(function (c) { return str(c) === ''; })) return;
+          var t = titleOf(h);
+          if (t) { title[from] = t; return; }
+          if (!title[from] || !MESH_TITLE.test(title[from])) return;
+          if (str(h[2]).toLowerCase().replace(/\s/g, '') !== 'м2') return;
+          var m = MESH_ROW.exec(squash(str(h[0]))), price = priceOf(h[3]);
+          if (!m || price === null) { out.skipped++; return; }
+          var cell = parseFloat(m[1].replace(',', '.')), wire = parseFloat(m[2].replace(',', '.')), rest = squash(m[3]);
+          var zinc = /оцинк/i.test(rest);
+          var pos = parseSource('Сетка сварная ' + m[1] + 'х' + m[1] + 'х' + m[2] + (zinc ? ' оцинкованная' : ''));
+          if (!pos || pos.kind !== 'mesh' || !pos.mesh || !pos.mesh.kgM2) { out.skipped++; return; }
+          var klass = /В500|B500/i.test(rest) ? 'В500С' : null;
+          var widths = sizesOf(h[1]);
+          out.items.push({ key: pos.key, kind: 'mesh', name: pos.name, grade: null, variant: null, metal: 'steel',
+            price: Math.round(price * 1000 / pos.mesh.kgM2), unit: 'т', special: null, cut: null,
+            priceM2: price, kgM2: pos.mesh.kgM2, width: widths.join('; '), meshClass: klass, section: title[from],
+            text: title[from] + ': ' + squash(str(h[0]) + (widths.length ? ' ширина ' + widths.join(', ') + ' мм' : '')) });
+        });
+      });
+    });
+    return out;
+  }
+
   /** Книга прайса МС → { date: 'ГГГГ-ММ-ДД'|null, items, skipped } — skipped: строки с ценой,
       которые не стали позициями (раздел не из таблицы, цена не за тонну, размер не разобран) */
   function parseMcPrice(book, fileName) {
+    if (/metizy/i.test(String(fileName || ''))) return parseMesh(book);
     var out = { date: null, items: [], skipped: 0 };
     var metal = metalOfFile(fileName);
     (book && book.sheets || []).forEach(function (sheet) {

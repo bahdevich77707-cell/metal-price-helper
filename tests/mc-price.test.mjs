@@ -40,8 +40,8 @@ const SHEETS = page([
 ]);
 
 describe('McPriceCore: шапка и лист', () => {
-  test('FILES — пять файлов архива для заявок', () => {
-    assert.deepEqual(M.FILES, ['sortovojprokat', 'listovojprokat', 'truby', 'nerzhaveika', 'cvetmet']);
+  test('FILES — файлы архива для заявок (пять с прокатом и метизы — из них только сварная сетка)', () => {
+    assert.deepEqual(M.FILES, ['sortovojprokat', 'listovojprokat', 'truby', 'nerzhaveika', 'cvetmet', 'metizy']);
   });
 
   test('дата прайса из шапки', () => {

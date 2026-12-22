@@ -18,7 +18,9 @@
   // Буква кириллицы: \b в JS кириллицу не понимает, границы слов — через неё
   var CYR = 'А-ЯЁа-яё';
   // Метры, в том числе погонные: «м», «м.п.», «п.м.», «мп»
-  var METERS = 'м\\.?\\s?п\\.?|п\\.?\\s?м\\.?|мп|пм|метр(?:а|ов)?|м';
+  // Квадратные метры («100 м2», «100 м²», «100 кв.м») — раньше не читались вовсе; нужны сетке (Андрей, 2026-12-22). Длинные формы раньше коротких
+  var SQUARE = 'м[2²]|кв\\.?\\s?м\\.?';
+  var METERS = SQUARE + '|м\\.?\\s?п\\.?|п\\.?\\s?м\\.?|мп|пм|метр(?:а|ов)?|м';
   // Единицы количества, длинные формы раньше коротких. Килограммы сразу переводятся в тонны
   var UNIT = 'кг|килограмм(?:а|ов)?|тонн[аы]?|тн|т|' + METERS + '|штук[аи]?|шт|pcs|pc|лист(?:ов|а)?'; // pcs — «x 20 pcs.» в заявках на английском
 
@@ -33,11 +35,14 @@
     if (/^т/.test(u)) return 'т';
     if (/^шт|^pc/.test(u)) return 'шт';
     if (/^лист/.test(u)) return 'лист';
+    if (/^(?:м[2²]|квм)/.test(u)) return 'м²';
     return 'м';
   }
 
   // Сортамент — по первому слову строки (после номера строки таблицы). id — как в калькуляторе веса.
   // zinc — как назвать оцинкованную: у неё своя цена, поэтому и своя позиция
+  var MESH_WORD = new RegExp('^сетк[аиеу](?=[^\\n]*(?:сварн|кладочн|арматурн|дорожн))(?![^\\n]*(?:рабиц|плетен|плетён|ткан|птиц|полимер|москит|фасад|штукатур|вольер|пвх|пластик))' +
+    '(?:\\s+(?:стальн[а-яё]*|сварн[а-яё]*|кладочн[а-яё]*|арматурн[а-яё]*|дорожн[а-яё]*|из\\s+проволоки))*(?![а-яё])', 'i');
   var KINDS = [
     // Арматура называется по-разному, смысл один (Андрей, 2026-12-18): арматура, арм., арматурный прокат, прокат/сталь арматурная,
     // профиль арматурный, сталь углеродистая периодического профиля (для армирования ЖБК). Первой — «Профиль арматурный» не профильная труба
@@ -61,6 +66,8 @@
     { id: 'hex', name: 'Шестигранник', re: /^шестигранник[а-яё]*/i },
     { id: 'strip', name: 'Полоса', re: /^полос[аы](?![а-яё])/i },
     // лист, сталь листовая, листовой прокат, прокат листовой (Андрей, 2026-12-18)
+    // Сетка сварная кладочная / арматурная / дорожная (Андрей, 2026-12-22): только с этими словами; рабица, плетёная, тканая, для птиц — не она
+    { id: 'mesh', name: 'Сетка сварная', zinc: 'оцинкованная', re: MESH_WORD },
     { id: 'sheet', name: 'Лист', zinc: 'оцинкованный', re: /^(?:лист(?:ы|ов)?(?![а-яё])|сталь\s+листов[а-яё]*|листов[а-яё]*\s+прокат|прокат\s+листов[а-яё]*)/i }
   ];
   function kindById(id) { return KINDS.filter(function (k) { return k.id === id; })[0]; }
@@ -251,6 +258,12 @@
   var EXTRA_NUMBERS = 'в строке лишние числа — проверьте размер и количество';
   var NEED_LENGTH = 'уточните длину хлыста';
   var NO_QTY = 'не указано количество';
+  var WIRE_CLASS = /(?:^|(?<=[\s(,;]))(?:[BВ]\s?500\s?[CС]?|[BВ]р\s?-?\s?(?:I|1|II|2))(?![\dA-Za-zА-Яа-яЁё])/gi;
+  var MESH_NO_SIZE = 'не указан размер сетки: ячейка и диаметр проволоки (например 50×50×3)';
+  var MESH_NO_CARD = 'в штуках сетка считается, если указан размер карты (ширина × длина, например 0,5×2 м); иначе — в м² или тоннах';
+  var SQ_ONLY = 'в м² считается сетка и лист: укажите метры, штуки или тонны';
+  /** Масса 1 м² сварной сетки, кг: две системы проволоки (шаг a и b мм) диаметром d мм, 7850 кг/м³. 50×50×3 → 2,22 кг/м² (ГОСТ 23279 — 2,2). */
+  function meshKgPerM2(a, b, d) { return (1000 / a + 1000 / b) * Math.PI * d * d / 4 * 7.85 / 1000; }
 
   /** Количество в конце строки и где оно стоит. unsure — неясно, где кончается размер и
       начинается количество: «Арматура 12 100 м» — 100 м Ø12 или 12 100 м? */
@@ -412,6 +425,24 @@
         return { size: commaText(b) + '×' + commaText(t), params: { b: b, t: t } };
       });
     },
+    // Сетка сварная: «50х50х3» — ячейка 50×50, проволока Ø3; «50х3» — ячейка квадратная; «100*100*6 В500С». Карта (ширина × длина) отдельной
+    // группой — «0,5х2», «1000х2000», «380х2000» — нужна, только если сетку считают штуками. Размера нет — вес не считаем
+    mesh: function (area) {
+      var g = dimGroups(area), size = null, card = null;
+      g.forEach(function (x) {
+        var n = x.nums, ok2 = n.length === 2 || n.length === 3;
+        if (!size && ok2 && n[0] >= 10 && n[0] <= 300 && n.every(function (v) { return v <= 300; }) && n[n.length - 1] >= 1 && n[n.length - 1] <= 14 &&
+            (n.length === 2 || n[0] <= 300) && n[n.length - 1] < n[0]) { size = x; return; }
+        if (size && !card && n.length === 2 &&
+            (n.every(function (v) { return v >= 200; }) || n.every(function (v) { return v >= 0.2 && v <= 20; }))) card = x;
+      });
+      if (!size) return { size: '', params: null, note: MESH_NO_SIZE, used: [] };
+      var n = size.nums, a = n[0], b = n.length === 3 ? n[1] : n[0], d = n[n.length - 1];
+      var cm = card ? card.nums.map(function (v) { return v >= 200 ? v / 1000 : v; }) : null;
+      if (cm && cm[0] > cm[1]) cm = [cm[1], cm[0]];
+      return { size: commaText(a) + '×' + commaText(b) + '×' + commaText(d), params: { a: a, b: b, d: d },
+        card: cm ? { w: cm[0], l: cm[1] } : null, used: card ? [size.text, card.text] : [size.text] };
+    },
     // «16 мм 1,5×3», «0,5х1250х2500», «1250х2500х2» (толщина в конце), «10 мм» (без размера листа)
     sheet: function (area, ctx) {
       var g = dimGroups(area), d, used;
@@ -451,6 +482,7 @@
   /** Масса 1 м, кг, или одного листа — по калькулятору веса; размера в нём нет → null. */
   function weightOf(kind, s) {
     try {
+      if (kind.id === 'mesh') return s.params ? meshKgPerM2(s.params.a, s.params.b, s.params.d) : null;
       if (kind.id === 'sheet') return Calc.sheetKg(s.params.t, s.params.w, s.params.l);
       if (kind.id === 'angle') return Calc.kgPerMeter(s.type, { size: s.key });
       if (s.params) return Calc.kgPerMeter(kind.id, s.params);
@@ -464,6 +496,20 @@
   function weigh(kind, s, q, length) {
     if (!q) return { tons: null, note: NO_QTY };
     if (q.unsure) return { tons: null, note: EXTRA_NUMBERS };
+    // Сетка: м² — на вес по формуле; штуки — только с размером карты; метры и листы — не её единицы (Андрей, 2026-12-22)
+    if (kind.id === 'mesh') {
+      var mkg = s.params ? meshKgPerM2(s.params.a, s.params.b, s.params.d) : null;
+      if (q.unit === 'т') return { tons: q.qty, note: s.note || null, kg: mkg };
+      if (mkg === null) return { tons: null, note: s.note || MESH_NO_SIZE };
+      if (q.unit === 'м²') return { tons: mkg * q.qty / 1000, note: null, kg: mkg };
+      if ((q.unit === 'шт' || q.unit === 'лист') && s.card) return { tons: mkg * s.card.w * s.card.l * q.qty / 1000, note: null, kg: mkg };
+      return { tons: null, note: MESH_NO_CARD };
+    }
+    // Лист в м²: масса 1 м² — толщина × 7,85 кг; остальной прокат в м² не считается
+    if (q.unit === 'м²') {
+      if (kind.id === 'sheet' && s.params && s.params.t) return { tons: s.params.t * 7.85 * q.qty / 1000, note: null, kg: s.params.t * 7.85 };
+      return { tons: null, note: SQ_ONLY };
+    }
     var noSheetSize = kind.id === 'sheet' && !s.params.w;
     var kg = s.note || noSheetSize ? null : weightOf(kind, s);
     if (q.unit === 'т') return { tons: q.qty, note: s.note || (kg === null && !noSheetSize ? NO_SIZE : null) };
@@ -616,6 +662,9 @@
       area = area.replace(g0.text, g0.text.replace(new RegExp(BY + NUM + '$'), ''));
       if (!length) length = { from: mm / 1000, to: null };
     }
+    // Класс проволоки сетки («В500С», «Вр-1») — не размер: запоминаем и вырезаем
+    var wireClass = null;
+    if (kind.id === 'mesh') area = area.replace(WIRE_CLASS, function (m) { wireClass = m.replace(/\s/g, '').replace(/^B/, 'В').replace(/^Вр/i, 'Вр').replace(/C$/, 'С'); return ' '; });
     var zinc = !!kind.zinc && ZINC_WORD.test(line);
     // У чёрного листа х/к — отдельная позиция (своя цена), у нержавеющего — нет: в прайсе МС он тот же «лист», а прокат
     // (х/к, г/к) match-core сверяет отдельно по тексту строки
@@ -629,7 +678,7 @@
     (s.used || []).forEach(function (u) { rest = rest.replace(u, ' '); });
 
     var pos = { kind: kind.id, key: kind.id + (zinc ? '-zinc' : '') + (cold ? '-cold' : '') + ':' + s.size,
-      name: kind.name + (zinc ? ' ' + kind.zinc : '') + (cold ? ' х/к' : '') + ' ' + s.size,
+      name: (kind.name + (zinc ? ' ' + kind.zinc : '') + (cold ? ' х/к' : '') + ' ' + s.size).trim(),
       qty: q ? q.qty : null, unit: q ? q.unit : null,
       length: length && !length.to ? length.from : null,
       lengthText: length ? commaText(length.from) + (length.to ? '–' + commaText(length.to) : '') + ' м' : null,
@@ -642,6 +691,16 @@
     pos.note = w.note;
     pos.kg = w.kg || null;
     if (s.seriesAssumed) pos.seriesAssumed = true;
+    // Сетка: ячейки, проволока, масса 1 м², карта и класс проволоки — для подбора и расчёта в м² (Андрей, 2026-12-22)
+    // Название для менеджера и КП: «Сетка сварная кладочная 50×50×3», «Сетка сварная арматурная 100×100×8 В500С»; ключ подбора — без этих слов
+    if (kind.id === 'mesh') {
+      var type = /арматурн/i.test(line) || /В500/i.test(wireClass || '') ? 'арматурная' : /кладочн/i.test(line) ? 'кладочная' : /дорожн/i.test(line) ? 'дорожная' : '';
+      pos.name = ('Сетка сварная' + (type ? ' ' + type : '') + (zinc ? ' оцинкованная' : '') + ' ' + s.size).trim();
+      if (wireClass) pos.grade = wireClass;
+    }
+    if (kind.id === 'mesh') pos.mesh = s.params ? { a: s.params.a, b: s.params.b, d: s.params.d, kgM2: meshKgPerM2(s.params.a, s.params.b, s.params.d),
+      card: s.card || null, wireClass: wireClass, reinforcing: /арматурн/i.test(line) || /В500/i.test(wireClass || '') } :
+      { a: null, b: null, d: null, kgM2: null, card: null, wireClass: wireClass, reinforcing: false };
     if (s.vgpBySize) pos.vgpBySize = true;
     return pos;
   }

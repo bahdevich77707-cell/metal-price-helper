@@ -19,21 +19,21 @@ describe('статусы строк', () => {
   });
 
   test('металл, которого нет в калькуляторе (сетка кладочная), — «вне расчёта»; вернули в расчёт — «вес не определён», название как в письме', () => {
-    const off = H.evaluate({ text: '3. Сетка кладочная 50х50х4 ГОСТ 23279-2012 — 20 шт' }).rows[0];
+    const off = H.evaluate({ text: '3. Сетка рабица 50х50х4 ГОСТ 23279-2012 — 20 шт' }).rows[0];
     assert.equal(off.status, 'extra'); // Андрей, 2026-12-22: список «вне расчёта», в тоннаж и КП не идёт
     assert.equal(off.statusText, 'вне расчёта');
     assert.equal(off.metal, false);
-    const r = H.evaluate({ text: '3. Сетка кладочная 50х50х4 ГОСТ 23279-2012 — 20 шт', edits: { 0: { keep: '1' } } });
+    const r = H.evaluate({ text: '3. Сетка рабица 50х50х4 ГОСТ 23279-2012 — 20 шт', edits: { 0: { keep: '1' } } });
     const row = r.rows[0];
     assert.equal(row.status, 'noWeight');
     assert.equal(row.statusText, 'вес не определён');
-    assert.equal(row.name, 'Сетка кладочная 50х50х4 ГОСТ 23279-2012'); // размер не переписан на свой лад
+    assert.equal(row.name, 'Сетка рабица 50х50х4 ГОСТ 23279-2012'); // размер не переписан на свой лад
     assert.equal(row.note, 'позиции нет в калькуляторе веса');
     assert.equal(row.qty, 20);
     assert.equal(row.unit, 'шт');
     assert.equal(row.gost, 'ГОСТ 23279-2012');
     assert.equal(row.tons, null);
-    assert.equal(row.mcLink.copy, 'Сетка кладочная 50х50х4 ГОСТ 23279-2012');
+    assert.equal(row.mcLink.copy, 'Сетка рабица 50х50х4 ГОСТ 23279-2012');
     assert.ok(r.warnings.includes('Тоннаж неполный (нет веса у 1 поз.), ставка доставки может измениться'));
   });
 
@@ -73,7 +73,7 @@ describe('статусы строк', () => {
 
 // Двутавр 20 по ГОСТ 8239-89 — 21,0 кг/м: 714,286 м — 15 т
 const BEAM = 'Двутавр 20 — 714,286 м';
-const MESH = 'Сетка кладочная 50х50х4 — 20 шт';
+const MESH = 'Сетка рабица 50х50х4 — 20 шт';
 const key = (text, i = 0) => H.evaluate({ text }).rows[i].key;
 
 describe('ручной вес', () => {
@@ -253,17 +253,17 @@ describe('ручной вес и расчёт рядом', () => {
   });
 
   test('откуда вес: расчёт, письмо, вручную или веса нет', () => {
-    const r = H.evaluate({ text: 'Двутавр 30Б2 — 24 м\nДвутавр 30Б2 — 2 т\nСетка кладочная 50х50х4 — 20 шт\nБетон М300 — 5 м3' });
+    const r = H.evaluate({ text: 'Двутавр 30Б2 — 24 м\nДвутавр 30Б2 — 2 т\nСетка рабица 50х50х4 — 20 шт\nБетон М300 — 5 м3' });
     assert.deepEqual(r.rows.map((x) => x.weightSource), ['calc', 'letter', null, null]);
   });
 });
 
 describe('что можно править у строки', () => {
   test('металл или нет, есть ли у позиции длина хлыста и что показать в поле длины', () => {
-    const r = H.evaluate({ text: 'Труба профильная 120*80*5 (6-12м) — 18 м\nЛист 16 мм 1,5×3 — 4 шт\nСетка кладочная 50х50х4 — 20 шт\nБетон М300 — 5 м3', edits: { 2: { keep: '1' } } });
+    const r = H.evaluate({ text: 'Труба профильная 120*80*5 (6-12м) — 18 м\nЛист 16 мм 1,5×3 — 4 шт\nСетка рабица 50х50х4 — 20 шт\nБетон М300 — 5 м3', edits: { 2: { keep: '1' } } });
     assert.deepEqual(r.rows.map((x) => [x.metal, x.lengthEditable, x.lengthInput]),
       [[true, true, '6–12'], [true, false, ''], [true, false, ''], [false, false, '']]);
-    assert.deepEqual(r.units, ['м', 'шт', 'лист', 'т']);
+    assert.deepEqual(r.units, ['м', 'м²', 'шт', 'лист', 'т']);
   });
 });
 

@@ -9,9 +9,9 @@
   var isNode = typeof module !== 'undefined' && module.exports;
   // Названия видов — как в parse-core (KINDS); двутавр менеджеры зовут балкой
   var NAMES = { 'rebar-smooth': 'Арматура А240 (гладкая)', sheet: 'Лист', pipe: 'Труба', 'pipe-prof': 'Труба профильная', vgp: 'Труба ВГП', beam: 'Балка (двутавр)',
-    channel: 'Швеллер', angle: 'Уголок', rebar: 'Арматура А500 (рифлёная)', round: 'Круг', square: 'Квадрат', hex: 'Шестигранник', strip: 'Полоса' };
+    channel: 'Швеллер', angle: 'Уголок', rebar: 'Арматура А500 (рифлёная)', round: 'Круг', square: 'Квадрат', hex: 'Шестигранник', strip: 'Полоса', mesh: 'Сетка сварная (цена за м²)' };
   // Порядок кнопок видов, которых нет в СП (как разделы прайса МС)
-  var KIND_ORDER = ['sheet', 'pipe', 'pipe-prof', 'vgp', 'rebar', 'rebar-smooth', 'angle', 'channel', 'beam', 'round', 'square', 'hex', 'strip'];
+  var KIND_ORDER = ['sheet', 'pipe', 'pipe-prof', 'vgp', 'rebar', 'rebar-smooth', 'angle', 'channel', 'beam', 'round', 'square', 'hex', 'strip', 'mesh'];
 
   // Вид для кнопок: арматура делится на рифлёную (А500С, А400, А3, без класса — рядовая А500) и гладкую (А1, А240) —
   // Андрей 2026-12-19: в СП была только гладкая А1, и рифлёной из МС не было видно
@@ -36,7 +36,9 @@
     return { name: x.name || x.text || '', text: x.text || '', grade: x.grade || null, cut: x.cut || null, special: x.special || null,
       tons: x.tons === undefined ? null : x.tons, price: x.price === undefined ? null : x.price, priceNote: x.priceNote || null,
       // Для кнопки «В заявку»: строка заявки без количества и id варианта (как HelperCore itemId) — выбрать именно это предложение
-      line: [x.name || x.text || '', x.grade || ''].join(' ').trim(),
+      line: [x.name || x.text || '', x.grade || '', x.meshClass || ''].join(' ').trim(),
+      // Сетка (Андрей, 2026-12-22): цена в прайсе за м², в заявку идёт в м²; price остаётся ₽/т по массе 1 м² — по нему считается вход
+      unit: x.kind === 'mesh' ? 'м²' : 'т', priceM2: x.priceM2 || null, kgM2: x.kgM2 || null, width: x.width || null,
       variantId: s.fileId && x.fileIdx !== undefined ? s.fileId + ':' + x.fileIdx : null,
       // idx — номер позиции в offers (или в mc у строк МС): по нему страница берёт вход и цену МС из DealsCore
       idx: i, mc: !!mc, supplier: s.label || (mc ? 'Прайс МС' : 'СП'), date: s.date || null, expired: !!s.expired,

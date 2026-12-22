@@ -371,6 +371,17 @@
     return ig === wg ? [] : ['марка ' + (item.grade || ORDINARY[ig]) + ' вместо ' + wantName];
   }
 
+  // Сетка: арматурная (проволока В500С) и кладочная — разные товары по цене; заявка на одну не берёт цену другой
+  function meshDiffs(want, item) {
+    var r = !!(want.mesh && want.mesh.reinforcing), ir = !!item.meshClass;
+    return r === ir ? [] : [ir ? 'арматурная сетка (проволока В500С), в заявке — кладочная' : 'сетка без класса В500С, в заявке — арматурная'];
+  }
+
+  /** Ширины карты из позиции прайса: «380; 500» → [380, 500] */
+  function meshWidths(item) {
+    return String(item.width || '').split(';').map(function (x) { return parseFloat(x); }).filter(function (x) { return x > 0; });
+  }
+
   /** Строка заявки ↔ позиция СП или прайса → { level: 'match'|'similar'|null, diffs, assumedGrade, cutUnknown, onlyCut }.
       onlyCut — отличается только раскрой листа (cutUnknown — у позиции раскрой не указан): так findFor отличает
       альтернативный раскрой и ценовой ориентир от прочего «похожего» */
@@ -394,7 +405,9 @@
     if (!iv && stainlessSheet && STAINLESS_RIFLED.test(String(item.grade || '') + ' ' + String(item.text || ''))) iv = 'rifled';
     if (iv !== w.variant) diffs.push(variantDiff(want.kind, w.variant, iv, offer));
     var out = { assumedGrade: null, cutUnknown: false, finishOpen: false };
-    diffs = diffs.concat(gradeDiffs(w, want, item, offer, out));
+    // У сварной сетки нет марки стали: «Ст3» не подставляем; вместо неё — кладочная или арматурная (В500С)
+    if (/^mesh/.test(w.base)) diffs = diffs.concat(meshDiffs(want, item));
+    else diffs = diffs.concat(gradeDiffs(w, want, item, offer, out));
     if (out.hidden) return none;
     if (stainlessSheet) diffs = diffs.concat(stainlessDiffs(want, item, out));
     var cutList = [];
@@ -531,6 +544,20 @@
     res.ntpz.sort(byPrice);
     offerMatches.sort(byPrice);
     mcMatches.sort(byPrice);
+    // Сетка: ширина карты названа — берём строки прайса с этой шириной (если такие есть); не названа — все ширины, цена средняя, подсказка «уточните»
+    var meshHint = null;
+    if (want.mesh && mcMatches.length) {
+      var wMm = want.mesh.card ? Math.round(want.mesh.card.w * 1000) : null;
+      var byWidth = wMm ? mcMatches.filter(function (i) { return meshWidths(i).indexOf(wMm) >= 0; }) : [];
+      if (wMm && byWidth.length) mcMatches = byWidth;
+      var all = {}; mcMatches.forEach(function (i) { meshWidths(i).forEach(function (x) { all[x] = 1; }); });
+      var ws = Object.keys(all).map(Number).sort(function (a, b) { return a - b; });
+      if (wMm && !byWidth.length) meshHint = 'Ширины карты ' + wMm + ' мм в прайсе МС нет — взята цена по другим ширинам (' + ws.join(', ') + ' мм), уточните у снабжения';
+      else if (!wMm && ws.length > 1) {
+        var m2 = mcMatches.map(function (i) { return i.priceM2; }).filter(Boolean).sort(function (a, b) { return a - b; });
+        meshHint = 'Ширина карты в заявке не указана — в прайсе МС ширины ' + ws.join(', ') + ' мм' + (m2.length ? ', цены ' + m2[0] + '–' + m2[m2.length - 1] + ' ₽/м²' : '') + '; взята средняя, уточните ширину у клиента';
+      }
+    }
     var bySimPrice = function (a, b) { return byPrice(a.item, b.item); };
     res.offer = offerMatches[0] || null;
     res.offerOthers = offerMatches.slice(1);
@@ -562,6 +589,7 @@
     if (want.kind === 'pipe' && wantFacts(want).assumedVariant) hints.push(NO_PIPE_KIND_HINT);
     if (want.seriesAssumed) hints.push(NO_CHANNEL_SERIES_HINT);
     if (want.vgpBySize) hints.push(VGP_BY_SIZE_HINT);
+    if (meshHint) hints.push(meshHint);
     if (finishOpen && (offerMatches.length || mcMatches.length)) hints.push(finishHint(offerMatches.concat(mcMatches)));
     res.hint = hints.length ? hints.join('. ') : null;
     return res;
