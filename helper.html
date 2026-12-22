@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
-<meta name="app-version" content="a3fbb927a1">
+<meta name="app-version" content="c31c17ac14">
 <script src="theme.js?v=b18e2e3c6f"></script>
 <title>Помощник менеджера: вход в РБ — БелСтальИмпорт</title>
 <style>
@@ -80,6 +80,10 @@ textarea:focus, input:focus { outline: 3px solid var(--accent); outline-offset: 
 .rc-tip { position: absolute; top: 0; padding: 4px 8px; border-radius: 6px; background: var(--bg); color: var(--ink); border: 1px solid var(--line);
   font-size: .875rem; white-space: nowrap; pointer-events: none; box-shadow: 0 2px 8px var(--line); }
 .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.guide-link { font-weight: 700; }
+.guide-hint { margin: 0 0 12px; padding: 10px 14px; background: var(--soft); border: 1px solid var(--soft-line); border-radius: 10px; }
+.guide-hint a { color: var(--brand); }
+.help { margin-left: 10px; font-size: .875rem; font-weight: 400; white-space: nowrap; }
 .link-btn { padding: 0; min-height: 44px; font: inherit; color: var(--brand); background: none; border: 0; text-decoration: underline; cursor: pointer; }
 .link-btn:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 .link-btn[hidden] { display: none; }
@@ -305,13 +309,14 @@ footer { padding: 24px 0 40px; }
   <div class="container">
     <img class="logo" src="logo.png" alt="" width="40" height="40">
     <span class="brand">БелСтальИмпорт · помощник менеджера</span>
-    <nav class="nav"><a href="calc.html">Калькулятор веса</a><a href="index.html">О помощнике</a></nav>
+    <nav class="nav"><a class="guide-link" href="guide.html">Инструкция</a><a href="calc.html">Калькулятор веса</a><a href="index.html">О помощнике</a></nav>
     <select class="theme-select" id="theme-select" aria-label="Тема оформления" hidden><option value="light">☀ Светлая</option><option value="dark">☾ Тёмная</option><option value="auto">◐ Как в системе</option></select>
   </div>
 </header>
 
 <main class="container">
   <h1>Вход в РБ по заявке клиента</h1>
+  <p class="guide-hint">Впервые здесь или что-то непонятно? Откройте <a href="guide.html"><strong>инструкцию менеджера</strong></a>: быстрый старт за 7 шагов, карта экрана, разбор строк и ответы на частые вопросы.</p>
   <p class="muted">Вставьте заявку и впишите цены mc.ru — помощник посчитает вход в РБ без НДС, BYN. Курс НБРБ подставляется сам, его можно поменять.
     Понимает все сортаменты калькулятора веса в метрах, штуках, листах и тоннах — вставляйте письмо целиком или таблицу из письма или Word.
     Доставка в Беларусь входит во вход и считается по общему тоннажу заявки.
@@ -335,7 +340,7 @@ footer { padding: 24px 0 40px; }
   </section>
 
   <section class="card">
-    <h2>Позиции</h2>
+    <h2>Позиции <a class="help" href="guide.html#rows" target="_blank" rel="noopener">Как читать →</a></h2>
     <label for="rate">Курс НБРБ, BYN за 100 RUB</label>
     <input class="rate" id="rate" type="text" inputmode="decimal" autocomplete="off" placeholder="например, 3,65" aria-describedby="rate-label">
     <p class="rate-note muted" aria-live="polite"><span id="rate-label"></span>
@@ -367,7 +372,7 @@ footer { padding: 24px 0 40px; }
   </section>
 
   <section class="card total" aria-live="polite">
-    <h2>Итого</h2>
+    <h2>Итого <a class="help" href="guide.html#total" target="_blank" rel="noopener">Что это →</a></h2>
     <dl id="total"></dl>
     <p class="note">Цена ориентировочная — окончательную подтверждает снабжение.</p>
     <div class="actions">
@@ -380,7 +385,7 @@ footer { padding: 24px 0 40px; }
   </section>
 
   <section class="card" id="quote-card" hidden>
-    <h2>КП клиенту</h2>
+    <h2>КП клиенту <a class="help" href="guide.html#quote" target="_blank" rel="noopener">Как собрать →</a></h2>
     <p class="muted">Цена клиенту — вход в РБ (с доставкой) плюс наценка, без НДС, с округлением вверх до 10 BYN за тонну. Наценка — на всю заявку; у позиции можно поставить свою.
       Снимите галочку — позиция не войдёт в КП. Клиент видит только цену продажи: вход и наценка в КП не попадают.
       В печатном КП к цене добавляются НДС 20 % и «всего с НДС» по каждой строке; менеджер в КП не указывается, контакты — компании. Реквизиты
@@ -433,7 +438,7 @@ footer { padding: 24px 0 40px; }
   </details>
 
   <section class="card" id="sources-card">
-    <h2>Источники цен <span class="sources-new" id="sources-new"></span></h2>
+    <h2>Источники цен <span class="sources-new" id="sources-new"></span><a class="help" href="guide.html#sources" target="_blank" rel="noopener">Как обновить →</a></h2>
     <p class="muted"><a href="dynamics.html" target="_blank" rel="noopener">Динамика цен МС</a> — как менялись цены по прайсам МС из папки. <a href="suppliers.html" target="_blank" rel="noopener">Сравнение поставщиков</a> — трубы у МС, НТПЗ, ПСМ и Сарыарки, самые дешёвые подсвечены.</p>
     <p class="muted">Спецпредложения (СП) и прайс Металл Сервиса (МС) лежат в общей папке снабжения на Google Диске. У каждой позиции заявки помощник сначала ищет её в СП, потом в прайсе МС и считает вход по найденной цене. Совпадением считается только та же позиция: марка, раскрой листа, вид трубы; СП без марки — как рядовая сталь, с пометкой.
       Похожее (другой раскрой, аналог марки, другая марка) видно в списке предложений под позицией — в расчёт оно идёт кнопкой «Взять в расчёт».</p>

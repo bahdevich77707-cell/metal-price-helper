@@ -1,0 +1,943 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<script src="theme.js?v=b18e2e3c6f"></script>
+<title>Инструкция менеджера: как работать с помощником — БелСтальИмпорт</title>
+<style>
+:root {
+  --ink: #172F47; --brand: #0271A1; --accent: #0BA7BF; --accent-text: #087A8C;
+  --bg: #FFFFFF; --band: #F2F5F8; --line: rgba(23,47,71,.15); --muted: #4A5D70;
+  --warn: #B42318; --on-brand: #fff; --field-line: rgba(23,47,71,.35); --good: #1B6E3A; --ok-bg: #F2F9F5;
+  --warn-bg: #FDECEA; --soft: #E6F2FB; --soft-line: #B5D3EA; --hint-ink: #5C4300; --hint-bg: #FFF4D6;
+  --shadow: rgba(23,47,71,.12);
+  color-scheme: light;
+}
+/* тёмная тема (theme.js) — только на экране */
+@media screen {
+  :root[data-theme="dark"] {
+    --ink: #E3EAF1; --brand: #58B4E6; --accent: #2BC0D6; --accent-text: #5ED0E0; --bg: #18232E;
+    --band: #0F161D; --line: rgba(227,234,241,.14); --muted: #9DB0C3; --warn: #F97066; --on-brand: #0B1722;
+    --field-line: rgba(227,234,241,.3); --good: #4FC97F; --ok-bg: #16291F; --warn-bg: #3D1C1A;
+    --soft: #15324A; --soft-line: #2C5577; --hint-ink: #F3D27A; --hint-bg: #3A2F12;
+    --shadow: rgba(0,0,0,.5);
+    color-scheme: dark;
+  }
+  :where(:root[data-theme="dark"]) a:not(.btn) { color: var(--brand); }
+}
+.theme-select { width: auto; min-height: 36px; padding: 4px 8px; font: inherit; font-size: .875rem; letter-spacing: 0; color: var(--ink); background: var(--bg); border: 1px solid var(--field-line); border-radius: 8px; cursor: pointer; }
+.theme-select[hidden] { display: none; }
+.theme-select:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+*, *::before, *::after { box-sizing: border-box; }
+html { scroll-behavior: smooth; scroll-padding-top: 76px; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+body {
+  margin: 0; background: var(--band); color: var(--ink);
+  font: 1.0625rem/1.6 system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  -webkit-text-size-adjust: 100%;
+}
+a { color: var(--brand); }
+.container { max-width: 1180px; margin: 0 auto; padding: 0 20px; }
+.site-header { background: var(--bg); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 40; }
+@media (max-width: 960px) { .site-header { position: relative; } html { scroll-padding-top: 64px; } }
+.site-header .container { display: flex; align-items: center; gap: 12px; padding-top: 10px; padding-bottom: 10px; flex-wrap: wrap; }
+.logo { flex: none; }
+.brand { font-weight: 600; }
+.nav { margin-left: auto; display: flex; gap: 16px; flex-wrap: wrap; align-items: center; }
+.progress { position: fixed; left: 0; top: 0; z-index: 70; height: 3px; width: 0; background: var(--accent); transition: width .15s linear; }
+h1 { font-size: clamp(1.75rem, 5vw, 2.75rem); line-height: 1.15; margin: 0 0 12px; overflow-wrap: anywhere; }
+h2 { font-size: 1.5rem; line-height: 1.25; margin: 0 0 14px; }
+h3 { font-size: 1.1875rem; margin: 26px 0 8px; }
+p { margin: 0 0 12px; }
+.muted { color: var(--muted); font-size: .9375rem; }
+.bad { color: var(--warn); font-weight: 600; }
+.good { color: var(--good); font-weight: 600; }
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 10px 20px;
+  font: inherit; font-weight: 600; border-radius: 8px; border: 2px solid var(--brand); text-decoration: none;
+  background: var(--bg); color: var(--brand); cursor: pointer;
+}
+.btn.primary { background: var(--brand); color: var(--on-brand); }
+:where(:root[data-theme="dark"]) a.btn.primary { color: var(--on-brand); }
+.btn:focus-visible, button:focus-visible, summary:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+
+/* ---------- первый экран ---------- */
+.hero { background: var(--bg); border-bottom: 1px solid var(--line); }
+.hero .container { padding-top: 40px; padding-bottom: 36px; display: grid; grid-template-columns: 1.25fr 1fr; gap: 32px; align-items: center; }
+.eyebrow { display: inline-block; font-size: .875rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--accent-text); margin-bottom: 8px; }
+.lead { font-size: 1.1875rem; color: var(--muted); max-width: 40em; }
+.flow { display: grid; gap: 10px; counter-reset: flow; }
+.flow-item { display: flex; gap: 12px; align-items: center; background: var(--soft); border: 1px solid var(--soft-line); border-radius: 12px; padding: 12px 14px; }
+.flow-item::before { counter-increment: flow; content: counter(flow); flex: none; width: 32px; height: 32px; border-radius: 50%; background: var(--brand); color: var(--on-brand); display: grid; place-items: center; font-weight: 700; }
+.flow-item b { display: block; }
+.flow-item span { color: var(--muted); font-size: .9375rem; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 18px 0 22px; }
+.chip { background: var(--band); border: 1px solid var(--line); border-radius: 999px; padding: 4px 12px; font-size: .9375rem; }
+@media (max-width: 860px) { .hero .container { grid-template-columns: 1fr; } }
+
+/* ---------- каркас: оглавление + текст ---------- */
+.layout { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 36px; padding-top: 28px; padding-bottom: 64px; }
+.toc { position: sticky; top: 76px; align-self: start; max-height: calc(100vh - 96px); overflow: auto; font-size: .9375rem; }
+.toc h4 { margin: 0 0 8px; font-size: .8125rem; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+.toc ol { list-style: none; margin: 0; padding: 0; border-left: 2px solid var(--line); }
+.toc a { display: block; padding: 6px 12px; margin-left: -2px; border-left: 2px solid transparent; color: var(--ink); text-decoration: none; }
+.toc a:hover { color: var(--brand); }
+.toc a.on { border-left-color: var(--brand); color: var(--brand); font-weight: 700; background: var(--soft); border-radius: 0 8px 8px 0; }
+.toc .tools { margin-top: 16px; display: grid; gap: 8px; }
+.toc .tools .btn { min-height: 40px; padding: 6px 12px; font-size: .9375rem; }
+@media (max-width: 960px) {
+  .layout { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .toc { position: sticky; top: 0; z-index: 30; max-height: none; margin: 0 -20px 16px; padding: 8px 20px; background: var(--band); border-bottom: 1px solid var(--line); }
+  .toc h4 { display: none; }
+  .toc ol { display: flex; flex-wrap: nowrap; overflow-x: auto; gap: 6px; border: 0; padding-bottom: 2px; scrollbar-width: thin; }
+  .toc a { border: 1px solid var(--line); border-radius: 999px; margin: 0; background: var(--bg); padding: 6px 12px; white-space: nowrap; }
+  .toc a.on { border-color: var(--brand); border-radius: 999px; }
+  .toc .tools { display: none; }
+}
+
+.sec { background: var(--bg); border: 1px solid var(--line); border-radius: 16px; padding: 28px 28px 22px; margin: 0 0 24px; }
+.sec > h2 { display: flex; gap: 12px; align-items: center; }
+.sec > h2 .num { flex: none; width: 36px; height: 36px; border-radius: 10px; background: var(--brand); color: var(--on-brand); display: grid; place-items: center; font-size: 1.0625rem; }
+.sec > h2 .anchor { margin-left: auto; font-size: .875rem; font-weight: 400; text-decoration: none; opacity: .5; }
+.sec > h2 .anchor:hover { opacity: 1; }
+@media (max-width: 640px) { .sec { padding: 20px 16px 14px; border-radius: 12px; } }
+
+/* ---------- блоки внутри разделов ---------- */
+.tip, .warnbox, .okbox { border-radius: 12px; padding: 12px 16px; margin: 16px 0; border: 1px solid transparent; }
+.tip { background: var(--hint-bg); color: var(--hint-ink); border-color: var(--hint-ink); }
+.warnbox { background: var(--warn-bg); border-color: var(--warn); }
+.okbox { background: var(--ok-bg); border-color: var(--good); }
+.tip > b:first-child, .warnbox > b:first-child, .okbox > b:first-child { display: block; margin-bottom: 2px; }
+.tip p:last-child, .warnbox p:last-child, .okbox p:last-child { margin-bottom: 0; }
+kbd { font: inherit; font-size: .875em; padding: 1px 7px; border: 1px solid var(--field-line); border-bottom-width: 2px; border-radius: 6px; background: var(--band); white-space: nowrap; }
+.btn-look { display: inline-block; font-size: .9375rem; font-weight: 600; padding: 2px 10px; border: 2px solid var(--brand); border-radius: 8px; color: var(--brand); background: var(--bg); white-space: nowrap; }
+.btn-look.fill { background: var(--brand); color: var(--on-brand); }
+.tag { display: inline-block; font-size: .8125rem; font-weight: 600; padding: 1px 8px; border-radius: 999px; background: var(--soft); border: 1px solid var(--soft-line); white-space: nowrap; }
+.tag.best { background: var(--ok-bg); border-color: var(--good); color: var(--good); }
+.tag.red { background: var(--warn-bg); border-color: var(--warn); color: var(--warn); }
+.tag.yellow { background: var(--hint-bg); border-color: var(--hint-ink); color: var(--hint-ink); }
+.cols { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+@media (max-width: 760px) { .cols { grid-template-columns: 1fr; } }
+.mini { background: var(--band); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
+.mini h4 { margin: 0 0 6px; font-size: 1rem; }
+.mini p:last-child, .mini ul:last-child { margin-bottom: 0; }
+ul, ol { margin: 0 0 12px; padding-left: 22px; }
+li { margin: 3px 0; }
+.table-wrap { overflow-x: auto; margin: 12px 0 16px; }
+table { width: 100%; border-collapse: collapse; }
+th, td { padding: 9px 12px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+th { font-size: .875rem; background: var(--band); }
+td:first-child { white-space: nowrap; }
+@media (max-width: 640px) {
+  .table-wrap { overflow: visible; }
+  table, tbody, tr, td { display: block; width: 100%; }
+  thead { display: none; }
+  tr { border: 1px solid var(--line); border-radius: 10px; padding: 6px 12px; margin-bottom: 10px; background: var(--band); }
+  td, td:first-child { border: 0; padding: 4px 0; white-space: normal; }
+  td:first-child { font-weight: 700; }
+  td[data-label]:not(:first-child)::before { content: attr(data-label); display: block; font-size: .75rem; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+}
+
+/* шаги быстрого старта */
+.qs { list-style: none; margin: 18px 0 0; padding: 0; display: grid; gap: 12px; counter-reset: qs; }
+.qs > li { counter-increment: qs; display: grid; grid-template-columns: 44px 1fr; gap: 14px; margin: 0; padding: 14px 16px; background: var(--band); border: 1px solid var(--line); border-radius: 12px; }
+.qs > li::before { content: counter(qs); width: 44px; height: 44px; border-radius: 12px; background: var(--brand); color: var(--on-brand); display: grid; place-items: center; font-size: 1.375rem; font-weight: 700; }
+.qs b.t { display: block; font-size: 1.0625rem; }
+.qs p { margin: 2px 0 0; color: var(--muted); font-size: .9688rem; }
+.qs .go { display: inline-block; margin-top: 4px; font-size: .9375rem; }
+
+/* карта экрана */
+.map { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 22px; align-items: start; }
+@media (max-width: 860px) { .map { grid-template-columns: 1fr; } }
+.wire { background: var(--band); border: 2px solid var(--line); border-radius: 14px; padding: 10px; display: grid; gap: 8px; font-size: .8125rem; }
+.wire .bar { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; color: var(--muted); }
+.wire .bar i { margin-left: auto; font-style: normal; color: var(--brand); font-weight: 700; }
+.wb { position: relative; display: block; width: 100%; text-align: left; font: inherit; color: var(--ink); background: var(--bg); border: 2px solid var(--line); border-radius: 10px; padding: 10px 12px 10px 40px; cursor: pointer; transition: border-color .15s, background .15s; }
+.wb:hover, .wb.hl { border-color: var(--brand); background: var(--soft); }
+.wb .pin { position: absolute; left: 8px; top: 8px; width: 24px; height: 24px; border-radius: 50%; background: var(--brand); color: var(--on-brand); display: grid; place-items: center; font-weight: 700; font-size: .8125rem; }
+.wb b { display: block; font-size: .875rem; }
+.wb span { color: var(--muted); }
+.wb .ghost { display: inline-block; border: 1px dashed var(--field-line); border-radius: 6px; padding: 0 8px; margin: 3px 4px 0 0; color: var(--muted); }
+.wb .ghost.p { border-style: solid; border-color: var(--brand); color: var(--brand); font-weight: 600; }
+.wb.dim { padding-top: 7px; padding-bottom: 7px; }
+.legend { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.legend li { margin: 0; display: grid; grid-template-columns: 28px 1fr; gap: 10px; padding: 8px 10px; border: 1px solid transparent; border-radius: 10px; }
+.legend li.hl { background: var(--soft); border-color: var(--soft-line); }
+.legend .pin { width: 28px; height: 28px; border-radius: 50%; background: var(--brand); color: var(--on-brand); display: grid; place-items: center; font-weight: 700; font-size: .875rem; }
+.legend b { display: block; line-height: 1.3; }
+.legend span { color: var(--muted); font-size: .9375rem; }
+.legend a { font-size: .9375rem; }
+
+/* разбор строки позиции */
+.rowdemo { border: 2px solid var(--line); border-radius: 12px; background: var(--bg); padding: 14px; margin: 14px 0; display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.2fr); gap: 14px; font-size: .9375rem; }
+.rowdemo .cell { position: relative; border: 1px dashed var(--field-line); border-radius: 8px; padding: 22px 10px 8px; min-width: 0; }
+.rowdemo .cell > .pin { position: absolute; left: -9px; top: -11px; width: 24px; height: 24px; border-radius: 50%; background: var(--accent); color: var(--bg); display: grid; place-items: center; font-weight: 700; font-size: .8125rem; }
+.rowdemo .cell > .pin.l { background: var(--brand); color: var(--on-brand); }
+.rowdemo .field { display: inline-block; border: 1px solid var(--field-line); border-radius: 6px; padding: 1px 8px; background: var(--band); }
+.rowdemo .src { display: block; color: var(--muted); font-size: .8125rem; margin-top: 4px; }
+.rowdemo .full { grid-column: 1 / -1; }
+.rowdemo .vbar { border: 1px solid var(--soft-line); background: var(--soft); border-radius: 8px; padding: 6px 10px; }
+@media (max-width: 760px) { .rowdemo { grid-template-columns: 1fr 1fr; } }
+.rowkey { list-style: none; padding: 0; margin: 0 0 12px; display: grid; gap: 6px; counter-reset: rk; }
+.rowkey li { display: grid; grid-template-columns: 26px 1fr; gap: 10px; margin: 0; }
+.rowkey li::before { counter-increment: rk; content: counter(rk, upper-alpha); width: 24px; height: 24px; border-radius: 50%; background: var(--accent); color: var(--bg); display: grid; place-items: center; font-weight: 700; font-size: .8125rem; margin-top: 2px; }
+
+/* формула и тренажёр */
+.formula { display: flex; flex-wrap: wrap; align-items: stretch; gap: 8px; margin: 14px 0; }
+.fbox { flex: 1 1 130px; background: var(--soft); border: 1px solid var(--soft-line); border-radius: 12px; padding: 10px 12px; text-align: center; }
+.fbox b { display: block; font-size: 1.0625rem; }
+.fbox span { font-size: .8125rem; color: var(--muted); }
+.fop { align-self: center; font-size: 1.5rem; font-weight: 700; color: var(--accent-text); }
+.sim { background: var(--band); border: 1px solid var(--line); border-radius: 14px; padding: 18px; margin: 18px 0; }
+.sim h3 { margin: 0 0 4px; }
+.sim-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin: 14px 0; }
+.sim label { display: block; font-size: .875rem; font-weight: 600; margin-bottom: 4px; }
+.sim input[type="text"] { width: 100%; min-height: 44px; padding: 6px 10px; font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--field-line); border-radius: 8px; }
+.sim-out { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+.stat { background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
+.stat small { display: block; color: var(--muted); font-size: .8125rem; }
+.stat b { font-size: 1.375rem; font-variant-numeric: tabular-nums; }
+.stat.main { border-color: var(--brand); background: var(--soft); }
+.sim-steps { margin: 14px 0 0; padding: 0; list-style: none; font-variant-numeric: tabular-nums; font-size: .9375rem; }
+.sim-steps li { padding: 4px 0; border-bottom: 1px dashed var(--line); margin: 0; }
+.sim-steps li:last-child { border: 0; }
+
+/* вопросы и ответы */
+.faq-search { width: 100%; min-height: 48px; padding: 8px 14px; font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--field-line); border-radius: 10px; margin-bottom: 12px; }
+details.q { border: 1px solid var(--line); border-radius: 12px; margin: 8px 0; background: var(--bg); }
+details.q > summary { cursor: pointer; padding: 12px 16px; font-weight: 600; list-style: none; display: flex; gap: 10px; align-items: center; }
+details.q > summary::-webkit-details-marker { display: none; }
+details.q > summary::after { content: "+"; margin-left: auto; font-size: 1.375rem; color: var(--brand); line-height: 1; }
+details.q[open] > summary::after { content: "−"; }
+details.q[open] { border-color: var(--brand); }
+details.q > div { padding: 0 16px 12px; }
+details.q[hidden], .hide { display: none; }
+#faq-empty { display: none; }
+
+/* проверка себя */
+.quiz-q { border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; margin: 12px 0; background: var(--band); }
+.quiz-q > b { display: block; margin-bottom: 8px; }
+.opt { display: block; width: 100%; text-align: left; font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--field-line); border-radius: 8px; padding: 8px 12px; margin: 6px 0; cursor: pointer; }
+.opt:hover { border-color: var(--brand); }
+.opt.right { border-color: var(--good); background: var(--ok-bg); }
+.opt.wrong { border-color: var(--warn); background: var(--warn-bg); }
+.quiz-q .why { display: none; margin-top: 6px; font-size: .9375rem; color: var(--muted); }
+.quiz-q.done .why { display: block; }
+.score { font-weight: 700; }
+
+.example { background: var(--band); border: 1px solid var(--line); border-radius: 12px; padding: 12px 16px; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: .875rem; white-space: pre-wrap; overflow-x: auto; margin: 8px 0; }
+.toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 10px 18px; border-radius: 10px; font-size: .9375rem; opacity: 0; pointer-events: none; transition: opacity .2s; z-index: 60; }
+.toast.on { opacity: 1; }
+footer { padding: 8px 20px 48px; }
+.totop { position: fixed; right: 18px; bottom: 18px; z-index: 45; width: 46px; height: 46px; border-radius: 50%; border: 2px solid var(--brand); background: var(--bg); color: var(--brand); font-size: 1.25rem; cursor: pointer; box-shadow: 0 4px 12px var(--shadow); display: none; }
+.totop.on { display: block; }
+
+@media print {
+  .site-header, .toc, .totop, .toast, .hero .actions, .sim, .faq-search, .quiz { display: none; }
+  body { background: #fff; color: #000; font-size: 11pt; }
+  .layout { display: block; padding: 0; }
+  .sec { border: 0; padding: 0; margin-bottom: 18pt; break-inside: auto; }
+  details.q > div { display: block; }
+  details.q { break-inside: avoid; }
+  .hero .container { display: block; padding: 0 0 12pt; }
+  a { color: #000; text-decoration: none; }
+}
+</style>
+</head>
+<body>
+<header class="site-header">
+  <div class="container">
+    <img class="logo" src="logo.png" alt="" width="40" height="40">
+    <span class="brand">БелСтальИмпорт · инструкция менеджера</span>
+    <nav class="nav"><a href="helper.html">Помощник менеджера</a><a href="calc.html">Калькулятор веса</a><a href="index.html">О помощнике</a>
+      <select class="theme-select" id="theme-select" aria-label="Тема оформления" hidden><option value="light">☀ Светлая</option><option value="dark">☾ Тёмная</option><option value="auto">◐ Как в системе</option></select></nav>
+  </div>
+  <div class="progress" id="progress" aria-hidden="true"></div>
+</header>
+
+<section class="hero">
+  <div class="container">
+    <div>
+      <span class="eyebrow">Инструкция менеджера · 10 минут чтения</span>
+      <h1>От письма клиента до КП — за несколько минут</h1>
+      <p class="lead">Помощник сам разбирает заявку, находит цену в спецпредложениях и прайсе Металл Сервиса, считает вход в РБ и собирает коммерческое предложение. Здесь — как этим пользоваться и как проверить, что цифры можно отдавать клиенту.</p>
+      <div class="chips">
+        <span class="chip">Работает в браузере</span>
+        <span class="chip">Заявка остаётся на вашем компьютере</span>
+        <span class="chip">Цена — ориентир, подтверждает снабжение</span>
+      </div>
+      <div class="actions">
+        <a class="btn primary" href="#start">Начать с быстрого старта ↓</a>
+        <a class="btn" href="helper.html">Открыть помощника</a>
+        <a class="btn" href="#train">Потренироваться</a>
+      </div>
+    </div>
+    <div class="flow" aria-label="Как это работает">
+      <div class="flow-item"><div><b>Вы вставляете заявку</b><span>текстом, таблицей, файлом или скриншотом</span></div></div>
+      <div class="flow-item"><div><b>Помощник разбирает её по позициям</b><span>отделяет металл от остального, понимает размеры и марки</span></div></div>
+      <div class="flow-item"><div><b>Подбирает цену и считает вход в РБ</b><span>цена + курс НБРБ + доставка, без НДС</span></div></div>
+      <div class="flow-item"><div><b>Вы собираете КП и отправляете PDF</b><span>наценка, срок, реквизиты — и готово</span></div></div>
+    </div>
+  </div>
+</section>
+
+<div class="container layout">
+  <aside class="toc" aria-label="Содержание">
+    <h4>Содержание</h4>
+    <ol id="toc">
+      <li><a href="#start">Быстрый старт</a></li>
+      <li><a href="#map">Карта экрана</a></li>
+      <li><a href="#request">Заявка и разбор</a></li>
+      <li><a href="#rows">Строка позиции</a></li>
+      <li><a href="#price">Откуда цена</a></li>
+      <li><a href="#math">Как считается вход</a></li>
+      <li><a href="#total">Итого и копирование</a></li>
+      <li><a href="#quote">КП клиенту</a></li>
+      <li><a href="#history">История заявок</a></li>
+      <li><a href="#sources">Источники цен</a></li>
+      <li><a href="#pages">Другие страницы</a></li>
+      <li><a href="#legend">Метки и цвета</a></li>
+      <li><a href="#faq">Если что-то не так</a></li>
+      <li><a href="#train">Тренировка</a></li>
+      <li><a href="#rules">Памятка</a></li>
+    </ol>
+    <div class="tools">
+      <a class="btn primary" href="helper.html">Открыть помощника</a>
+      <button class="btn" type="button" id="print">Распечатать инструкцию</button>
+    </div>
+  </aside>
+
+  <main>
+
+<!-- 1 -->
+<section class="sec" id="start">
+  <h2><span class="num">1</span>Быстрый старт: семь шагов <a class="anchor" href="#start" aria-label="Ссылка на раздел">#</a></h2>
+  <p>Если прочитаете только один раздел — читайте этот. Всё остальное — подробности к этим семи шагам.</p>
+  <ol class="qs">
+    <li><div><b class="t">Обновите источники цен</b>
+      <p>Внизу страницы, в блоке «Источники цен», нажмите <span class="btn-look">Войти через Google и обновить</span> и войдите своей рабочей почтой. Помощник скачает свежие спецпредложения и прайс МС из общей папки снабжения. Делается в начале дня и когда помощник просит «обновить источники».</p>
+      <a class="go" href="#sources">Подробнее про источники →</a></div></li>
+    <li><div><b class="t">Вставьте заявку клиента</b>
+      <p>Скопируйте письмо или таблицу в поле «Заявка клиента». Можно перетащить в поле файл Excel, Word, PDF или картинку, а скриншот — вставить через <kbd>Ctrl</kbd>+<kbd>V</kbd>. Имя клиента впишите, если хотите найти заявку в истории.</p>
+      <a class="go" href="#request">Что понимает помощник →</a></div></li>
+    <li><div><b class="t">Нажмите «Разобрать»</b>
+      <p>Помощник разложит заявку по строкам-позициям: металл попадёт в таблицу «Позиции», не металл (бетон, кирпич) будет отмечен серым и в расчёт не пойдёт.</p></div></li>
+    <li><div><b class="t">Проверьте строки</b>
+      <p>Пробегите глазами по каждой позиции: название, размер, количество, тонны. У строк с красной пометкой («Уточните длину», «Вес не определён») нужно что-то поправить руками. Любую ячейку можно править — итог пересчитается сам.</p>
+      <a class="go" href="#rows">Как читать строку →</a></div></li>
+    <li><div><b class="t">Проверьте цены</b>
+      <p>Цена подставляется сама — под полем видно, откуда она и от какой даты. Если на mc.ru цена другая, впишите свою: она главнее. Под позицией можно раскрыть список всех найденных предложений и взять в расчёт другое.</p>
+      <a class="go" href="#price">Откуда берётся цена →</a></div></li>
+    <li><div><b class="t">Посмотрите «Итого» и скопируйте</b>
+      <p>Внизу блока — вход в РБ без НДС в BYN. Кнопка <span class="btn-look">Скопировать</span> кладёт таблицу в буфер: вставляйте в Excel или письмо. Сомневаетесь в цифре — «Показать расчёт по шагам».</p>
+      <a class="go" href="#total">Что в итоге →</a></div></li>
+    <li><div><b class="t">Соберите КП и скачайте PDF</b>
+      <p>Нажмите <span class="btn-look">КП клиенту</span>, задайте наценку, срок, адресата, проверьте строки и нажмите «Скачать КП (PDF)». Клиент видит только цену продажи — вход и наценка в КП не попадают.</p>
+      <a class="go" href="#quote">Как собрать КП →</a></div></li>
+  </ol>
+  <div class="tip"><b>Золотое правило</b><p>Цена помощника — ориентировочная. Окончательную цену подтверждает снабжение. Если в расчёте есть красные предупреждения, не отправляйте КП клиенту, пока не разберётесь с ними или не спросите снабжение.</p></div>
+</section>
+
+<!-- 2 -->
+<section class="sec" id="map">
+  <h2><span class="num">2</span>Карта экрана: что где лежит <a class="anchor" href="#map" aria-label="Ссылка на раздел">#</a></h2>
+  <p>Страница помощника идёт сверху вниз в том же порядке, в каком вы работаете. Наведите курсор на блок схемы (или нажмите на него) — справа подсветится пояснение.</p>
+  <div class="map">
+    <div class="wire" role="group" aria-label="Схема экрана помощника">
+      <div class="bar">БелСтальИмпорт <i>Инструкция · Калькулятор · Тема</i></div>
+      <button class="wb" type="button" data-n="1"><span class="pin">1</span><b>Заявка клиента</b><span>Клиент, поле для письма</span><br><span class="ghost p">Разобрать</span><span class="ghost">Загрузить файл</span><span class="ghost">Новая заявка</span></button>
+      <button class="wb" type="button" data-n="2"><span class="pin">2</span><b>Позиции</b><span>Курс НБРБ ▲▼, откуда везём, таблица позиций с ценами</span><br><span class="ghost">позиция</span><span class="ghost">кол-во</span><span class="ghost">тонны</span><span class="ghost">цена</span><span class="ghost">вход</span><span class="ghost">сумма</span></button>
+      <button class="wb" type="button" data-n="3"><span class="pin">3</span><b>Итого</b><span>Вход в РБ без НДС, предупреждения, расчёт по шагам</span><br><span class="ghost p">Скопировать</span><span class="ghost p">КП клиенту</span></button>
+      <button class="wb" type="button" data-n="4"><span class="pin">4</span><b>КП клиенту</b><span>Наценка, срок, адресат, реквизиты</span><br><span class="ghost p">Скачать КП (PDF)</span></button>
+      <button class="wb dim" type="button" data-n="5"><span class="pin">5</span><b>История заявок ▸</b><span>Последние заявки этого браузера</span></button>
+      <button class="wb" type="button" data-n="6"><span class="pin">6</span><b>Источники цен</b><span>Что загружено и от какой даты</span><br><span class="ghost p">Войти через Google и обновить</span></button>
+      <button class="wb dim" type="button" data-n="7"><span class="pin">7</span><b>Что есть в СП ▸</b><span>Все позиции спецпредложений</span></button>
+      <button class="wb dim" type="button" data-n="8"><span class="pin">8</span><b>Выгодные СП — дешевле прайса МС ▸</b><span>Где СП выгоднее</span></button>
+      <button class="wb dim" type="button" data-n="9"><span class="pin">9</span><b>Полоска внизу экрана</b><span>«В заявке: N позиций» · К заявке и КП ↑</span></button>
+    </div>
+    <ul class="legend" id="map-legend">
+      <li data-n="1"><span class="pin">1</span><div><b>Заявка клиента</b><span>Сюда вставляете письмо, таблицу, скриншот или файл. «Новая заявка» убирает текущую в историю.</span> <a href="#request">Подробнее →</a></div></li>
+      <li data-n="2"><span class="pin">2</span><div><b>Позиции</b><span>Главный рабочий блок: курс, регион, таблица. Здесь правите строки и цены.</span> <a href="#rows">Подробнее →</a></div></li>
+      <li data-n="3"><span class="pin">3</span><div><b>Итого</b><span>Вход в РБ по всей заявке и всё, на что стоит обратить внимание.</span> <a href="#total">Подробнее →</a></div></li>
+      <li data-n="4"><span class="pin">4</span><div><b>КП клиенту</b><span>Появляется по кнопке. Наценка, срок действия, PDF для клиента.</span> <a href="#quote">Подробнее →</a></div></li>
+      <li data-n="5"><span class="pin">5</span><div><b>История заявок</b><span>Хранится в вашем браузере. Можно открыть старую заявку или выгрузить список в Excel.</span> <a href="#history">Подробнее →</a></div></li>
+      <li data-n="6"><span class="pin">6</span><div><b>Источники цен</b><span>Откуда помощник берёт цены и как обновить. Начинайте день отсюда.</span> <a href="#sources">Подробнее →</a></div></li>
+      <li data-n="7"><span class="pin">7</span><div><b>Что есть в СП</b><span>Ответ на вопрос клиента «а лист такой-то у вас есть?» без расчёта заявки.</span> <a href="#pages">Подробнее →</a></div></li>
+      <li data-n="8"><span class="pin">8</span><div><b>Выгодные СП</b><span>Спецпредложения, которые дешевле прайса МС: что предложить клиенту первым.</span> <a href="#pages">Подробнее →</a></div></li>
+      <li data-n="9"><span class="pin">9</span><div><b>Полоска внизу</b><span>Появляется, когда вы добавили позицию из списков СП: показывает, сколько всего в заявке, и возвращает наверх.</span></div></li>
+    </ul>
+  </div>
+  <p class="muted">Вверху справа — переключатель темы (светлая, тёмная, как в системе). Тёмная тема только для экрана: КП всегда печатается светлым.</p>
+</section>
+
+<!-- 3 -->
+<section class="sec" id="request">
+  <h2><span class="num">3</span>Заявка и разбор <a class="anchor" href="#request" aria-label="Ссылка на раздел">#</a></h2>
+  <h3>Что можно загрузить</h3>
+  <div class="cols">
+    <div class="mini"><h4>Текст</h4><p>Письмо целиком, таблица из письма, Word или Excel — копируйте и вставляйте как есть. Колонки таблицы помощник понимает сам.</p></div>
+    <div class="mini"><h4>Файл</h4><p>Excel (.xlsx, .xls), Word (.docx), PDF и картинки (.png, .jpg…). Нажмите «Загрузить файл» или перетащите файл в поле.</p></div>
+    <div class="mini"><h4>Скриншот</h4><p>Нажмите <kbd>Win</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd>, выделите заявку и вставьте в поле через <kbd>Ctrl</kbd>+<kbd>V</kbd>. Текст с картинки помощник распознаёт сам.</p></div>
+    <div class="mini"><h4>Что с приватностью</h4><p>Ничего никуда не отправляется: разбор идёт в вашем браузере, заявка хранится на вашем компьютере.</p></div>
+  </div>
+  <h3>Что понимает помощник</h3>
+  <ul>
+    <li><b>Сортаменты</b> из калькулятора веса: лист, арматура, круг, труба круглая и профильная, балка и двутавр, швеллер, уголок и другие.</li>
+    <li><b>Единицы:</b> метры, штуки, листы, тонны. Если количество дано в штуках или метрах, вес считается по ГОСТу.</li>
+    <li><b>Разные написания одного и того же:</b> «лист», «сталь листовая», «прокат листовой» — одно и то же; «арматура», «арм.», «арматурный прокат» — тоже.</li>
+    <li><b>Марки стали и ГОСТы</b>, в том числе иностранные (Q355D, S355J2, 1.0577): их помощник распознаёт, не подменяет и показывает аналоги с пометкой о степени соответствия.</li>
+    <li><b>Шум из сканов:</b> «З» вместо 3, «О» вместо 0, «‘» вместо «×» и подобное исправляется сам.</li>
+    <li><b>Не металл</b> (бетон, кирпич, пластиковые трубы) отделяется и в расчёт не идёт; металл, которого нет в калькуляторе (сетка, проволока, крепёж), попадает в список без веса.</li>
+  </ul>
+  <div class="tip"><b>Совет</b><p>Если из письма в таблицу попала лишняя строка (шапка письма, подпись), не страшно: она станет серой строкой «не распознано» и в расчёт не пойдёт. Её можно просто удалить кнопкой «Удалить строку».</p></div>
+  <h3>Одна заявка за раз</h3>
+  <p>Текущая заявка сохраняется на вашем устройстве и переживёт обновление страницы. Когда начинаете следующую, нажмите <span class="btn-look">Новая заявка</span>: прежняя уйдёт в историю, а запомненные цены останутся.</p>
+</section>
+
+<!-- 4 -->
+<section class="sec" id="rows">
+  <h2><span class="num">4</span>Как читать строку позиции <a class="anchor" href="#rows" aria-label="Ссылка на раздел">#</a></h2>
+  <p>Каждая позиция — одна карточка в таблице. Вот из чего она состоит (цифры в примере условные).</p>
+  <div class="rowdemo" aria-label="Пример строки позиции">
+    <div class="cell"><span class="pin">A</span><b>3. Двутавр 30Б2</b><br><span class="field">Двутавр 30Б2</span><span class="src">С245 · ГОСТ 27772-2021</span><span class="src">Письмо: Двутавр 30Б2 (12м) С245 … м 24</span></div>
+    <div class="cell"><span class="pin">B</span>Количество<br><span class="field">24</span> <span class="field">м</span><br><span class="src">хлыст, м <span class="field">12</span></span></div>
+    <div class="cell"><span class="pin">C</span>Тонны<br><span class="field">1,056</span><span class="src">из письма / вписан вручную</span></div>
+    <div class="cell"><span class="pin">D</span>Цена, ₽/т с НДС<br><span class="field">78 400</span><span class="src">СП, 18.12 · <span class="bad">цена устарела</span></span><span class="src"><b style="color:var(--brand)">Найти на mc.ru</b></span></div>
+    <div class="cell full"><span class="pin">E</span>Вход, BYN/т и Сумма, BYN — считаются сами по формуле из раздела «Как считается вход».</div>
+    <div class="cell full"><span class="pin">F</span><div class="vbar">▾ 3 предложения · в расчёте: СП — самая выгодная. Раскройте список, чтобы увидеть остальные.</div></div>
+  </div>
+  <ul class="rowkey">
+    <li><div><b>Позиция и статус.</b> Если со строкой что-то не так, рядом появится статус (красный или жёлтый ярлык, расшифровка ниже); у чистой строки его нет. Название можно переписать: если помощник ошибся, впишите правильное, например «Двутавр 30Б2», и строка пересчитается. Ниже — марка, ГОСТ и серая строка «Письмо: …», то, из чего позиция получена: всегда можно сверить с оригиналом.</div></li>
+    <li><div><b>Количество и единица.</b> Поправьте цифру или выберите другую единицу (м, шт, т, лист…). Для проката мерной длины появляется поле «хлыст, м».</div></li>
+    <li><div><b>Тонны.</b> Считаются из количества. Если нужно, впишите тонны вручную: под полем появится «вписан вручную» и ссылка «Вернуть расчёт».</div></li>
+    <li><div><b>Цена.</b> Подставляется сама. Под полем: источник и дата, пометка «устарела», если прайсу больше <span data-cfg="priceStaleDays">7</span> дней. Кнопка «Найти на mc.ru» открывает сайт и копирует название позиции — вставьте его в поиск.</div></li>
+    <li><div><b>Вход и сумма.</b> Только чтение. Если вместо цифр прочерк — не хватает цены, курса или тонн.</div></li>
+    <li><div><b>Все предложения.</b> Выпадающий список под позицией. Здесь выбираете, какую цену взять в расчёт. Подробнее в следующем разделе.</div></li>
+  </ul>
+  <h3>Статусы строки</h3>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Статус</th><th>Что значит</th><th>Что делать</th></tr></thead>
+    <tbody>
+      <tr><td>(без статуса)</td><td>Всё понятно, вес посчитан.</td><td>Просто проверьте глазами.</td></tr>
+      <tr><td><span class="tag yellow">Неуверенное сопоставление</span></td><td>Помощник понял строку, но с оговоркой. Оговорка написана серым под названием.</td><td>Сверьте название и размер с письмом. Если верно — оставьте.</td></tr>
+      <tr><td><span class="tag red">Уточните длину</span></td><td>Для расчёта веса нужна длина хлыста, а её в строке нет.</td><td>Впишите «хлыст, м» (обычно 6, 11,7 или 12).</td></tr>
+      <tr><td><span class="tag red">Вес не определён</span></td><td>Не хватает данных, чтобы посчитать тонны.</td><td>Поправьте строку или впишите тонны вручную.</td></tr>
+      <tr><td><span class="tag">Не металл</span></td><td>Бетон, кирпич, пластиковые трубы и т. п.</td><td>Ничего, строка в расчёт не идёт.</td></tr>
+      <tr><td><span class="tag">Не распознано</span></td><td>Помощник не понял строку.</td><td>Если это металл, впишите позицию, например «Лист 10 мм». Если нет, удалите.</td></tr>
+    </tbody>
+  </table></div>
+  <div class="tip"><b>Лишнее — удаляйте</b><p>Кнопка «Удалить строку» убирает позицию из расчёта; передумали — на месте строки есть кнопка «Вернуть». Если одна и та же позиция попала в заявку несколькими строками, помощник предложит объединить их в КП.</p></div>
+</section>
+
+<!-- 5 -->
+<section class="sec" id="price">
+  <h2><span class="num">5</span>Откуда берётся цена <a class="anchor" href="#price" aria-label="Ссылка на раздел">#</a></h2>
+  <p>У каждой позиции помощник ищет цену в таком порядке:</p>
+  <ol>
+    <li><b>Ваша цена.</b> Если вписали цену с mc.ru (цена Москвы, ₽/т с НДС), она главнее всего. Вписанная цена запоминается на этом устройстве и подсказывается в следующей заявке.</li>
+    <li><b>Спецпредложение (СП)</b> из общей папки снабжения.</li>
+    <li><b>Прайс Металл Сервиса (МС)</b> из той же папки.</li>
+  </ol>
+  <p>Совпадением считается только <b>та же</b> позиция: марка, раскрой листа, вид трубы. СП без марки считается рядовой сталью, с пометкой. Похожее (другой раскрой, аналог марки, другая марка) лежит в списке предложений и в расчёт не идёт, пока вы сами этого не решите.</p>
+  <h3>Список предложений под позицией</h3>
+  <p>Раскройте «▾ N предложений»: найденное разложено по группам. В заголовке видно, что сейчас в расчёте.</p>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Группа</th><th>Что это</th><th>В расчёт идёт</th></tr></thead>
+    <tbody>
+      <tr><td>Точные совпадения</td><td>Совпали марка, размер и раскрой.</td><td>Да, самое выгодное автоматически</td></tr>
+      <tr><td>Просроченные спецпредложения</td><td>Срок из шапки СП истёк, но файл остаётся в папке.</td><td>Да, но подтвердите цену у поставщика</td></tr>
+      <tr><td>НТПЗ — альтернатива МС</td><td>Тот же размер у НТПЗ (ntpz.ru). Цены при 100 % предоплате.</td><td>Только по кнопке</td></tr>
+      <tr><td>Поставщики в Беларуси</td><td>ПСМ и Сарыарка: цены в BYN без НДС, самовывоз из Минска, без курса и доставки из РФ.</td><td>Только по кнопке</td></tr>
+      <tr><td>Поставщики в Беларуси — по ТУ</td><td>Дешевле, но по ТУ, а не по ГОСТ.</td><td>Только по кнопке; уточните у клиента</td></tr>
+      <tr><td>Аналоги марки</td><td>Иностранная марка в заявке или у поставщика. Степень соответствия — у предложения.</td><td>Только по кнопке; марку уточните у клиента</td></tr>
+      <tr><td>Альтернативные раскрои</td><td>Отличается только раскрой листа.</td><td>Только по кнопке</td></tr>
+      <tr><td>Ценовые ориентиры</td><td>Раскрой в прайсе не указан.</td><td>Только по кнопке</td></tr>
+      <tr><td>Другие предложения</td><td>Отличаются маркой, видом, покрытием.</td><td>Только по кнопке</td></tr>
+    </tbody>
+  </table></div>
+  <h3>Кнопки выбора</h3>
+  <ul>
+    <li><span class="btn-look">Взять в расчёт</span> — сделать это предложение ценой позиции (в списке появится метка <span class="tag">выбрано вами</span>).</li>
+    <li><span class="btn-look">Вернуть автоматический выбор</span> — отказаться от своего выбора.</li>
+    <li><span class="btn-look">Взять цену МС вместо СП</span> / <span class="btn-look">Вернуть цену СП</span> — когда есть оба и нужно сравнить.</li>
+    <li><span class="btn-look">Выбрать из N предложений</span> — когда точной цены нет, но есть похожие.</li>
+    <li><span class="btn-look">Подтвердить</span> — если цена только «в памяти» от прошлой заявки: принять её как актуальную.</li>
+  </ul>
+  <p>Метки в списке: <span class="tag best">самая выгодная</span> — самая дешёвая цена внутри своей группы; <span class="tag">в расчёте</span> — сейчас идёт в расчёт; <span class="tag">выбрано вами</span> — взято вручную.</p>
+  <div class="warnbox"><b>Когда цене нельзя верить без проверки</b><ul>
+    <li>«Цена устарела» — прайс старше <span data-cfg="priceStaleDays">7</span> дней: проверьте на mc.ru.</li>
+    <li>«Проверьте наличие» — у СП остаток меньше нужного.</li>
+    <li>Жёлтые подсказки про марку, НДС или раскрой — прочитайте их, они объясняют, чем найденное отличается от заявки.</li>
+    <li>«Цены нет» — позиция в сумму не идёт. Уточните цену у снабжения или впишите свою.</li>
+  </ul></div>
+</section>
+
+<!-- 6 -->
+<section class="sec" id="math">
+  <h2><span class="num">6</span>Как считается вход в РБ <a class="anchor" href="#math" aria-label="Ссылка на раздел">#</a></h2>
+  <p>Вход в РБ — это сколько стоит тонна на нашей границе, без НДС Беларуси, в белорусских рублях. Считается за три шага:</p>
+  <div class="formula" aria-label="Формула входа">
+    <div class="fbox"><b>Цена, ₽/т с НДС</b><span>из СП, МС или ваша</span></div>
+    <div class="fop">÷</div>
+    <div class="fbox"><b data-cfg="vatDivisor">1,22</b><span>снять НДС России</span></div>
+    <div class="fop">×</div>
+    <div class="fbox"><b>курс НБРБ</b><span>BYN за 100 RUB ÷ 100</span></div>
+    <div class="fop">+</div>
+    <div class="fbox"><b>доставка</b><span>BYN/т, по общему тоннажу</span></div>
+    <div class="fop">=</div>
+    <div class="fbox"><b>Вход, BYN/т</b><span>× тонны = сумма</span></div>
+  </div>
+  <h3>Курс НБРБ</h3>
+  <p>Курс российского рубля подставляется сам, под полем виден стрелкой ▲/▼ его сдвиг к прошлому другому курсу (если рубль подорожал, подсвечено красным). Нужен свой курс — впишите его в поле, а «Вернуть курс НБРБ» вернёт официальный. «График курса НБРБ» показывает месяц, 3 месяца, полгода и год.</p>
+  <p>Если НБРБ не отвечает, помощник берёт последний сохранённый курс (не старше <span data-cfg="nbrbSavedMaxDays">7</span> дней, с красным предупреждением), а если и такого нет, курс придётся вписать вручную.</p>
+  <h3>Доставка</h3>
+  <p>Ставка зависит от <b>общего тоннажа заявки</b>, а не отдельной позиции, и считается только для региона «Москва и МО». Сейчас:</p>
+  <ul id="delivery-list"><li>от 10 т — 80 BYN/т</li><li>от 5 до 10 т — 160 BYN/т</li><li>меньше 5 т или другой регион — ставки нет: вход считается без доставки, а в «Итого» будет «уточнить у снабжения»</li></ul>
+  <div class="tip"><b>Поэтому тоннаж надо вписать полностью</b><p>Пока у части позиций нет веса, тоннаж «неполный» и ставка может измениться. Помощник предупредит об этом в итоге.</p></div>
+
+  <div class="sim" id="sim">
+    <h3>Попробуйте сами: калькулятор входа и КП</h3>
+    <p class="muted">Условные цифры для тренировки, не прайс. Меняйте поля и смотрите, как меняется результат. Формулы — те же, что у помощника.</p>
+    <div class="sim-grid">
+      <div><label for="s-price">Цена, ₽/т с НДС</label><input id="s-price" type="text" inputmode="decimal" value="82 000" autocomplete="off"></div>
+      <div><label for="s-rate">Курс, BYN за 100 RUB</label><input id="s-rate" type="text" inputmode="decimal" value="3,65" autocomplete="off"></div>
+      <div><label for="s-tons">Тоннаж заявки, т</label><input id="s-tons" type="text" inputmode="decimal" value="12" autocomplete="off"></div>
+      <div><label for="s-mark">Наценка, %</label><input id="s-mark" type="text" inputmode="decimal" value="10" autocomplete="off"></div>
+    </div>
+    <div class="sim-out" aria-live="polite">
+      <div class="stat"><small>Без НДС России, ₽/т</small><b id="o-novat">—</b></div>
+      <div class="stat"><small>В BYN, без доставки</small><b id="o-byn">—</b></div>
+      <div class="stat"><small>Доставка, BYN/т</small><b id="o-deliv">—</b></div>
+      <div class="stat main"><small>Вход в РБ, BYN/т</small><b id="o-entry">—</b></div>
+      <div class="stat"><small>Сумма входа, BYN</small><b id="o-sum">—</b></div>
+      <div class="stat main"><small>Цена клиенту, BYN/т (без НДС)</small><b id="o-client">—</b></div>
+      <div class="stat"><small>Клиенту всего с НДС, BYN</small><b id="o-total">—</b></div>
+    </div>
+    <ul class="sim-steps" id="sim-steps"></ul>
+  </div>
+</section>
+
+<!-- 7 -->
+<section class="sec" id="total">
+  <h2><span class="num">7</span>Итого и копирование <a class="anchor" href="#total" aria-label="Ссылка на раздел">#</a></h2>
+  <p>Блок «Итого» отвечает на три вопроса:</p>
+  <ul>
+    <li><b>Позиций в расчёте</b> — «5 из 7» значит, что у двух позиций нет цены или веса.</li>
+    <li><b>Тоннаж и доставка</b> — какая ставка применена и почему.</li>
+    <li><b>Вход в РБ без НДС</b> — крупная сумма в BYN. Под ней — красные предупреждения (устаревшие цены, нет веса и т. п.).</li>
+  </ul>
+  <div class="cols">
+    <div class="mini"><h4><span class="btn-look">Скопировать</span></h4><p>Кладёт в буфер таблицу позиций для Excel или письма и сводку под ней. После любой правки заявки статус «Скопировано» сбрасывается, потому что цифры уже другие.</p></div>
+    <div class="mini"><h4>Показать расчёт по шагам</h4><p>Раскрывает полный ход расчёта: курс, тоннаж, доставка и по каждой позиции — откуда цена, как снят НДС, как пересчитано в BYN. Сомневаетесь в цифре — смотрите сюда.</p></div>
+  </div>
+  <div class="okbox"><b>Хорошая привычка</b><p>Перед отправкой клиенту один раз откройте «расчёт по шагам» и убедитесь, что курс, тоннаж и источник цены у каждой позиции — те, что вы ожидали.</p></div>
+</section>
+
+<!-- 8 -->
+<section class="sec" id="quote">
+  <h2><span class="num">8</span>КП клиенту <a class="anchor" href="#quote" aria-label="Ссылка на раздел">#</a></h2>
+  <p>Кнопка <span class="btn-look">КП клиенту</span> в блоке «Итого» открывает форму. Цена клиенту — это <b>вход в РБ с доставкой плюс наценка</b>, без НДС, с округлением вверх до <span data-cfg="quoteRoundTo">10</span> BYN за тонну.</p>
+  <h3>Поля формы</h3>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Поле</th><th>Как пользоваться</th></tr></thead>
+    <tbody>
+      <tr><td>Наценка, %</td><td>На всю заявку, по умолчанию <span data-cfg="quoteMarkupPct">10</span>. У отдельной позиции можно поставить свою. Ниже <span data-cfg="quoteMinMarkupPct">10</span> % разрешено, но строка станет красной.</td></tr>
+      <tr><td>Сравнить с ПСМ и Сарыаркой</td><td>Под названием позиции на экране покажет цену ПСМ и Сарыарки и насколько мы дороже или дешевле. Только для вас: в PDF клиенту это не попадает.</td></tr>
+      <tr><td>Действует, дней</td><td>Срок действия КП, по умолчанию <span data-cfg="quoteValidDays">3</span>.</td></tr>
+      <tr><td>№ КП, Кому</td><td>Номер и адресат; идут в шапку и в имя файла.</td></tr>
+      <tr><td>Условия оплаты, Доставка</td><td>Условия оплаты по умолчанию подставлены, правятся. Доставка — выбором из списка, есть вариант «Другое».</td></tr>
+      <tr><td>Реквизиты компании</td><td>УНП, расчётный счёт, банк. Вписываются один раз и хранятся в этом браузере; в заявку и историю не идут.</td></tr>
+      <tr><td>Галочка «В КП»</td><td>Снимите, и позиция в КП не войдёт. Позиция без цены в КП идти не может.</td></tr>
+    </tbody>
+  </table></div>
+  <h3>Как получить PDF</h3>
+  <ol>
+    <li>Нажмите <span class="btn-look fill">Скачать КП (PDF)</span>.</li>
+    <li>В окне печати выберите принтер <b>«Сохранить как PDF»</b> (браузер запомнит выбор).</li>
+    <li>Файл получит имя вида «КП номер клиент дата». Приложите его к письму в Битриксе, The Bat или почте.</li>
+  </ol>
+  <div class="warnbox"><b>Что видит клиент, а что нет</b><p>В КП: название позиции, количество, цена продажи без НДС, НДС <span data-cfg="quoteVatPct">20</span> % и «всего с НДС» по каждой строке; контакты компании. <b>Не попадают:</b> вход, наценка, прибыль, сравнение с ПСМ и Сарыаркой, ваша фамилия.</p></div>
+  <p>Нужно сложить одинаковые позиции из разных строк (разные партии одной марки)? Помощник сам подскажет «Объединить в одну»: тонны сложатся, вход станет средневзвешенным. Вернуть — «Разъединить обратно».</p>
+  <p class="muted">Всё, что вы ввели в КП (наценка, номер, адресат, условия), сохраняется вместе с заявкой и открывается из истории.</p>
+</section>
+
+<!-- 9 -->
+<section class="sec" id="history">
+  <h2><span class="num">9</span>История заявок <a class="anchor" href="#history" aria-label="Ссылка на раздел">#</a></h2>
+  <ul>
+    <li>Хранятся последние <span data-cfg="historyMax">50</span> заявок. История — <b>только в вашем браузере</b>: у каждого менеджера своя, и на другом компьютере её не будет.</li>
+    <li><b>Открыть</b> возвращает заявку с вашими правками, вписанными ценами и курсом. Текущая заявка перед этим сама уходит в историю.</li>
+    <li>Цены СП и МС и курс НБРБ при открытии — <b>сегодняшние</b>, поэтому итог может отличаться от записанного раньше. Это не ошибка.</li>
+    <li><b>Выгрузить в Excel</b> — список заявок таблицей; <b>Очистить историю</b> стирает всё без возможности вернуть.</li>
+  </ul>
+  <div class="tip"><b>Совет</b><p>Заполняйте поле «Клиент» перед «Разобрать»: так заявку легко найти среди пятидесяти.</p></div>
+</section>
+
+<!-- 10 -->
+<section class="sec" id="sources">
+  <h2><span class="num">10</span>Источники цен: вход через Google <a class="anchor" href="#sources" aria-label="Ссылка на раздел">#</a></h2>
+  <p>Спецпредложения и прайс МС лежат в общей папке снабжения на Google Диске. Помощник читает её после входа через Google — только на чтение, ничего не меняет и не удаляет.</p>
+  <h3>Что делать</h3>
+  <ol>
+    <li>В блоке «Источники цен» нажмите <span class="btn-look">Войти через Google и обновить</span>.</li>
+    <li>Выберите рабочую почту, которой Андрей открыл доступ.</li>
+    <li>Дождитесь, пока в списке появятся файлы с датами. Вход действует примерно час; дольше работать можно, но обновить придётся заново.</li>
+  </ol>
+  <p>Загруженное раньше видно сразу и без входа: вход нужен только затем, чтобы подтянуть свежее. Но если с последнего обновления прошло больше <span data-cfg="sourcesStaleHours">12</span> часов, помощник напишет красным: «обновите источники перед расчётом».</p>
+  <h3>Как читать список</h3>
+  <ul>
+    <li><span class="tag best">НОВОЕ</span> — файл появился в папке или изменён за последние <span data-cfg="newFileHours">24</span> рабочих часа. Это то, что стоит посмотреть первым.</li>
+    <li>Красная пометка у файла — он старый или не разобран; в расчёте может не участвовать.</li>
+    <li>Красное «Файлы цен разобраны прежней версией помощника» — нажмите «Войти через Google и обновить»: иначе позиции из них могут не находиться или считаться неверно.</li>
+  </ul>
+  <div class="warnbox"><b>Не входит?</b><p>«Нет доступа к папке» — ваша почта не в списке: напишите Андрею. «Окно закрыто» или «Вход не выполнен» — нажмите кнопку ещё раз и дождитесь окна Google. «Вход устарел» — войдите снова.</p></div>
+</section>
+
+<!-- 11 -->
+<section class="sec" id="pages">
+  <h2><span class="num">11</span>Другие блоки и страницы <a class="anchor" href="#pages" aria-label="Ссылка на раздел">#</a></h2>
+  <div class="cols">
+    <div class="mini"><h4>Что есть в СП</h4>
+      <p>Блок внизу помощника. Все позиции спецпредложений по виду металла: выберите вид («Лист», «Труба»…) и впишите размер, например «6» (лист 6 мм, но не 16). Рядом — цена СП, та же позиция в МС и вход в РБ. Когда клиент спрашивает «а есть ли у вас лист 8?», это самый быстрый ответ. Кнопка «В заявку» кладёт позицию в заявку.</p></div>
+    <div class="mini"><h4>Выгодные СП</h4>
+      <p>Блок внизу помощника. Позиции СП, которые дешевле такой же позиции в МС. По умолчанию скрыто то, что меньше <span data-cfg="dealsMinTons">1</span> т, и выгода меньше <span data-cfg="dealsMinBenefitPct">10</span> %; от <span data-cfg="dealsPriorityTons">3</span> т идут первыми в списке. Фильтры «Остаток от», «Выгода от», «Поставщик» и «показать скрытые» — над таблицей. Выгодное хорошо предлагать клиенту первым.</p></div>
+    <div class="mini"><h4><a href="dynamics.html">Динамика цен МС</a></h4>
+      <p>Отдельная страница: как менялись цены в прайсах Металл Сервиса по группам и позициям. Полезно, чтобы сказать клиенту «берите сейчас» или «подождите».</p></div>
+    <div class="mini"><h4><a href="suppliers.html">Сравнение поставщиков</a></h4>
+      <p>Отдельная страница: трубы у МС, НТПЗ, ПСМ и Сарыарки рядом, самая дешёвая цена подсвечена. У ПСМ и Сарыарки можно купить.</p></div>
+    <div class="mini"><h4><a href="calc.html">Калькулятор веса</a></h4>
+      <p>Отдельная страница: сколько весит прокат по размеру и длине, без заявки и цены. Быстро прикинуть вес для клиента.</p></div>
+    <div class="mini"><h4>Полоска внизу экрана</h4>
+      <p>Когда вы добавили позицию из «Что есть в СП» или «Выгодных СП», внизу появляется полоска «В заявке: N позиций» с кнопкой «К заявке и КП ↑»: она возвращает к таблице.</p></div>
+  </div>
+</section>
+
+<!-- 12 -->
+<section class="sec" id="legend">
+  <h2><span class="num">12</span>Метки и цвета: расшифровка <a class="anchor" href="#legend" aria-label="Ссылка на раздел">#</a></h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Что вы видите</th><th>Что это значит</th></tr></thead>
+    <tbody>
+      <tr><td><span class="bad">Красный текст</span></td><td>Внимание: чего-то не хватает или данные устарели. Красное в «Итого» и у цены прочитайте до отправки КП.</td></tr>
+      <tr><td><span class="tag yellow">Жёлтая подсказка</span></td><td>Пояснение, чем найденное отличается от заявки (марка, НДС, раскрой). Не ошибка, но решение за вами.</td></tr>
+      <tr><td><span class="tag best">самая выгодная</span></td><td>Самая низкая цена среди предложений той же группы.</td></tr>
+      <tr><td><span class="tag">в расчёте</span> / <span class="tag">выбрано вами</span></td><td>Какое предложение сейчас определяет цену позиции: подобранное автоматически или выбранное вручную.</td></tr>
+      <tr><td><span class="tag best">НОВОЕ</span></td><td>Файл появился в общей папке недавно.</td></tr>
+      <tr><td>цена устарела / прайс устарел</td><td>Данным больше <span data-cfg="priceStaleDays">7</span> дней (у ПСМ — больше <span data-cfg="marketStaleDays">3</span>, у НТПЗ — больше <span data-cfg="ntpzStaleDays">3</span>, у Сарыарки — больше <span data-cfg="saryarkaStaleDays">60</span>): проверьте на сайте поставщика.</td></tr>
+      <tr><td>▲ красным у курса</td><td>Рубль подорожал к прошлому другому курсу: вход в BYN вырос.</td></tr>
+      <tr><td>Серая строка «Не идёт в расчёт»</td><td>Не металл, шапка таблицы или лишнее количество без позиции.</td></tr>
+      <tr><td>«в памяти: … Подтвердить»</td><td>Цена из прошлых заявок: проверьте и подтвердите, прежде чем на неё опираться.</td></tr>
+      <tr><td>Красная строка в КП</td><td>Наценка ниже минимальной (<span data-cfg="quoteMinMarkupPct">10</span> %). Разрешено, но подумайте.</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<!-- 13 -->
+<section class="sec" id="faq">
+  <h2><span class="num">13</span>Если что-то не так <a class="anchor" href="#faq" aria-label="Ссылка на раздел">#</a></h2>
+  <input class="faq-search" id="faq-search" type="search" placeholder="Поиск по вопросам: например, «курс» или «цена»" aria-label="Поиск по вопросам" autocomplete="off">
+  <div id="faq-list">
+    <details class="q"><summary>Все цены «нет цены» или «точной цены нет»</summary><div>
+      <p>Сначала проверьте блок «Источники цен»: возможно, вы не входили в Google и файлов нет. Нажмите «Войти через Google и обновить». Если файлы загружены, а цены нет, нужной позиции в СП и прайсе МС просто нет или она отличается марками/раскроем: раскройте «Выбрать из N предложений». Остальное: впишите цену с mc.ru вручную или спросите снабжение.</p></div></details>
+    <details class="q"><summary>Помощник не распознал позицию или понял её неправильно</summary><div>
+      <p>Впишите правильное название прямо в поле позиции («Лист 10 мм», «Двутавр 30Б2», «Арматура 12 А500С») — строка пересчитается. Если строка вообще лишняя, удалите. Серая строка «Письмо: …» поможет сверить с оригиналом.</p></div></details>
+    <details class="q"><summary>Нет курса или написано «НБРБ не ответил»</summary><div>
+      <p>Нажмите «Повторить запрос курса». Если не помогло, помощник возьмёт последний сохранённый курс (не старше <span data-cfg="nbrbSavedMaxDays">7</span> дней); а если и такого нет, впишите курс вручную: он есть на сайте НБРБ (nbrb.by), BYN за 100 RUB. «Вернуть курс НБРБ» возвращает официальный.</p></div></details>
+    <details class="q"><summary>«Вес не определён» или «Уточните длину»</summary><div>
+      <p>Впишите в строку недостающее: «хлыст, м» (обычно 6, 11,7 или 12) либо сразу тонны в поле «Тонны». Если длина написана в письме (например, «12м+нд»), помощник её понимает сам; ручной ввод нужен только когда её нет.</p></div></details>
+    <details class="q"><summary>В «Итого» написано «доставка: уточнить у снабжения»</summary><div>
+      <p>Это значит, что для вашего тоннажа или региона ставки нет (меньше 5 т или не Москва и МО). Вход посчитан без доставки: прибавьте её отдельно после уточнения у снабжения. В КП доставка выбирается отдельным полем.</p></div></details>
+    <details class="q"><summary>Цена не совпадает с mc.ru</summary><div>
+      <p>Помощник берёт цены из файлов в общей папке, а они обновляются снабжением и не всегда сегодняшние. Дата и источник — под полем цены. Если на mc.ru цена другая и вы уверены, впишите её: ваша цена главнее. Если расхождение системное, сообщите Андрею.</p></div></details>
+    <details class="q"><summary>Не входит через Google: «нет доступа к папке», «окно закрыто»</summary><div>
+      <p>«Нет доступа» — вашей почты нет в списке допущенных, напишите Андрею, он добавит. Окно Google закрылось само — нажмите кнопку ещё раз. «Вход устарел» — войдите снова. Блокирует всплывающие окна — разрешите их для этой страницы.</p></div></details>
+    <details class="q"><summary>«Помощник обновился — Обновить страницу»</summary><div>
+      <p>Вышла новая версия. Нажмите «Обновить страницу»: ваша заявка сохранена на устройстве и не пропадёт. Если страница вдруг ведёт себя странно после обновления, нажмите <kbd>Ctrl</kbd>+<kbd>F5</kbd>.</p></div></details>
+    <details class="q"><summary>Пропала заявка или история</summary><div>
+      <p>Заявка и история хранятся в вашем браузере. Они не видны на другом компьютере и в другом браузере, и стираются, если вы очистили данные сайтов или работали в режиме инкогнито. Важные заявки выгружайте кнопкой «Скопировать» или «Выгрузить в Excel».</p></div></details>
+    <details class="q"><summary>Скриншот или PDF разобрались плохо</summary><div>
+      <p>Помощник читает текст с картинки сам, но качество зависит от скана. Если много ошибок, вставьте текст письма (а не картинку) или поправьте строки руками. Чёткий скриншот работает заметно лучше, чем фото с экрана.</p></div></details>
+    <details class="q"><summary>В заявке иностранная марка (Q355D, S355J2…)</summary><div>
+      <p>Помощник не подменяет марку, а показывает российские аналоги в группе «Аналоги марки» с пометкой, насколько они соответствуют. В расчёт они идут только по кнопке. Исходную марку уточните у клиента.</p></div></details>
+    <details class="q"><summary>Одну и ту же позицию надо показать в КП одной строкой</summary><div>
+      <p>В блоке КП у такой позиции есть ссылка «Объединить в одну»: тонны сложатся, вход станет средневзвешенным. «Разъединить обратно» отменяет.</p></div></details>
+    <details class="q"><summary>Что делать, если есть красные предупреждения, а клиент ждёт</summary><div>
+      <p>Отправьте клиенту предварительную цену с пометкой «ориентировочная» и параллельно передайте заявку в снабжение на подтверждение. Не прячьте красное: оно значит, что цену нужно перепроверить.</p></div></details>
+    <p class="muted" id="faq-empty">По вашему запросу ничего не нашлось. Напишите Андрею: возможно, нужно дополнить инструкцию.</p>
+  </div>
+</section>
+
+<!-- 14 -->
+<section class="sec" id="train">
+  <h2><span class="num">14</span>Тренировка: попробуйте на примере <a class="anchor" href="#train" aria-label="Ссылка на раздел">#</a></h2>
+  <ol>
+    <li>Скопируйте тестовую заявку кнопкой ниже.</li>
+    <li>Откройте помощника, вставьте текст в поле «Заявка клиента» и нажмите «Разобрать».</li>
+    <li>Проверьте по списку ниже, что у вас получилось.</li>
+  </ol>
+  <div class="example" id="sample">Добрый день. Просьба предоставить предложение по:
+
+Лист оцинкованный 0,5х1250х2500 мм		10 шт.
+Двутавр 30Б2	(12м) С245 ГОСТ 27772-2021	м	24
+Труба профильная  120*80*5  (6-12м) С245 ГОСТ 27772-2021	м	18
+Бетон В25 	м3	5</div>
+  <div class="actions">
+    <button class="btn primary" type="button" id="copy-sample">Скопировать тестовую заявку</button>
+    <a class="btn" href="helper.html" target="_blank" rel="noopener">Открыть помощника в новой вкладке</a>
+  </div>
+  <h3>Что должно получиться</h3>
+  <ul>
+    <li>Три позиции металла: лист, двутавр и профильная труба. Бетон помечен «Не металл», а вежливое вступление письма («Добрый день…») — серой строкой «Не распознано». Обе строки в расчёт не идут, это нормально.</li>
+    <li>У каждой позиции есть тонны (посчитаны по ГОСТ): примерно 0,12 т, 0,88 т и 0,26 т. Цена подставлена, если источники загружены и такая позиция в них есть.</li>
+    <li>Общий тоннаж — около 1,26 т. Это меньше порога доставки, поэтому в «Итого» будет «уточнить у снабжения»: ставки доставки для такого веса нет. Именно так выглядит маленькая заявка.</li>
+    <li>Под полем курса — курс НБРБ.</li>
+    <li>Попробуйте: впишите свою цену у одной позиции, измените количество, удалите строку, нажмите «Скопировать», откройте «Показать расчёт по шагам».</li>
+    <li>Нажмите «КП клиенту», поставьте наценку и посмотрите, как поменялась цена клиенту.</li>
+  </ul>
+  <p class="muted">Это тренировочная заявка: можно ничего не бояться, потом нажмите «Новая заявка».</p>
+
+  <div class="quiz" id="quiz">
+    <h3>Проверьте себя: пять вопросов</h3>
+    <div class="quiz-q" data-right="1"><b>1. Вы вписали цену с mc.ru, а в СП цена другая. Какая пойдёт в расчёт?</b>
+      <button class="opt" type="button">Цена из СП: она свежее</button>
+      <button class="opt" type="button">Ваша: вписанная цена главнее</button>
+      <button class="opt" type="button">Средняя между ними</button>
+      <div class="why">Верно: порядок такой — ваша цена, затем СП, затем прайс МС.</div></div>
+    <div class="quiz-q" data-right="2"><b>2. Что войдёт в PDF для клиента?</b>
+      <button class="opt" type="button">Вход в РБ и наценка</button>
+      <button class="opt" type="button">Сравнение с ПСМ и Сарыаркой</button>
+      <button class="opt" type="button">Цена продажи без НДС, НДС и «всего с НДС» по каждой строке</button>
+      <div class="why">Вход, наценка, прибыль и сравнение с ПСМ — только для вас, на экране.</div></div>
+    <div class="quiz-q" data-right="0"><b>3. В заявке 3 т металла, регион Москва. Что будет с доставкой?</b>
+      <button class="opt" type="button">Ставки нет: вход считается без доставки, нужно уточнить у снабжения</button>
+      <button class="opt" type="button">Применится ставка 80 BYN/т</button>
+      <button class="opt" type="button">Доставка не нужна</button>
+      <div class="why">Ставка есть от 5 т (по текущим настройкам); меньше — «уточнить у снабжения».</div></div>
+    <div class="quiz-q" data-right="2"><b>4. У позиции красное «Цена устарела». Что делать?</b>
+      <button class="opt" type="button">Ничего, это просто пометка</button>
+      <button class="opt" type="button">Нажать «Новая заявка»</button>
+      <button class="opt" type="button">Проверить цену на mc.ru или у снабжения и при необходимости вписать свою</button>
+      <div class="why">Устаревшая цена могла измениться: сверьте перед отправкой клиенту.</div></div>
+    <div class="quiz-q" data-right="1"><b>5. Вы закрыли вкладку, не нажав «Скопировать». Заявка пропала?</b>
+      <button class="opt" type="button">Да, навсегда</button>
+      <button class="opt" type="button">Нет: она сохранена на этом устройстве, откроется в этом же браузере</button>
+      <button class="opt" type="button">Она ушла в снабжение</button>
+      <div class="why">Заявка хранится в браузере, а в снабжение сама не отправляется. Но на другом компьютере её не будет.</div></div>
+    <p class="score" id="score" aria-live="polite"></p>
+  </div>
+</section>
+
+<!-- 15 -->
+<section class="sec" id="rules">
+  <h2><span class="num">15</span>Памятка: десять правил <a class="anchor" href="#rules" aria-label="Ссылка на раздел">#</a></h2>
+  <ol>
+    <li>Начинайте день с «Войти через Google и обновить».</li>
+    <li>Перед «Разобрать» впишите клиента: заявку будет легко найти.</li>
+    <li>Сверяйте каждую позицию с серой строкой «Письмо: …».</li>
+    <li>Красное исправляйте или объясняйте, но не игнорируйте.</li>
+    <li>Тоннаж должен быть полным, иначе ставка доставки может быть неверной.</li>
+    <li>Цена с mc.ru, которой вы уверены, главнее любой другой.</li>
+    <li>Иностранные марки и аналоги согласовывайте с клиентом.</li>
+    <li>Перед КП откройте «расчёт по шагам» и проверьте курс, тоннаж, источник цены.</li>
+    <li>В PDF проверьте номер, адресат, срок, условия и реквизиты.</li>
+    <li>Цена ориентировочная: окончательную подтверждает снабжение.</li>
+  </ol>
+  <div class="actions">
+    <a class="btn primary" href="helper.html">Открыть помощника</a>
+    <a class="btn" href="#start">К началу инструкции ↑</a>
+  </div>
+  <p class="muted" style="margin-top:14px">Нашли в инструкции неточность или чего-то не хватает? Напишите Андрею: инструкция живая и обновляется вместе с помощником.</p>
+</section>
+
+  </main>
+</div>
+
+<footer class="container muted">БелСтальИмпорт · внутренний пилот · инструкция менеджера.</footer>
+<button class="totop" id="totop" type="button" aria-label="Наверх">↑</button>
+<div class="toast" id="toast" role="status"></div>
+
+<script src="helper-settings.js?v=f33a2b33c6"></script>
+<script>
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var S = window.HelperSettings || {};
+  var fmt = function (x, d) { return x.toLocaleString('ru-RU', { minimumFractionDigits: 0, maximumFractionDigits: d === undefined ? 2 : d }); };
+
+  /* Числа в тексте берутся из настроек помощника: поменяли ставку — инструкция обновилась сама */
+  Array.prototype.forEach.call(document.querySelectorAll('[data-cfg]'), function (el) {
+    var v = S[el.getAttribute('data-cfg')];
+    if (typeof v === 'number') el.textContent = fmt(v, 2);
+  });
+  var dl = $('delivery-list');
+  if (dl && S.deliveryRates && S.deliveryRates.length) {
+    var steps = S.deliveryRates.slice().sort(function (a, b) { return b.fromTons - a.fromTons; });
+    var lines = steps.map(function (s, i) {
+      return '<li>от ' + fmt(s.fromTons) + (i ? ' до ' + fmt(steps[i - 1].fromTons) : '') + ' т — ' + fmt(s.rate) + ' BYN/т</li>';
+    });
+    lines.push('<li>меньше ' + fmt(steps[steps.length - 1].fromTons) + ' т или другой регион — ставки нет: вход считается без доставки, а в «Итого» будет «уточнить у снабжения»</li>');
+    dl.innerHTML = lines.join('');
+  }
+
+  /* Подписи колонок для таблиц-карточек на телефоне */
+  Array.prototype.forEach.call(document.querySelectorAll('table'), function (t) {
+    var heads = Array.prototype.map.call(t.querySelectorAll('thead th'), function (th) { return th.textContent; });
+    Array.prototype.forEach.call(t.querySelectorAll('tbody tr'), function (tr) {
+      if (heads.length > 2) Array.prototype.forEach.call(tr.children, function (td, i) { if (heads[i]) td.setAttribute('data-label', heads[i]); });
+    });
+  });
+
+  /* Тост */
+  var toastTimer;
+  function toast(text) {
+    var t = $('toast'); t.textContent = text; t.classList.add('on');
+    clearTimeout(toastTimer); toastTimer = setTimeout(function () { t.classList.remove('on'); }, 2200);
+  }
+
+  /* Полоса чтения, кнопка «наверх», подсветка текущего раздела в оглавлении */
+  var links = Array.prototype.slice.call(document.querySelectorAll('#toc a'));
+  var secs = links.map(function (a) { return document.getElementById(a.getAttribute('href').slice(1)); });
+  function onScroll() {
+    var h = document.documentElement, max = h.scrollHeight - h.clientHeight;
+    $('progress').style.width = (max > 0 ? Math.min(100, h.scrollTop / max * 100) : 0) + '%';
+    $('totop').classList.toggle('on', h.scrollTop > 800);
+    var cur = 0, line = 120;
+    secs.forEach(function (s, i) { if (s && s.getBoundingClientRect().top <= line) cur = i; });
+    links.forEach(function (a, i) { a.classList.toggle('on', i === cur && h.scrollTop > 300); });
+  }
+  window.addEventListener('scroll', onScroll, { passive: true });
+  window.addEventListener('resize', onScroll);
+  window.addEventListener('load', function () { onScroll(); setTimeout(onScroll, 400); });
+  window.addEventListener('hashchange', function () { setTimeout(onScroll, 100); });
+  onScroll();
+  $('totop').addEventListener('click', function () { window.scrollTo({ top: 0 }); });
+  $('print').addEventListener('click', function () { window.print(); });
+
+  /* Карта экрана: блок схемы ↔ пояснение справа */
+  var wbs = Array.prototype.slice.call(document.querySelectorAll('.wb'));
+  var items = Array.prototype.slice.call(document.querySelectorAll('#map-legend li'));
+  var jump = { 1: 'request', 2: 'rows', 3: 'total', 4: 'quote', 5: 'history', 6: 'sources', 7: 'pages', 8: 'pages', 9: 'pages' };
+  function light(n) {
+    wbs.forEach(function (b) { b.classList.toggle('hl', b.getAttribute('data-n') === n); });
+    items.forEach(function (li) { li.classList.toggle('hl', li.getAttribute('data-n') === n); });
+  }
+  wbs.forEach(function (b) {
+    var n = b.getAttribute('data-n');
+    b.addEventListener('mouseenter', function () { light(n); });
+    b.addEventListener('focus', function () { light(n); });
+    b.addEventListener('click', function () {
+      light(n);
+      var li = document.querySelector('#map-legend li[data-n="' + n + '"]');
+      if (li && window.matchMedia('(max-width: 860px)').matches) li.scrollIntoView({ block: 'center' });
+    });
+  });
+  items.forEach(function (li) {
+    var n = li.getAttribute('data-n');
+    li.addEventListener('mouseenter', function () { light(n); });
+  });
+  document.querySelector('.wire').addEventListener('mouseleave', function () { light(''); });
+
+  /* Тренажёр: те же формулы, что в помощнике (helper-core.js и quote-core.js) */
+  function num(id) {
+    var v = parseFloat($(id).value.replace(/\s/g, '').replace(',', '.'));
+    return isNaN(v) ? null : v;
+  }
+  function deliveryRate(tons) {
+    var st = (S.deliveryRates || []).slice().sort(function (a, b) { return b.fromTons - a.fromTons; });
+    for (var i = 0; i < st.length; i++) if (tons >= st[i].fromTons) return st[i].rate;
+    return null;
+  }
+  function sim() {
+    var price = num('s-price'), rate = num('s-rate'), tons = num('s-tons'), mark = num('s-mark');
+    var out = ['o-novat', 'o-byn', 'o-deliv', 'o-entry', 'o-sum', 'o-client', 'o-total'];
+    var steps = $('sim-steps');
+    out.forEach(function (id) { $(id).textContent = '—'; });
+    steps.innerHTML = '';
+    if (price === null || rate === null || tons === null || price <= 0 || rate <= 0 || tons <= 0) {
+      steps.innerHTML = '<li class="muted">Впишите положительные числа в поля выше.</li>';
+      return;
+    }
+    var div = S.vatDivisor || 1.22, scale = S.rateScale || 100;
+    var novat = price / div, byn = novat * rate / scale, dr = deliveryRate(tons);
+    var entry = byn + (dr || 0), sum = entry * tons;
+    $('o-novat').textContent = fmt(novat, 0);
+    $('o-byn').textContent = fmt(byn, 0);
+    $('o-deliv').textContent = dr === null ? 'ставки нет' : fmt(dr, 0);
+    $('o-entry').textContent = fmt(entry, 0);
+    $('o-sum').textContent = fmt(sum, 0);
+    var li = [
+      'Без НДС России: ' + fmt(price, 0) + ' / ' + fmt(div) + ' = ' + fmt(novat, 0) + ' ₽/т',
+      'В BYN: ' + fmt(novat, 0) + ' × ' + fmt(rate) + ' / ' + scale + ' = ' + fmt(byn, 0) + ' BYN/т',
+      dr === null ? 'Доставка: ставки нет при ' + fmt(tons) + ' т — вход без доставки, уточнить у снабжения'
+        : 'Доставка (по тоннажу ' + fmt(tons) + ' т): ' + fmt(byn, 0) + ' + ' + fmt(dr, 0) + ' = ' + fmt(entry, 0) + ' BYN/т',
+      'Сумма входа: ' + fmt(entry, 0) + ' × ' + fmt(tons) + ' = ' + fmt(sum, 0) + ' BYN'
+    ];
+    if (mark !== null && mark >= 0) {
+      var step = S.quoteRoundTo || 10, entryR = Math.round(entry), raw = Math.round(entryR * (100 + mark) * 1e4) / 1e6;
+      var client = Math.ceil(Math.round(raw / step * 1e6) / 1e6) * step;
+      var csum = Math.round(client * tons * 100) / 100, vat = Math.round(csum * (S.quoteVatPct || 20)) / 100;
+      $('o-client').textContent = fmt(client, 0);
+      $('o-total').textContent = fmt(csum + vat, 0);
+      li.push('Цена клиенту: вход ' + fmt(entryR, 0) + ' + ' + fmt(mark) + ' % = ' + fmt(raw, 2) + ' → вверх до ' + step + ': ' + fmt(client, 0) + ' BYN/т');
+      li.push('Сумма без НДС: ' + fmt(client, 0) + ' × ' + fmt(tons) + ' = ' + fmt(csum, 0) + ' BYN; НДС ' + (S.quoteVatPct || 20) + ' % — ' + fmt(vat, 0) + '; всего ' + fmt(csum + vat, 0) + ' BYN');
+      if (S.quoteMinMarkupPct !== undefined && mark < S.quoteMinMarkupPct) li.push('<span class="bad">Наценка ниже ' + fmt(S.quoteMinMarkupPct) + ' %: в помощнике такая строка станет красной</span>');
+    }
+    steps.innerHTML = li.map(function (t) { return '<li>' + t + '</li>'; }).join('');
+  }
+  ['s-price', 's-rate', 's-tons', 's-mark'].forEach(function (id) { $(id).addEventListener('input', sim); });
+  sim();
+
+  /* Поиск по вопросам */
+  var qs = Array.prototype.slice.call(document.querySelectorAll('#faq-list details.q'));
+  $('faq-search').addEventListener('input', function () {
+    var q = this.value.trim().toLowerCase(), shown = 0;
+    qs.forEach(function (d) {
+      var ok = !q || d.textContent.toLowerCase().indexOf(q) >= 0;
+      d.hidden = !ok; if (ok) shown++;
+      if (q && ok) d.open = true; else if (!q) d.open = false;
+    });
+    $('faq-empty').style.display = shown ? 'none' : 'block';
+  });
+  if (location.hash && document.querySelector('details.q' + location.hash)) document.querySelector('details.q' + location.hash).open = true;
+
+  /* Тестовая заявка в буфер */
+  $('copy-sample').addEventListener('click', function () {
+    var text = $('sample').textContent;
+    var done = function () { toast('Тестовая заявка скопирована: вставьте её в помощника'); };
+    if (navigator.clipboard && window.isSecureContext) {
+      navigator.clipboard.writeText(text).then(done, function () { fallback(text, done); });
+    } else fallback(text, done);
+  });
+  function fallback(text, done) {
+    var t = document.createElement('textarea');
+    t.value = text; t.setAttribute('readonly', ''); t.style.position = 'fixed'; t.style.opacity = '0';
+    document.body.appendChild(t); t.select();
+    try { document.execCommand('copy'); done(); } catch (e) { toast('Не получилось скопировать: выделите текст вручную'); }
+    document.body.removeChild(t);
+  }
+
+  /* Проверка себя */
+  var questions = Array.prototype.slice.call(document.querySelectorAll('.quiz-q')), answered = 0, correct = 0;
+  questions.forEach(function (qEl) {
+    var right = +qEl.getAttribute('data-right'), opts = qEl.querySelectorAll('.opt');
+    Array.prototype.forEach.call(opts, function (btn, i) {
+      btn.addEventListener('click', function () {
+        if (qEl.classList.contains('done')) return;
+        qEl.classList.add('done'); answered++;
+        btn.classList.add(i === right ? 'right' : 'wrong');
+        opts[right].classList.add('right');
+        if (i === right) correct++;
+        if (answered === questions.length) {
+          $('score').textContent = 'Результат: ' + correct + ' из ' + questions.length + '. ' +
+            (correct === questions.length ? 'Отлично, можно работать!' : correct >= 3 ? 'Неплохо. Перечитайте разделы по ошибкам.' : 'Стоит перечитать разделы 5–8 и попробовать ещё раз.');
+        }
+      });
+    });
+  });
+})();
+</script>
+</body>
+</html>

@@ -12,7 +12,7 @@ const hash = (s) => createHash('sha1').update(s).digest('hex').slice(0, 10);
 const HINT = 'запустите node tools/stamp-versions.mjs';
 
 describe('номер версии у файлов', () => {
-  for (const page of ['helper.html', 'calc.html', 'dynamics.html', 'suppliers.html', 'index.html']) {
+  for (const page of ['helper.html', 'calc.html', 'dynamics.html', 'suppliers.html', 'index.html', 'guide.html']) {
     test(page + ': у каждого своего скрипта ?v= — хеш его нынешнего содержимого', () => {
       const srcs = [...read(page).matchAll(/<script[^>]*src="([^"]+)"/g)].map((m) => m[1]);
       assert.ok(srcs.length > 0);
@@ -43,7 +43,7 @@ describe('страница сама берёт новую версию', () => {
 });
 
 describe('страницы без маркеров конфликта слияния', () => {
-  for (const page of ['helper.html', 'calc.html', 'index.html', 'dynamics.html', 'suppliers.html']) {
+  for (const page of ['helper.html', 'calc.html', 'index.html', 'dynamics.html', 'suppliers.html', 'guide.html']) {
     test(page, () => assert.doesNotMatch(read(page), /^(?:<<<<<<<|=======|>>>>>>>)(?: |$)/m, 'в ' + page + ' остались маркеры конфликта'));
   }
 });
