@@ -158,6 +158,37 @@
     return age <= cfg.nbrbSavedMaxDays ? n : null;
   }
 
+  /** Курс НБРБ к прошлому: ответ api.nbrb.by/exrates/rates/dynamics (массив { Date, Cur_OfficialRate } до дня курса nbrb
+      включительно) → изменение к последнему курсу, который отличался от сегодняшнего. На выходные НБРБ курс не меняет:
+      в понедельник сравнение с пятницей, а не «без изменений» к воскресенью. В истории нет дня курса — null (не с чем
+      сверить масштаб: в динамике нет Cur_Scale). dir: 'up' — рубль дороже (вход из РФ дороже), 'down' — дешевле, 'same'. */
+  function rateTrend(resp, nbrb, cfg) {
+    if (!nbrb || !Array.isArray(resp)) return null;
+    var iso = nbrb.date.split('.').reverse().join('-'), days = [];
+    resp.forEach(function (x) {
+      var d = x && /^(\d{4}-\d{2}-\d{2})/.exec(x.Date);
+      if (d && x.Cur_OfficialRate > 0) days.push({ iso: d[1], official: x.Cur_OfficialRate });
+    });
+    days.sort(function (a, b) { return a.iso < b.iso ? -1 : a.iso > b.iso ? 1 : 0; });
+    var today = days.filter(function (x) { return x.iso === iso; })[0];
+    if (!today) return null;
+    var factor = nbrb.rate / today.official, prev = null, since = iso;
+    for (var i = days.length - 1; i >= 0; i--) {
+      if (days[i].iso >= iso) continue;
+      if (days[i].official !== today.official) { prev = days[i]; break; }
+      since = days[i].iso;
+    }
+    var dm = function (d) { return d.slice(8, 10) + '.' + d.slice(5, 7); };
+    if (!prev) return { dir: 'same', text: 'без изменений с ' + dm(since) };
+    var prevRate = Math.round(prev.official * factor * 1e6) / 1e6;
+    var delta = Math.round((nbrb.rate - prevRate) * 1e4) / 1e4;
+    var pct = Math.round((nbrb.rate / prevRate - 1) * 1e4) / 100;
+    var dir = delta > 0 ? 'up' : 'down', sign = dir === 'up' ? '+' : '−';
+    return { dir: dir, delta: delta, pct: pct, prevRate: prevRate, prevDate: dm(prev.iso),
+      text: (dir === 'up' ? '▲ ' : '▼ ') + sign + commaDecimal(Math.abs(delta)) + ' (' + sign + commaDecimal(Math.abs(pct)) + ' %) к '
+        + dm(prev.iso) + ' (' + commaDecimal(prevRate) + ') — рубль ' + (dir === 'up' ? 'дороже' : 'дешевле') };
+  }
+
   function rateFor(state, cfg) {
     var nbrb = nbrbRate(state.nbrb, cfg);
     var status = nbrb ? 'ok' : state.nbrb === 'loading' ? 'loading'
@@ -174,6 +205,8 @@
     var missing = rate !== null ? null : manual ? 'Курс не похож на число — пример: 3,65' : wait || 'Впишите курс НБРБ';
     return { rate: rate, missing: missing, info: {
       source: manual ? 'manual' : nbrb ? 'nbrb' : saved ? 'nbrb-saved' : null, nbrbStatus: status, nbrb: nbrb, saved: saved, label: label,
+      // Курс НБРБ к прошлому (state.nbrbDynamics — ответ НБРБ о динамике как есть); нет ответа — null, строка не видна
+      trend: rateTrend(state.nbrbDynamics, nbrb, cfg),
       // Подпись красная, когда курса нет и ждать нечего, и когда взят сохранённый, а не свежий
       alert: (rate === null && status !== 'loading') || (!manual && !!saved),
       canRestoreNbrb: manual && nbrb !== null,
