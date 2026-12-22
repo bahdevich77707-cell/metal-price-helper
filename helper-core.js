@@ -573,6 +573,9 @@
     if (row.weightSource === 'letter') return 'Вес: ' + t + ' — из письма';
     var kg = numText(round3(row.kg));
     var gost = row.beamGost ? ' (' + row.beamGost + ')' : '';
+    // В м² (сетка, лист): масса 1 м²; сетка в штуках — карта ширина × длина (Андрей, 2026-12-22)
+    if (row.unit === 'м²') return 'Вес: ' + numText(row.qty) + ' м² × ' + kg + ' кг/м² = ' + t + (row.kind === 'mesh' ? ' — по формуле массы сетки' : ' — по толщине листа');
+    if (row.kind === 'mesh' && row.mesh && row.mesh.card) return 'Вес: ' + numText(row.qty) + ' ' + row.unit + ' × ' + numText(row.mesh.card.w) + ' × ' + numText(row.mesh.card.l) + ' м × ' + kg + ' кг/м² = ' + t + ' — по формуле массы сетки';
     if (row.kind === 'sheet') return 'Вес: ' + numText(row.qty) + ' × ' + kg + ' кг за лист = ' + t + ' — по калькулятору веса';
     var qty = numText(row.qty) + ' ' + row.unit;
     if (row.unit === 'м') return 'Вес: ' + qty + ' × ' + kg + ' кг/м = ' + t + ' — по калькулятору веса' + gost;
@@ -582,8 +585,17 @@
 
   /** Шаги входа одной строки — откуда каждая цифра. BYN — до копеек; каждый шаг считается
       от уже округлённого предыдущего, поэтому цифры сходятся. calc — что посчитал evaluate. */
+  /** Сетка: цена и вход показываются за м², расчёт идёт по массе (₽/т-эквивалент) — шаг связывает одно с другим. */
+  function meshStep(calc) {
+    var row = calc.row;
+    if (!row.mesh || !row.mesh.kgM2 || !calc.price || row.priceM2 === null) return null;
+    return 'Сетка — цена и вход за м²: ' + numText(row.priceM2, 2) + ' ₽/м² с НДС (масса 1 м² ' + numText(row.mesh.kgM2, 2) + ' кг → ' + numText(row.price) + ' ₽/т); ' +
+      (row.entryPerM2 === null || row.entryPerM2 === undefined ? 'курса нет — вход не посчитан'
+        : 'вход ' + numText(row.entryPerM2, 2) + ' BYN/м²' + (row.areaM2 !== null && row.areaM2 !== undefined ? ', площадь ' + numText(row.areaM2, 2) + ' м²' : ''));
+  }
+
   function rowSteps(calc, ctx) {
-    return priceSteps(calc, ctx).concat([calc.row.matchHint, calc.row.stockNote, calc.row.expiredNote, calc.row.gradeNote, calc.row.vatNote, calc.row.supplierNote, calc.row.pickNote].filter(Boolean));
+    return priceSteps(calc, ctx).concat([meshStep(calc), calc.row.matchHint, calc.row.stockNote, calc.row.expiredNote, calc.row.gradeNote, calc.row.vatNote, calc.row.supplierNote, calc.row.pickNote].filter(Boolean));
   }
 
   function priceSteps(calc, ctx) {
@@ -695,11 +707,15 @@
       Предупреждения — с «•», а не с «-»: строку с минуса Excel принимает за формулу. */
   function clipboardText(metal, totals, ctx) {
     if (!metal.length) return null;
-    var table = [COPY_HEAD].concat(metal.map(function (row) {
+    // Сетка — в м² (Андрей, 2026-12-22): цена и вход за м², остальное — за тонну; заголовок говорит об этом, только если сетка в таблице есть
+    var hasMesh = metal.some(function (row) { return row.mesh && row.mesh.kgM2; });
+    var head = hasMesh ? COPY_HEAD.map(function (h, i) { return i === 3 ? 'Цена, ₽/т с НДС (сетка — ₽/м²)' : i === 5 ? 'Вход, BYN/т (сетка — BYN/м²)' : h; }) : COPY_HEAD;
+    var table = [head].concat(metal.map(function (row) {
+      var m2 = !!(row.mesh && row.mesh.kgM2);
       return [copyName(row), row.qty === null ? '' : commaDecimal(row.qty) + ' ' + (row.unit || ''), cell(row.tons, 3),
         // Колонка цены — в рублях с НДС: цена в BYN стоит рядом с поставщиком, а не в ней
-        cell(row.currency === 'BYN' ? null : row.price), row.priceInfo ? row.priceInfo.sourceLabel + ', ' + (row.currency === 'BYN' ? commaDecimal(row.price) + ' BYN/т без НДС, ' : '') + row.priceInfo.dateText : '',
-        cell(row.entryPerTon), cell(row.sum)];
+        m2 ? cell(row.priceM2, 2) : cell(row.currency === 'BYN' ? null : row.price), row.priceInfo ? row.priceInfo.sourceLabel + ', ' + (row.currency === 'BYN' ? commaDecimal(row.price) + ' BYN/т без НДС, ' : '') + row.priceInfo.dateText : '',
+        m2 ? cell(row.entryPerM2, 2) : cell(row.entryPerTon), cell(row.sum)];
     }), [['Итого', '', cell(totals.tons, 3), '', '', '', totals.priced ? cell(totals.sum) : '']]);
     var summary = [rateSummary(ctx.rated, ctx.cfg), deliverySummary(ctx.delivery)];
     if (ctx.warnings.length) summary = summary.concat('Предупреждения:', ctx.warnings.map(function (w) { return '• ' + w; }));

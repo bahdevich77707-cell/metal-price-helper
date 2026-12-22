@@ -145,3 +145,38 @@ describe('подбор и расчёт сетки в м²', () => {
     assert.ok(q.rows.every((x) => x.mergeCandidate === null));
   });
 });
+
+describe('«Скопировать» и расчёт по шагам: сетка в м²', () => {
+  const SRC = { type: 'mc', label: 'Прайс МС', date: '2026-12-18', stale: false, fileId: 'f1', fileName: 'metserv.zip', fileUrl: 'https://drive.google.com/open?id=f1' };
+  const mc = M.parseMcPrice(META, 'metizy.xls').items.map((i, n) => Object.assign({}, i, { fileIdx: n, source: SRC }));
+  const ev = (text) => H.evaluate({ text, rate: '3,65', today: '2026-12-22', sources: { offers: [], mc, list: [] } });
+
+  test('в таблице для Excel у сетки цена и вход за м², заголовок это говорит; без сетки заголовок прежний', () => {
+    const r = ev('Сетка кладочная 50х3 0,38х2 — 100 шт\nТруба профильная 80х80х4 — 10 м');
+    const lines = r.copy.split('\n');
+    assert.equal(lines[0], 'Позиция\tКоличество\tТонны\tЦена, ₽/т с НДС (сетка — ₽/м²)\tИсточник цены\tВход, BYN/т (сетка — BYN/м²)\tСумма, BYN');
+    const cols = lines[1].split('\t');
+    assert.equal(cols[0], 'Сетка сварная кладочная 50×50×3');
+    assert.equal(cols[1], '100 шт');
+    assert.equal(cols[3], '79,00', 'цена за м² как в прайсе, с запятой');
+    assert.equal(cols[5], String(r.rows[0].entryPerM2.toFixed(2)).replace('.', ','));
+    assert.equal(cols[6], String(r.rows[0].sum));
+    const plain = H.evaluate({ text: 'Двутавр 30Б2 — 24 м', rate: '3,65' });
+    assert.ok(plain.copy.split('\n')[0].includes('Цена, ₽/т с НДС\t'));
+  });
+
+  test('расчёт по шагам: у сетки есть строка про м² — цена за м², масса, вход за м², площадь', () => {
+    const r = ev('Сетка кладочная 50х3 0,38х2 — 100 шт');
+    const text = r.steps.rows[0].lines.join('\n');
+    assert.match(text, /Сетка — цена и вход за м²: 79,00 ₽\/м² с НДС \(масса 1 м² 2,22 кг → \d[\d\s]* ₽\/т\); вход \d+,\d\d BYN\/м², площадь 76,00 м²/);
+    assert.match(text, /Вес: 100 шт × 0,38 × 2 м × 2,22 кг\/м² = 0,169 т/);
+    assert.ok(!/NaN/.test(text), text);
+  });
+
+  test('вес в шагах у сетки и листа в м² — масса 1 м², без «NaN м»', () => {
+    const mesh = ev('Сетка кладочная 50х50х3 — 100 м2').steps.rows[0].lines.join('\n');
+    assert.match(mesh, /Вес: 100 м² × 2,22 кг\/м² = 0,222 т — по формуле массы сетки/);
+    const sheet = H.evaluate({ text: 'Лист 10 мм 1,5х6 — 100 м2', rate: '3,65' }).steps.rows[0].lines.join('\n');
+    assert.match(sheet, /Вес: 100 м² × 78,5 кг\/м² = 7,850 т — по толщине листа/);
+  });
+});
