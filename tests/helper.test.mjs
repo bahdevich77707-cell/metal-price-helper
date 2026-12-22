@@ -210,7 +210,7 @@ describe('курс НБРБ', () => {
     assert.equal(r.totals.sum, 2116);         // 2 401,38 × 0,881 т = 2 115,62
     assert.deepEqual(r.rateInfo, { source: 'nbrb', nbrbStatus: 'ok',
       nbrb: { rate: 3.6621, text: '3,6621', date: '05.12.2026' }, saved: null,
-      label: 'Курс НБРБ на 05.12.2026', trend: null, alert: false, canRestoreNbrb: false, canRetry: false });
+      label: 'Курс НБРБ на 05.12.2026', trend: null, history: null, alert: false, canRestoreNbrb: false, canRetry: false });
     assert.ok(!r.warnings.some((w) => /курс/i.test(w)));
   });
 

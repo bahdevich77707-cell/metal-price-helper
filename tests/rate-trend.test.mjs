@@ -43,6 +43,27 @@ describe('Курс НБРБ к прошлому', () => {
     assert.deepEqual(trend({ nbrbDynamics: dyn }), { dir: 'same', text: 'без изменений с 20.12' });
   });
 
+  test('график: точки по порядку дат, в BYN за 100 RUB, до дня курса включительно, мин и макс', () => {
+    const later = day('2026-12-23', 3.7);   // курс на завтра уже установлен — в график к сегодняшнему не идёт
+    const h = H.evaluate({ text: '', nbrb: NOW, nbrbDynamics: [later, ...DYN].reverse() }).rateInfo.history;
+    assert.deepEqual(h.points.map((p) => p.date), ['18.12.2026', '19.12.2026', '20.12.2026', '21.12.2026', '22.12.2026']);
+    assert.equal(h.points[4].rate, 3.6565);
+    assert.equal(h.min, 3.6565);
+    assert.equal(h.max, 3.6622);
+  });
+
+  test('график — только за месяц (rateChartDays) до дня курса', () => {
+    const old = day('2026-11-01', 3.5);
+    const h = H.evaluate({ text: '', nbrb: NOW, nbrbDynamics: [old, day('2026-11-22', 3.6), ...DYN] }).rateInfo.history;
+    assert.equal(h.points[0].date, '22.11.2026');
+    assert.equal(h.min, 3.6);
+  });
+
+  test('график: одна точка или нет динамики — графика нет', () => {
+    assert.equal(H.evaluate({ text: '', nbrb: NOW, nbrbDynamics: [DYN[4]] }).rateInfo.history, null);
+    assert.equal(H.evaluate({ text: '', nbrb: NOW }).rateInfo.history, null);
+  });
+
   test('нет динамики, нет дня курса в ней, нет курса НБРБ — строки нет', () => {
     assert.equal(trend({}), null);
     assert.equal(trend({ nbrbDynamics: 'мусор' }), null);
