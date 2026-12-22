@@ -24,9 +24,9 @@ describe('строка шапки таблицы', () => {
     assert.equal(rows[2].tons, 8.466);
   });
 
-  test('кусок двухэтажной шапки «вес, тн» — тоже шапка; мусор распознавания «== — ~~» — по-прежнему «не распознано»', () => {
+  test('кусок двухэтажной шапки «вес, тн» — тоже шапка; мусор распознавания «== — ~~» — текст письма, а не шапка', () => {
     assert.equal(H.evaluate({ text: 'вес, тн', rate: '3,65' }).rows[0].status, 'header');
-    assert.equal(H.evaluate({ text: '== — ~~', rate: '3,65' }).rows[0].status, 'unrecognized');
+    assert.equal(H.evaluate({ text: '== — ~~', rate: '3,65' }).rows[0].status, 'text');
   });
 });
 

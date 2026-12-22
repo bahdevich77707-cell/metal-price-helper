@@ -278,6 +278,6 @@ describe('helper.html: КП скачивается файлом', () => {
 
 describe('helper.html: шапка таблицы скрыта', () => {
   test('список позиций рисуется без строк шапки', () => {
-    assert.match(html, /r\.rows\.filter\(function \(row\) \{ return row\.status !== 'header'; \}\)/);
+    assert.match(html, /r\.rows\.filter\(function \(row\) \{ return row\.status !== 'header' && row\.status !== 'text'; \}\)/);
   });
 });

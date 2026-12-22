@@ -11,7 +11,7 @@ const letter = (name) => readFileSync(new URL(`./letters/${name}.txt`, import.me
 
 // Что менеджер видит в строке: позиция, длина хлыста, количество, единица, тонны, марка, ГОСТ
 const view = (row) => [row.name, row.lengthText, row.qty, row.unit, row.tons, row.grade, row.gost];
-const positions = (r) => r.rows.filter((row) => row.status !== 'unrecognized' && row.status !== 'header'); // шапка таблицы — свой статус (Андрей, 2026-12-18)
+const positions = (r) => r.rows.filter((row) => row.status !== 'unrecognized' && row.status !== 'header' && row.status !== 'text'); // шапка таблицы — свой статус (Андрей, 2026-12-18)
 
 describe('письмо 5: таблица из письма, количество в метрах и штуках', () => {
   const r = H.evaluate({ text: letter('5-pismo-zakupka') });
@@ -42,7 +42,7 @@ describe('письмо 5: таблица из письма, количество
   });
 
   test('шапка и подпись письма — не позиции, тоннаж — сумма позиций', () => {
-    assert.deepEqual(r.rows.filter((row) => row.status === 'unrecognized').map((row) => row.source),
+    assert.deepEqual(r.rows.filter((row) => row.status === 'text').map((row) => row.source),
       ['Определяемся с поставщиком по следующей закупке.', 'Цель приобретения - для строительства под', '125 Постановление']);
     assert.equal(r.totals.tons, 32.93); // сумма тонн строк, как их видит менеджер (3 знака)
   });

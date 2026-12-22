@@ -37,7 +37,7 @@
   // needLength — штуки без длины хлыста; noWeight — металл, вес которого не определён
   var STATUS_TEXT = { ok: null, unsure: 'неуверенное сопоставление', needLength: 'уточните длину',
     noWeight: 'вес не определён', nonMetal: 'не металл', unrecognized: 'не распознано',
-    header: 'шапка таблицы' };
+    header: 'шапка таблицы', text: 'текст письма' };
 
   /** Строка, которую помощник не понял: показываем как есть, в расчёт не идёт. */
   function unrecognizedRow(line) {
@@ -543,7 +543,18 @@
   }
 
   /** Строка — металл: позиция с весом или без, а не «не металл» и не «не распознано». */
-  function isMetal(row) { return row.status !== 'nonMetal' && row.status !== 'unrecognized' && row.status !== 'header'; }
+  function isMetal(row) { return row.status !== 'nonMetal' && row.status !== 'unrecognized' && row.status !== 'header' && row.status !== 'text'; }
+
+  // Число с единицей количества: «3 т», «12 шт», «6,5м», «20 м.п.»; «5 тыс», «20 декабря» — не количество
+  var QTY_IN_LINE = /\d\s*(?:тн|тонн[а-яё]*|т|шт[а-яё]*|лист[а-яё]*|метр[а-яё]*|м[2²]|м\.?\s?п|п\.?\s?м|мп|м|кг|pcs)(?![A-Za-zА-Яа-яЁё\d])/i;
+  /** Строка письма, которую не узнали, — не позиция, а текст («Добрый день!», просьба, срок, подпись, телефон), если в ней нет ничего,
+      что похоже на позицию: количества с единицей, числа в ячейке табличной строки и начала названия металла.
+      Сомневаемся — строка остаётся «не распознано»: позицию лучше показать лишний раз, чем потерять молча (Андрей, 2026-12-22). */
+  function isLetterText(line) {
+    if (QTY_IN_LINE.test(line) || Parse.startsWithKind(line)) return false;
+    if (line.indexOf('\t') >= 0 && line.split('\t').some(function (c) { return /^\s*\d+(?:[.,]\d+)?\s*$/.test(c); })) return false;
+    return true;
+  }
 
   /** BYN в шагах — до копеек: 2393.44 → «2 393,44». */
   function bynText(x) { return numText(x, 2); }
@@ -721,8 +732,10 @@
       var row = parseLine(line, edit, hint);
       // Строка шапки таблицы («Наименование | ГОСТ | … | вес, тн») — не позиция и не ошибка: по ней поняты колонки (Андрей, 2026-12-18)
       if (found && row.status === 'unrecognized') row.status = 'header';
+      // «Добрый день!», просьба, срок, подпись: в позиции и в счётчики не идёт (Андрей, 2026-12-22)
+      else if (row.status === 'unrecognized' && isLetterText(line)) row.status = 'text';
       row.id = id;
-      row.no = row.status === 'header' ? null : ++shown;
+      row.no = row.status === 'header' || row.status === 'text' ? null : ++shown;
       row.joined = group.parts.length;
       // Количество стоит отдельной строкой, а к какой позиции оно относится, из письма неясно — не угадываем, говорим менеджеру
       if (group.orphanQty) { row.orphanQty = true; row.note = QTY_ORPHAN; }

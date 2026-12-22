@@ -19,9 +19,9 @@ describe('разбор заявки', () => {
     assert.equal(row.tons, 0.881); // 36,7 кг/м (ГОСТ Р 57837-2017) × 24 м
   });
 
-  test('непонятная строка — «не распознано», неизвестный размер — «вес не определён», без выдуманных тонн', () => {
+  test('непонятная строка без количества — «текст письма», неизвестный размер — «вес не определён», без выдуманных тонн', () => {
     const r = H.evaluate({ text: `Срок поставки — до 20 декабря\n${LINE}\nДвутавр 99Б9 — 10 м`, rate: '3,65' });
-    assert.deepEqual(r.rows.map((x) => x.status), ['unrecognized', 'ok', 'noWeight']);
+    assert.deepEqual(r.rows.map((x) => x.status), ['text', 'ok', 'noWeight']);
     for (const x of [r.rows[0], r.rows[2]]) {
       assert.equal(x.tons, null);
       assert.equal(x.entryPerTon, null);

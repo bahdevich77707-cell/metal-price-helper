@@ -101,7 +101,7 @@ describe('расчёт по шагам: чего не хватает', () => {
 
   test('не металл, нераспознанное и удалённое — не в расчёте по шагам', () => {
     const s = stepsOf({ text: `Срок поставки — до 20 декабря\nБетон М300 — 5 м3\n${BEAM15}\nДвутавр 20Б1 — 6 м`, edits: { 3: { deleted: true } } });
-    assert.deepEqual(s.rows.map((r) => [r.id, r.title]), [[2, '3. Двутавр 20']]);
+    assert.deepEqual(s.rows.map((r) => [r.id, r.title]), [[2, '2. Двутавр 20']]);
   });
 });
 
