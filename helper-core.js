@@ -162,6 +162,9 @@
       включительно) → изменение к последнему курсу, который отличался от сегодняшнего. На выходные НБРБ курс не меняет:
       в понедельник сравнение с пятницей, а не «без изменений» к воскресенью. В истории нет дня курса — null (не с чем
       сверить масштаб: в динамике нет Cur_Scale). dir: 'up' — рубль дороже (вход из РФ дороже), 'down' — дешевле, 'same'. */
+  // Курс и его изменение — всегда с одним числом знаков: «0,0630», а не «0,063» рядом с «0,0248»
+  function fixedComma(x, digits) { return x.toFixed(digits).replace('.', ','); }
+
   // Динамика НБРБ → дни по порядку { iso, official } и день курса nbrb; дня курса в ней нет — null
   function nbrbDays(resp, nbrb) {
     if (!nbrb || !Array.isArray(resp)) return null;
@@ -175,19 +178,29 @@
     return today ? { iso: iso, days: days, today: today, factor: nbrb.rate / today.official } : null;
   }
 
-  /** График курса: та же динамика → точки { date «ДД.ММ.ГГГГ», rate } за rateChartDays дней до дня курса включительно,
-      в BYN за rateScale RUB; меньше двух точек — null (рисовать нечего). */
-  function rateHistory(resp, nbrb, cfg) {
+  /** График курса: та же динамика → точки { date «ДД.ММ.ГГГГ», rate } за выбранный период (days из rateChartPeriods,
+      не из списка — первый) до дня курса включительно, в BYN за rateScale RUB; меньше двух точек — null (рисовать нечего).
+      change — изменение за период: от первой точки к последней. */
+  function rateHistory(resp, nbrb, cfg, days) {
     var n = nbrbDays(resp, nbrb);
     if (!n) return null;
-    var from = new Date(utcDay(n.iso) - (cfg.rateChartDays - 1) * 86400000).toISOString().slice(0, 10);
+    var periods = cfg.rateChartPeriods;
+    var period = periods.filter(function (p) { return p.days === days; })[0] || periods[0];
+    var from = new Date(utcDay(n.iso) - (period.days - 1) * 86400000).toISOString().slice(0, 10);
     var points = n.days.filter(function (x) { return x.iso >= from; }).map(function (x) {
       return { date: x.iso.slice(8, 10) + '.' + x.iso.slice(5, 7) + '.' + x.iso.slice(0, 4),
         rate: Math.round(x.official * n.factor * 1e6) / 1e6 };
     });
     if (points.length < 2) return null;
     var rates = points.map(function (p) { return p.rate; });
-    return { points: points, min: Math.min.apply(null, rates), max: Math.max.apply(null, rates) };
+    var first = rates[0], last = rates[rates.length - 1];
+    var delta = Math.round((last - first) * 1e4) / 1e4, pct = Math.round((last / first - 1) * 1e4) / 100;
+    var sign = delta > 0 ? '+' : delta < 0 ? '−' : '';
+    return { days: period.days, label: period.label, points: points, min: Math.min.apply(null, rates), max: Math.max.apply(null, rates),
+      change: { dir: delta > 0 ? 'up' : delta < 0 ? 'down' : 'same', delta: delta, pct: pct,
+        text: 'с ' + points[0].date + ': ' + (delta === 0 ? 'без изменений'
+          : (delta > 0 ? '▲ ' : '▼ ') + sign + fixedComma(Math.abs(delta), 4) + ' (' + sign + fixedComma(Math.abs(pct), 2) + ' %) — рубль '
+            + (delta > 0 ? 'дороже' : 'дешевле')) } };
   }
 
   function rateTrend(resp, nbrb, cfg) {
@@ -207,8 +220,8 @@
     var pct = Math.round((nbrb.rate / prevRate - 1) * 1e4) / 100;
     var dir = delta > 0 ? 'up' : 'down', sign = dir === 'up' ? '+' : '−';
     return { dir: dir, delta: delta, pct: pct, prevRate: prevRate, prevDate: dm(prev.iso),
-      text: (dir === 'up' ? '▲ ' : '▼ ') + sign + commaDecimal(Math.abs(delta)) + ' (' + sign + commaDecimal(Math.abs(pct)) + ' %) к '
-        + dm(prev.iso) + ' (' + commaDecimal(prevRate) + ') — рубль ' + (dir === 'up' ? 'дороже' : 'дешевле') };
+      text: (dir === 'up' ? '▲ ' : '▼ ') + sign + fixedComma(Math.abs(delta), 4) + ' (' + sign + fixedComma(Math.abs(pct), 2) + ' %) к '
+        + dm(prev.iso) + ' (' + fixedComma(prevRate, 4) + ') — рубль ' + (dir === 'up' ? 'дороже' : 'дешевле') };
   }
 
   function rateFor(state, cfg) {
@@ -229,8 +242,8 @@
       source: manual ? 'manual' : nbrb ? 'nbrb' : saved ? 'nbrb-saved' : null, nbrbStatus: status, nbrb: nbrb, saved: saved, label: label,
       // Курс НБРБ к прошлому (state.nbrbDynamics — ответ НБРБ о динамике как есть); нет ответа — null, строка не видна
       trend: rateTrend(state.nbrbDynamics, nbrb, cfg),
-      // Курс НБРБ за месяц для графика; нет динамики — null, графика нет
-      history: rateHistory(state.nbrbDynamics, nbrb, cfg),
+      // Курс НБРБ для графика за выбранный период (state.ratePeriod — дней); нет динамики — null, графика нет
+      history: rateHistory(state.nbrbDynamics, nbrb, cfg, state.ratePeriod),
       // Подпись красная, когда курса нет и ждать нечего, и когда взят сохранённый, а не свежий
       alert: (rate === null && status !== 'loading') || (!manual && !!saved),
       canRestoreNbrb: manual && nbrb !== null,

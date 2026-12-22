@@ -19,7 +19,7 @@ describe('Курс НБРБ к прошлому', () => {
     assert.equal(t.delta, -0.0045);
     assert.equal(t.pct, -0.12);
     assert.equal(t.prevDate, '21.12');
-    assert.equal(t.text, '▼ −0,0045 (−0,12 %) к 21.12 (3,661) — рубль дешевле');
+    assert.equal(t.text, '▼ −0,0045 (−0,12 %) к 21.12 (3,6610) — рубль дешевле');
   });
 
   test('понедельник после выходных — сравнение с пятницей, а не «без изменений» к воскресенью', () => {
@@ -52,11 +52,41 @@ describe('Курс НБРБ к прошлому', () => {
     assert.equal(h.max, 3.6622);
   });
 
-  test('график — только за месяц (rateChartDays) до дня курса', () => {
+  test('график — по умолчанию за месяц (первый из rateChartPeriods) до дня курса', () => {
     const old = day('2026-11-01', 3.5);
     const h = H.evaluate({ text: '', nbrb: NOW, nbrbDynamics: [old, day('2026-11-22', 3.6), ...DYN] }).rateInfo.history;
+    assert.equal(h.days, 31);
+    assert.equal(h.label, 'Месяц');
     assert.equal(h.points[0].date, '22.11.2026');
     assert.equal(h.min, 3.6);
+  });
+
+  // Андрей 2026-12-22: «курс за последние 3 месяца, 6 месяцев и год»
+  const YEAR = [day('2025-12-23', 3.6813), day('2026-03-01', 3.80), day('2026-06-30', 3.5525), day('2026-09-25', 3.72),
+    day('2026-10-01', 3.70), ...DYN];
+  const period = (ratePeriod) => H.evaluate({ text: '', nbrb: NOW, nbrbDynamics: YEAR, ratePeriod }).rateInfo.history;
+
+  test('периоды 3 месяца, 6 месяцев, год — точки только своего периода', () => {
+    assert.equal(period(92).points[0].date, '25.09.2026');
+    assert.equal(period(183).points[0].date, '30.06.2026');
+    assert.equal(period(365).points[0].date, '23.12.2025');
+    assert.equal(period(365).max, 3.8);
+    assert.equal(period(183).min, 3.5525);
+    assert.equal(period(92).label, '3 месяца');
+  });
+
+  test('изменение за период — от первой точки к последней', () => {
+    const y = period(365).change;
+    assert.equal(y.dir, 'down');
+    assert.equal(y.delta, -0.0248);
+    assert.equal(y.pct, -0.67);
+    assert.equal(y.text, 'с 23.12.2025: ▼ −0,0248 (−0,67 %) — рубль дешевле');
+    assert.equal(period(183).change.dir, 'up');
+  });
+
+  test('неизвестный период (старое значение в памяти устройства) — месяц', () => {
+    assert.equal(period(45).days, 31);
+    assert.equal(period(null).days, 31);
   });
 
   test('график: одна точка или нет динамики — графика нет', () => {
