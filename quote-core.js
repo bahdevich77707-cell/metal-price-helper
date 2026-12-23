@@ -198,7 +198,7 @@
         profit: pr.sum !== null ? round2(m2 ? (pr.price - m2.entryPerM2) * m2.areaM2 : (pr.price - entry) * tons) : null,
         perM2: !!m2, area: m2 ? m2.areaM2 : null, entryM2: m2 ? m2.entryPerM2 : null }, pr, mk, m2 ? { saryarkaText: null, saryarkaAbove: false } : saryarkaOf(source, pr.price, opts));
     };
-    var rows = (result.rows || []).filter(function (row) { return row.metal && !row.deleted; }).map(function (row) {
+    var rows = (result.rows || []).filter(function (row) { return row.metal && !row.deleted && !row.lotsParent; }).map(function (row) {
       var reason = reasonOf(row);
       var entry = reason === 'нет цены' || reason === 'нет курса' ? null : row.entryPerTon;
       var mine = q.rows[row.id] || {};
@@ -335,7 +335,8 @@
     if (isPlain(q.rows)) {
       Object.keys(q.rows).forEach(function (id) {
         var r = q.rows[id];
-        if (!/^(?:\d+|m\d+(?:,\d+)+)$/.test(id) || !isPlain(r)) return;
+        // «0.3» — партия из СП (Андрей 2026-12-23)
+        if (!/^(?:\d+(?:\.\d+)?|m\d+(?:,\d+)+)$/.test(id) || !isPlain(r)) return;
         var c = {};
         if (r.off === true) c.off = true;
         if (typeof r.markup === 'string') c.markup = r.markup;

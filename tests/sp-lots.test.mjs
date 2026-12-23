@@ -124,4 +124,12 @@ describe('партии внутри позиции', () => {
     assert.match(q.rows[1].name, /^Лист 8 мм 2×6/);
     assert.equal(Q.clean({ rows: { '0.3': { markup: '10' } } }).rows['0.3'].markup, '10');
   });
+
+  test('списки СП отмечают взятыми предложения всех партий, позиция ничего не занимает', () => {
+    const C = require('../catalog-core.js');
+    const lots = lotsOf();
+    const t = C.taken(run(LINE, offers(), { 0: { lots } }).rows);
+    assert.deepEqual(Object.keys(t).sort(), lots.map((l) => l.pick).sort());
+    assert.deepEqual(lots.map((l) => t[l.pick][0].id), ['0.1', '0.2', '0.3']);
+  });
 });
