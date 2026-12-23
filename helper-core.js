@@ -45,7 +45,7 @@
       qty: null, unit: null, grade: null, gost: null, beamGost: null, note: null, tons: null, kg: null,
       price: null, priceInfo: null, hint: null, priceNote: null, entryPerTon: null, entryPerM2: null, priceM2: null, areaM2: null, mesh: null, sum: null, mcLink: null,
       priceFrom: null, market: null, saryarka: null, ntpz: null, supplierNote: null, offer: null, offerOthers: [], mcPrice: null, mcRange: null, similar: [], matchHint: null, stockNote: null,
-      expiredNote: null, gradeNote: null, vatNote: null, variants: [], pickId: null, usedId: null, pickNote: null, pickMissing: false, picked: null,
+      expiredNote: null, gradeNote: null, vatNote: null, variants: [], pickId: null, usedId: null, pickNote: null, pickMissing: false, picked: null, offerName: null,
       no: null, joined: 1, orphanQty: false };
   }
 
@@ -443,6 +443,22 @@
     return null;
   }
 
+  /** Раскрой листа в одном виде: «1500х6000» → «1,5×6», «6×2» → «2×6»; не два числа — как есть */
+  function cutText(cut) {
+    var n = String(cut).replace(/\s/g, '').split(/[×xх*]/i).map(function (x) { return parseFloat(x.replace(',', '.')); });
+    if (n.length !== 2 || n.some(isNaN)) return String(cut);
+    if (n[0] > 100) n = n.map(function (x) { return x / 1000; });
+    return n.sort(function (a, b) { return a - b; }).map(commaDecimal).join('×');
+  }
+
+  /** Название позиции так, как её продаёт поставщик (Андрей 2026-12-23): выбран другой раскрой листа — раскрой из СП
+      вместо запрошенного («Лист 6 мм 1,5×6» → «Лист 6 мм 2×6»), в заявке раскроя не было — дописывается. Иначе null */
+  function offerNameFor(v, item, row) {
+    if (!v || v.type !== 'alt-cut' || row.kind !== 'sheet' || !row.name || !item || !item.cut) return null;
+    var cut = cutText(item.cut), tail = /\s\d+(?:,\d+)?×\d+(?:,\d+)?$/;
+    return tail.test(row.name) ? row.name.replace(tail, ' ' + cut) : row.name + ' ' + cut;
+  }
+
   /** Строка заявки и источники → что нашлось (СП, остальные СП, МС, похожее, подсказка) и какая цена идёт в расчёт.
       Цена, вписанная менеджером, главнее; затем вариант, который он выбрал (edit.pick); иначе СП; иначе прайс МС
       (или он, если менеджер так выбрал). Альтернативные раскрои, ориентиры и прочее сами в расчёт не идут. */
@@ -486,6 +502,7 @@
     row.pickMissing = !typed && !!edit.pick && !pickedV;
     row.pickNote = pickedV ? pickNoteFor(pickedV, row) : row.pickMissing ? PICK_MISSING : null;
     row.pickId = pickedItem ? itemId(pickedItem) : null;
+    row.offerName = pickedV ? offerNameFor(pickedV, pickedItem, row) : null;
     // Чья цена в расчёте — выбранная менеджером или подобранная сама: списки СП отмечают предложение взятым (Андрей 2026-12-21)
     // Взяли кнопкой, а цену потом вписали свою — предложение всё равно взято
     row.usedId = price && chosen ? itemId(chosen) : typed && edit.pick ? String(edit.pick) : null;
@@ -682,7 +699,7 @@
   function copyName(row) {
     // Выбран аналог марки — клиент видит и свою марку, и чем её заменили (ревью 2026-12-19: иначе «Q355D» по цене 09Г2С)
     var grade = row.grade && row.picked && row.picked.type === 'analog' ? row.grade + ' (аналог: ' + (row.picked.grade || 'рядовая') + ')' : row.grade;
-    return [row.name, row.lengthText && '(' + row.lengthText + ')', grade, row.gost].filter(Boolean).join(' ');
+    return [row.offerName || row.name, row.lengthText && '(' + row.lengthText + ')', grade, row.gost].filter(Boolean).join(' ');
   }
 
   /** Строка сводки «курс»: какой курс в расчёте и чей; нет курса — так и сказано, почему — в предупреждениях. */
