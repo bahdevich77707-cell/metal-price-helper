@@ -133,3 +133,12 @@ describe('партии внутри позиции', () => {
     assert.deepEqual(lots.map((l) => t[l.pick][0].id), ['0.1', '0.2', '0.3']);
   });
 });
+
+describe('заголовок списка предложений у позиции с партиями', () => {
+  test('говорит о партиях, а не «в расчёте ничего»', () => {
+    const V = require('../variants-core.js');
+    const v = V.view({ lotsParent: true, lots: [{}, {}], pickId: null, variants: [{ id: 'f:0', type: 'alt-cut', kind: 'offer', label: 'СП', price: 1, warnings: [], inCalc: false, count: 1 }] });
+    assert.equal(v.state, 'picked');
+    assert.equal(v.summaryStatus, 'в расчёте партии из СП: 2');
+  });
+});

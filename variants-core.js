@@ -77,7 +77,9 @@
           stockText: v.tons === null || v.tons === undefined ? null : 'остаток ' + num(v.tons) + ' т',
           countText: v.count > 1 ? 'таких строк в файле: ' + v.count : null, text: v.text, warnings: v.warnings.slice(),
           badges: badges, inCalc: !!v.inCalc, picked: picked,
-          canPick: !!v.id && v.price !== null && !v.inCalc, canUnpick: picked };
+          canPick: !!v.id && v.price !== null && !v.inCalc, canUnpick: picked,
+          // Партия из СП (Андрей 2026-12-23): любое предложение с ценой можно добавить к позиции своими тоннами
+          canLot: !!v.id && v.price !== null };
       }) });
     });
     var total = groups.reduce(function (n, g) { return n + g.items.length; }, 0);
@@ -86,8 +88,11 @@
     var inCalc = null, state = total ? 'none' : 'empty';
     groups.forEach(function (g) { g.items.forEach(function (it) { if (it.inCalc && !inCalc) inCalc = it; }); });
     if (inCalc) state = inCalc.picked ? 'picked' : 'auto';
+    // Позиция собрана из партий СП (Андрей 2026-12-23): в расчёте партии, выбирать ничего не нужно
+    var lots = row && row.lotsParent && row.lots ? row.lots.length : 0;
+    if (lots) state = 'picked';
     var kinds = groups.map(function (g) { return COUNT_NAME[g.type] + ' ' + g.items.length; }).join(', ');
-    var status = state === 'picked' ? 'выбрано вами: ' + inCalc.label + ', ' + inCalc.priceText
+    var status = lots ? 'в расчёте партии из СП: ' + lots : state === 'picked' ? 'выбрано вами: ' + inCalc.label + ', ' + inCalc.priceText
       : state === 'auto' ? 'в расчёте: ' + inCalc.label + ', ' + inCalc.priceText : 'в расчёте ничего — выберите предложение';
     // Две части: что найдено и что в расчёте — страница красит их по-разному; вместе — summaryText
     var lead = total ? 'Предложения по данной позиции: ' + total + ' (' + kinds + ')' : '';

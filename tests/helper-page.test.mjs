@@ -13,7 +13,7 @@ describe('страница помощника', () => {
 
   // Этап 5 (решения Андрея 2026-12-16): все найденные предложения — под позицией, на всю ширину, без лимита в три
   test('блок подбора — отдельная строка под позицией на всю ширину, а не в узкой ячейке цены', () => {
-    assert.match(html, /<tr class="match-row"><td colspan="7"><div class="match" id="match-'/);
+    assert.match(html, /<tr class="match-row"><td colspan="7"><div class="lots" id="lots-' \+ row\.id \+ '"><\/div><div class="match" id="match-'/);
     assert.ok(!/<span class="match" id="match-/.test(html), 'в ячейке цены блока подбора больше нет');
   });
 
@@ -278,7 +278,11 @@ describe('helper.html: КП скачивается файлом', () => {
 
 describe('helper.html: шапка таблицы скрыта', () => {
   test('список позиций рисуется без строк шапки', () => {
-    assert.match(html, /r\.rows\.filter\(function \(row\) \{ return row\.status !== 'header' && row\.status !== 'text' && !row\.offCalc; \}\)/);
+    assert.match(html, /r\.rows\.filter\(function \(row\) \{ return row\.status !== 'header' && row\.status !== 'text' && !row\.offCalc && row\.lotOf === undefined; \}\)/);
+    // Партии из СП (Андрей 2026-12-23) — внутри позиции: «+ партия» у предложения, тонны и «✕» у партии
+    assert.match(html, /data-lot="/);
+    assert.match(html, /data-lot-tons="/);
+    assert.match(html, /data-lot-del="/);
   });
 });
 

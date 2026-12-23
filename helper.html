@@ -7,7 +7,7 @@
 <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
 <link rel="icon" type="image/svg+xml" href="favicon.svg">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<meta name="app-version" content="b99c15f15c">
+<meta name="app-version" content="32750269cd">
 <script src="theme.js?v=b18e2e3c6f"></script>
 <title>Помощник менеджера: вход в РБ — БелСтальИмпорт</title>
 <style>
@@ -121,6 +121,16 @@ tr.mrow > td { border-bottom: 0; }
 tr.match-row > td { padding: 0 6px 12px; }
 .match { font-size: .875rem; color: var(--muted); }
 .match:empty { display: none; }
+/* Партии из СП внутри позиции (Андрей 2026-12-23) */
+.lots:empty { display: none; }
+.lots { margin: 0 0 10px; font-size: .875rem; }
+.lots h4 { margin: 0 0 6px; font-size: .9375rem; }
+.lots table { width: 100%; border-collapse: collapse; }
+.lots td, .lots th { padding: 4px 6px; }
+.lots input { width: 6em; }
+.lots .lot-warn { color: var(--warn); font-size: .8125rem; }
+.lots .lots-sum { margin: 6px 0 0; font-weight: 600; }
+.oname { color: var(--muted); }
 .match p { margin: 4px 0; overflow-wrap: anywhere; }
 .match .hint { padding: 2px 8px; border-radius: 6px; color: var(--hint-ink); background: var(--hint-bg); }
 .match .link-btn { min-height: 32px; font-size: .875rem; }
@@ -531,17 +541,17 @@ footer { padding: 24px 0 40px; }
 <script src="sources-core.js?v=fcaf3abe0c"></script>
 <script src="sources-store.js?v=b0331ae777"></script>
 <script src="drive.js?v=9e3330babf"></script>
-<script src="helper-core.js?v=20f07869aa"></script>
+<script src="helper-core.js?v=37f0de193d"></script>
 <script src="request-file-core.js?v=9d59dd7269"></script>
 <script src="ocr.js?v=482ee488f7"></script>
 <script src="pdf-core.js?v=3fe2419d81"></script>
 <script src="pdf-reader.js?v=292084dc3b"></script>
 <script src="scan-reader.js?v=8c18e1abc7"></script>
-<script src="variants-core.js?v=6755372e4e"></script>
+<script src="variants-core.js?v=7a74a4466e"></script>
 <script src="deals-core.js?v=734302cc47"></script>
 <script src="catalog-core.js?v=e63bc2bb32"></script>
 <script src="history-core.js?v=ebdca9ebce"></script>
-<script src="quote-core.js?v=2392441411"></script>
+<script src="quote-core.js?v=2ea9431570"></script>
 <script>
 (function () {
   'use strict';
@@ -644,7 +654,7 @@ footer { padding: 24px 0 40px; }
   function pickButton(action, rowId, text, variantId) {
     return '<button class="link-btn" type="button" data-' + action + '="' + esc(variantId || '1') + '" data-for="' + rowId + '">' + esc(text) + '</button>';
   }
-  function variantHtml(it, rowId) {
+  function variantHtml(it, rowId, lotsMode) {
     var badges = it.badges.map(function (b) {
       return '<span class="tag' + (b === 'самая выгодная' ? ' best' : '') + '">' + esc(b) + '</span>';
     }).join(' ');
@@ -652,8 +662,10 @@ footer { padding: 24px 0 40px; }
     var file = !it.file.name ? ''
       : it.file.url ? '<a href="' + esc(it.file.url) + '" target="_blank" rel="noopener">' + esc(it.file.name) + '</a>' : esc(it.file.name);
     var meta = [it.dateText ? 'от ' + it.dateText : null, it.validText, it.stockText, it.countText].filter(Boolean).map(esc);
-    var buttons = (it.canPick ? pickButton('pick', rowId, 'Взять в расчёт', it.id) : '') +
-      (it.canUnpick ? pickButton('unpick', rowId, 'Вернуть автоматический выбор') : '');
+    // У позиции с партиями в расчёт идут только партии — «Взять в расчёт» ей не нужен
+    var buttons = (lotsMode ? '' : (it.canPick ? pickButton('pick', rowId, 'Взять в расчёт', it.id) : '') +
+      (it.canUnpick ? pickButton('unpick', rowId, 'Вернуть автоматический выбор') : '')) +
+      (it.canLot ? ' <button class="link-btn" type="button" data-lot="' + esc(it.id) + '" data-for="' + rowId + '" title="Добавить к позиции партию из этого предложения со своими тоннами">+ партия</button>' : '');
     return '<li class="v' + (it.inCalc ? ' in-calc' : '') + '">' +
       '<div><strong class="v-price">' + esc(it.priceText) + '</strong> ' + badges + ' <span class="v-what">' + what + '</span></div>' +
       '<div class="v-meta">' + (file ? 'Файл: ' + file : '') + (file && meta.length ? ' · ' : '') + meta.join(' · ') +
@@ -683,12 +695,12 @@ footer { padding: 24px 0 40px; }
     var nt = window.VariantsCore.ntpzLine(row);
     if (nt) {
       out.push('<p class="v-note"><strong>' + esc(nt.lead) + '</strong>' + (nt.stale ? ' <span class="bad">прайс устарел</span>' : '') + ' ' +
-        (nt.inCalc ? pickButton('unpick', row.id, 'Вернуть автоматический выбор') : pickButton('pick', row.id, 'Взять в расчёт', nt.id)) +
+        (row.lotsParent ? '' : nt.inCalc ? pickButton('unpick', row.id, 'Вернуть автоматический выбор') : pickButton('pick', row.id, 'Взять в расчёт', nt.id)) +
         '<br><span class="muted">' + esc(nt.more) + '</span></p>');
     }
-    [row.market, row.saryarka].forEach(function (m) { if (m) out.push(localHtml(m, row.id)); });
+    [row.market, row.saryarka].forEach(function (m) { if (m) out.push(localHtml(row.lotsParent ? Object.assign({}, m, { id: null }) : m, row.id)); });
     // Выбор менеджера: СП или прайс МС (когда есть оба, цену не вписали руками и вариант не выбран)
-    if (row.offer && row.mcPrice && row.priceFrom !== 'mc-manual' && !row.pickId) {
+    if (row.offer && row.mcPrice && row.priceFrom !== 'mc-manual' && !row.pickId && !row.lotsParent) {
       out.push('<p class="v-note">' + (row.priceFrom === 'offer'
         ? '<button class="link-btn" type="button" data-pricefrom="mc-price" data-for="' + row.id + '">Взять цену МС вместо СП</button>'
         : '<button class="link-btn" type="button" data-pricefrom="offer" data-for="' + row.id + '">Вернуть цену СП</button>') + '</p>');
@@ -697,7 +709,7 @@ footer { padding: 24px 0 40px; }
     // листать). Свёрнут, пока не раскрыт; в заголовке — сколько предложений и что в расчёте. Предупреждения о цене выше — всегда видны
     if (view.total) {
       out.push('<details class="vdrop s-' + view.state + '" data-row="' + row.id + '"' + (openMatches[row.id] ? ' open' : '') + '><summary><span class="vd-lead">' + esc(view.summaryLead) + '</span> <span class="vd-status">' + esc(view.summaryStatus) +
-        '</span><span class="vd-toggle" aria-hidden="true"></span></summary>' + view.groups.map(function (g) { return groupHtml(g, row.id); }).join('') + '</details>');
+        '</span><span class="vd-toggle" aria-hidden="true"></span></summary>' + view.groups.map(function (g) { return groupHtml(g, row.id, row.lotsParent); }).join('') + '</details>');
     }
     return out.join('');
   }
@@ -714,10 +726,10 @@ footer { padding: 24px 0 40px; }
     if (m.stale) parts.push('<span class="bad">прайс от ' + esc(m.date || '?') + ' — устарел</span>');
     return parts.join(' · ');
   }
-  function groupHtml(g, rowId) {
+  function groupHtml(g, rowId, lotsMode) {
     return '<section class="vgroup vg-' + g.type + '" aria-label="' + esc(g.title) + '"><h4>' + esc(g.title) +
       ' <span class="v-count">(' + g.items.length + ')</span></h4><p class="v-gnote">' + esc(g.note) + '</p><ul class="vlist">' +
-      g.items.map(function (it) { return variantHtml(it, rowId); }).join('') + '</ul></section>';
+      g.items.map(function (it) { return variantHtml(it, rowId, lotsMode); }).join('') + '</ul></section>';
   }
 
   function mcButton(row) {
@@ -836,6 +848,7 @@ footer { padding: 24px 0 40px; }
     var length = !row.lengthEditable ? ''
       : '<label class="len">хлыст, м ' + field(row, 'length', row.lengthInput, ' inputmode="decimal"') + '</label>';
     return '<tr class="mrow"><td class="idx">' + no + '</td><td class="pos">' + n + status + name +
+      '<span class="src oname" id="oname-' + row.id + '"></span>' +
       (meta ? '<span class="src">' + esc(meta) + '</span>' : '') +
       (row.beamGost ? '<span class="src">' + esc(row.beamGost) + '</span>' : '') + src + del + '</td>' +
       '<td class="qty-cell" data-label="Количество"><div class="qty">' +
@@ -854,7 +867,74 @@ footer { padding: 24px 0 40px; }
       '<td class="num" data-label="' + (meshKg(row) ? 'Вход, BYN/м²' : 'Вход, BYN/т') + '" id="entry-' + row.id + '"></td>' +
       '<td class="num" data-label="Сумма, BYN" id="sum-' + row.id + '"></td></tr>' +
       // Все найденные предложения — на всю ширину под позицией (в узкой ячейке цены они не помещаются)
-      '<tr class="match-row"><td colspan="7"><div class="match" id="match-' + row.id + '"></div></td></tr>';
+      '<tr class="match-row"><td colspan="7"><div class="lots" id="lots-' + row.id + '"></div><div class="match" id="match-' + row.id + '"></div></td></tr>';
+  }
+
+  // Партии из СП (Андрей 2026-12-23): позиция набирается несколькими предложениями со своими тоннами; id партии — «<строка>.<n>»
+  function lotOf(lotId) {
+    var p = String(lotId).split('.'), lots = (state.edits[p[0]] || {}).lots || [];
+    return { rowId: p[0], lots: lots, lot: lots.filter(function (l) { return String(l.n) === p[1]; })[0] || null };
+  }
+  function setLotTons(lotId, value) {
+    var f = lotOf(lotId);
+    if (f.lot) f.lot.tons = value;
+  }
+  function removeLot(lotId) {
+    var f = lotOf(lotId), e = editsOf(f.rowId);
+    e.lots = f.lots.filter(function (l) { return l !== f.lot; });
+    if (!e.lots.length) delete e.lots;
+  }
+  // Тонны новой партии: остаток предложения, но не больше недобранного до заявки; остатка нет — недобранное; всё набрано — пусто
+  function lotTons(stock, need) {
+    if (need !== null && need <= 0) return '';
+    var t = stock === null || stock === undefined ? need : need === null ? stock : Math.min(stock, need);
+    return t === null || t === undefined ? '' : fmt(Math.round(t * 1000) / 1000, 3).replace(/\s/g, '');
+  }
+  function addLot(rowId, variantId) {
+    var r = H.evaluate(state), row = r.rows.filter(function (x) { return String(x.id) === String(rowId); })[0];
+    if (!row) return;
+    var e = editsOf(rowId), lots = e.lots || [];
+    var got = row.lotsParent ? row.lotsTons : 0, need = row.tons === null ? null : row.tons;
+    var add = function (pick) {
+      var v = row.variants.filter(function (x) { return x.id === pick; })[0];
+      var nextN = lots.reduce(function (m, l) { return Math.max(m, l.n); }, 0) + 1;
+      var t = lotTons(v ? v.tons : null, need === null ? null : Math.round((need - got) * 1000) / 1000);
+      lots.push({ n: nextN, pick: pick, tons: t });
+      got += parseFloat(String(t).replace(',', '.')) || 0;
+    };
+    // Предложение уже было выбрано «Взять в расчёт» — оно становится первой партией, а не теряется
+    if (!lots.length && e.pick && e.pick !== variantId) add(e.pick);
+    delete e.pick;
+    add(variantId);
+    e.lots = lots;
+    openMatches[rowId] = false;
+  }
+  function lotsRender(row, rows) {
+    var box = $('lots-' + row.id);
+    if (!box) return;
+    if (!row.lotsParent) { box.innerHTML = ''; return; }
+    var a = document.activeElement, focusId = a && a.getAttribute && a.getAttribute('data-lot-tons');
+    var sel = focusId ? [a.selectionStart, a.selectionEnd] : null;
+    var mine = rows.filter(function (x) { return x.lotOf === row.id; });
+    var lots = (state.edits[row.id] || {}).lots || [];
+    box.innerHTML = '<h4>Партии из СП (' + mine.length + ')</h4><table><thead><tr><th>№</th><th>Позиция в КП</th><th>Поставщик</th><th>Тонны</th>' +
+      '<th>Цена, ₽/т</th><th>Вход, BYN/т</th><th>Сумма, BYN</th><th></th></tr></thead><tbody>' +
+      mine.map(function (x) {
+        var typed = (lots.filter(function (l) { return l.n === x.lotN; })[0] || {}).tons;
+        var warns = [x.pickNote, x.stockNote && x.stockNote.charAt(0).toUpperCase() + x.stockNote.slice(1), x.expiredNote, x.gradeNote, x.supplierNote]
+          .filter(Boolean).map(function (w) { return '<div class="lot-warn">' + esc(w) + '</div>'; }).join('');
+        return '<tr><td>' + esc(x.no) + '</td><td>' + esc(H.positionName(x)) + warns + '</td><td>' + esc(x.priceInfo ? x.priceInfo.sourceLabel : '—') + '</td>' +
+          '<td><input type="text" inputmode="decimal" autocomplete="off" data-lot-tons="' + esc(x.id) + '" aria-label="Тонны, партия ' + esc(x.no) + '" value="' +
+          esc(typed !== undefined ? typed : '') + '">' + (x.tons === null ? '<div class="lot-warn">впишите тонны</div>' : '') + '</td>' +
+          '<td>' + (x.price === null || x.price === undefined ? '—' : fmt(x.price, 0) + (x.currency === 'BYN' ? ' BYN' : '')) + '</td>' +
+          '<td>' + numberOrDash(x.entryPerTon === undefined ? null : x.entryPerTon, 0) + '</td><td>' + numberOrDash(x.sum === undefined ? null : x.sum, 0) + '</td>' +
+          '<td><button class="link-btn" type="button" data-lot-del="' + esc(x.id) + '" aria-label="Убрать партию ' + esc(x.no) + '">✕ убрать</button></td></tr>';
+      }).join('') + '</tbody></table><p class="lots-sum' + (row.lotsOff ? ' bad' : '') + '">' + esc(row.lotsNote) +
+      (row.lotsOff ? ' — согласуйте количество с клиентом' : '') + '</p>';
+    if (focusId) {
+      var again = box.querySelector('[data-lot-tons="' + focusId + '"]');
+      if (again) { again.focus(); if (sel) again.setSelectionRange(sel[0], sel[1]); }
+    }
   }
 
   // Таблица перерисовывается по «Разобрать» и когда меняется её состав (позиция, удаление);
@@ -866,7 +946,8 @@ footer { padding: 24px 0 40px; }
     var sel = id !== null && focused.tagName === 'INPUT' ? [focused.selectionStart, focused.selectionEnd] : null;
     // шапку таблицы не показываем: по ней поняты колонки, а менеджер работает только с позициями (Андрей, 2026-12-18)
     // Текст письма («Добрый день!», просьба, срок, подпись) тоже не позиция: он свёрнут под таблицей, чтобы можно было проверить, что не пропало лишнее (Андрей, 2026-12-22)
-    var shownRows = r.rows.filter(function (row) { return row.status !== 'header' && row.status !== 'text' && !row.offCalc; });
+    // Партии из СП рисуются внутри своей позиции, а не отдельными строками
+    var shownRows = r.rows.filter(function (row) { return row.status !== 'header' && row.status !== 'text' && !row.offCalc && row.lotOf === undefined; });
     // Не металл и «нет в калькуляторе веса» — отдельным списком вне расчёта (Андрей, 2026-12-22)
     var off = r.rows.filter(function (row) { return row.offCalc && !row.deleted; });
     $('offcalc').hidden = !off.length;
@@ -986,12 +1067,23 @@ footer { padding: 24px 0 40px; }
       // Состав строки (металл или нет) меняет только правка позиции — тогда таблица перерисована целиком
       if (row.deleted || !price) return;
       $('status-' + row.id).innerHTML = statusHtml(row);
-      price.innerHTML = priceNote(row);
+      price.innerHTML = row.lotsParent ? 'цена — по партиям ниже' : priceNote(row);
+      $('oname-' + row.id).textContent = row.offerName ? 'в КП: ' + row.offerName + ' (раскрой из СП)' : '';
+      lotsRender(row, r.rows);
       $('match-' + row.id).innerHTML = matchHtml(row);
       // Цена из СП или прайса — в подсказке поля: впишет свою — она главнее
       var priceInput = $('rows').querySelector(cellSelector(row.id, 'price'));
       priceInput.placeholder = row.priceFrom && row.priceFrom !== 'mc-manual' ? (meshKg(row) ? m2Text(row.priceM2) : fmt(row.price, 0)) + (row.currency === 'BYN' ? ' BYN' : '') + ' — ' + row.priceInfo.sourceLabel : 'цена Москвы';
       $('tnote-' + row.id).innerHTML = tonsNote(row);
+      if (row.lotsParent) {
+        var lotRows = r.rows.filter(function (x) { return x.lotOf === row.id && !x.deleted; });
+        $('entry-' + row.id).innerHTML = '—';
+        $('sum-' + row.id).textContent = lotRows.some(function (x) { return x.sum !== null && x.sum !== undefined; })
+          ? numberOrDash(lotRows.reduce(function (s, x) { return s + (x.sum || 0); }, 0), 0) : '—';
+        var ptons = $('rows').querySelector(cellSelector(row.id, 'tons'));
+        if (row.weightSource !== 'manual' && ptons !== document.activeElement) ptons.value = row.tons === null ? '' : fmt(row.tons, 3);
+        return;
+      }
       $('entry-' + row.id).innerHTML = meshKg(row) ? numberOrDash(row.entryPerM2, 2) + (row.entryPerM2 !== null && row.entryPerM2 !== undefined ? '<span class="unit-tag">за м²</span>' : '') : numberOrDash(row.entryPerTon, 0);
       $('sum-' + row.id).textContent = numberOrDash(row.sum, 0);
       // Посчитанный вес меняется с количеством; поле, где менеджер пишет, не трогаем
@@ -1350,6 +1442,8 @@ footer { padding: 24px 0 40px; }
   // Правки строки — создаются при первой правке
   function editsOf(id) { return state.edits[id] || (state.edits[id] = {}); }
   $('rows').addEventListener('input', function (e) {
+    var lotId = e.target.getAttribute('data-lot-tons');
+    if (lotId !== null) { setLotTons(lotId, e.target.value); renderNumbers(); return; }
     var key = e.target.getAttribute('data-key'), id = e.target.getAttribute('data-id');
     if (key) {
       // Сетка: в поле ₽/м², в заявке — ₽/т по массе 1 м² (расчёт идёт по весу)
@@ -1410,6 +1504,14 @@ footer { padding: 24px 0 40px; }
       var pickRowId = pick.getAttribute('data-for');
       if (pick.hasAttribute('data-pick')) { editsOf(pickRowId).pick = pick.getAttribute('data-pick'); openMatches[pickRowId] = false; }
       else delete editsOf(pickRowId).pick;
+      renderNumbers();
+      return;
+    }
+    // Партии из СП: «+ партия» у предложения и «✕» у партии
+    var lotBtn = e.target.closest('[data-lot], [data-lot-del]');
+    if (lotBtn) {
+      if (lotBtn.hasAttribute('data-lot')) addLot(lotBtn.getAttribute('data-for'), lotBtn.getAttribute('data-lot'));
+      else removeLot(lotBtn.getAttribute('data-lot-del'));
       renderNumbers();
       return;
     }
@@ -1841,8 +1943,9 @@ footer { padding: 24px 0 40px; }
     $(list).addEventListener('input', function (e) {
       var id = e.target.getAttribute && e.target.getAttribute('data-cat-qty');
       if (id === null || id === undefined) return;
-      editsOf(id).qty = e.target.value;
-      editsOf(id).unit = 'т';
+      // Тонны партии из СП — в партиях позиции, а не в правках строки
+      if (String(id).indexOf('.') >= 0) setLotTons(id, e.target.value);
+      else { editsOf(id).qty = e.target.value; editsOf(id).unit = 'т'; }
       $('order-bar-msg').textContent = '';
       renderRows();
     });
