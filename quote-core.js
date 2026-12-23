@@ -268,7 +268,8 @@
     // Подсказка «можно объединить»: та же позиция (точное совпадение названия в КП) встречается больше одного раза,
     // ещё не объединена и идёт в КП — у каждой такой строки видно, с чем и сколько тонн получится вместе
     var byName = {};
-    rows.forEach(function (r) { if (!r.merged && !r.perM2 && r.available && r.included) (byName[r.name] = byName[r.name] || []).push(r); });
+    // Партии из СП (id «0.3») не объединяются: каждая — своя строка КП (Андрей 2026-12-23)
+    rows.forEach(function (r) { if (!r.merged && !r.perM2 && r.available && r.included && Number.isInteger(r.id)) (byName[r.name] = byName[r.name] || []).push(r); });
     Object.keys(byName).forEach(function (name) {
       var group = byName[name];
       if (group.length < 2) return;

@@ -142,3 +142,31 @@ describe('заголовок списка предложений у позици
     assert.equal(v.summaryStatus, 'в расчёте партии из СП: 2');
   });
 });
+
+describe('ревью партий', () => {
+  const LINE = 'Лист 8 мм 1,5×6 Ст3 — 3,955 т';
+  const exact = () => [sheet(8, '1,5×6', 41000, 5, 9), sheet(8, '2×3', 43500, 2, 1), sheet(8, '2×3', 43600, 2, 3)];
+
+  test('предложения партии нет, а точное есть — партия без цены, точное не занято', () => {
+    const r = run(LINE, exact(), { 0: { lots: [{ n: 1, pick: 'fm:99', tons: '1' }] } });
+    const lot = r.rows.find((x) => x.id === '0.1');
+    assert.equal(lot.price, null);
+    assert.equal(lot.usedId, null);
+    assert.equal(lot.pickMissing, true);
+    assert.match(lot.pickNote, /партии не найдено/);
+    assert.ok(r.warnings.some((w) => /Предложение партии не найдено у 1 поз\./.test(w)));
+    assert.ok(!r.warnings.some((w) => /автоматическому подбору/.test(w)));
+  });
+
+  test('полоска заявки считает партии, а не позицию с партиями', () => {
+    const C = require('../catalog-core.js');
+    const r = run(LINE, exact(), { 0: { lots: [{ n: 1, pick: 'fm:1', tons: '1' }, { n: 2, pick: 'fm:3', tons: '1' }] } });
+    assert.equal(C.summary(r).count, 2);
+  });
+
+  test('КП не предлагает объединять партии', () => {
+    const r = run(LINE, exact(), { 0: { lots: [{ n: 1, pick: 'fm:1', tons: '1' }, { n: 2, pick: 'fm:3', tons: '1' }] } });
+    const q = Q.build(r, {}, { today: TODAY });
+    assert.ok(q.rows.every((x) => !x.mergeCandidate));
+  });
+});

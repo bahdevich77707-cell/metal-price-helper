@@ -427,6 +427,8 @@
 
   // Выбор менеджера (edit.pick — id варианта): почему цена из него требует внимания. Точное предложение — без предупреждения
   var PICK_MISSING = 'Выбранное вами предложение не найдено в источниках (файл заменён или удалён) — расчёт по автоматическому подбору';
+  // У партии автоматического подбора нет: её предложение пропало — партия без цены, а не чужое предложение (ревью 2026-12-23)
+  var LOT_MISSING = 'Предложение партии не найдено в источниках (файл заменён или удалён) — партия без цены: уберите её или добавьте другую';
 
   function pickNoteFor(v, row) {
     var diffs = v.diffs.join('; ');
@@ -496,11 +498,11 @@
     // Вариант может склеивать одинаковые строки одного файла (тот же товар и цена, разные остатки): в расчёте — именно выбранная
     // строка, с её остатком (Андрей 2026-12-19: «В заявку» у второй такой строки цеплялся к первой)
     var pickedItem = pickedV ? pickedV.items.filter(function (i) { return itemId(i) === String(edit.pick); })[0] || pickedV.item : null;
-    var chosen = typed ? null : pickedItem ? pickedItem : found.offer && !viaMc ? found.offer : found.mc;
+    var chosen = typed ? null : pickedItem ? pickedItem : edit.lot ? null : found.offer && !viaMc ? found.offer : found.mc;
     var chosenView = chosen && view(chosen);
     var price = typed || (chosen ? autoPrice(chosenView, sourceOf(chosen)) : null);
     row.pickMissing = !typed && !!edit.pick && !pickedV;
-    row.pickNote = pickedV ? pickNoteFor(pickedV, row) : row.pickMissing ? PICK_MISSING : null;
+    row.pickNote = pickedV ? pickNoteFor(pickedV, row) : row.pickMissing ? (edit.lot ? LOT_MISSING : PICK_MISSING) : null;
     row.pickId = pickedItem ? itemId(pickedItem) : null;
     row.offerName = pickedV ? offerNameFor(pickedV, pickedItem, row) : null;
     // Чья цена в расчёте — выбранная менеджером или подобранная сама: списки СП отмечают предложение взятым (Андрей 2026-12-21)
@@ -838,7 +840,7 @@
     var saryarka = bySupplier('Сарыарка'), psm = (sources.market || []).filter(function (i) { return saryarka.indexOf(i) < 0; });
     var picked = metal.map(function (row) {
       // Партия — всегда своё предложение: цена, вписанная к позиции, её не подменяет
-      var price = row.lotOf !== undefined ? pickPrice(row, null, { pick: row.lotPick }, sources, today, cfg)
+      var price = row.lotOf !== undefined ? pickPrice(row, null, { pick: row.lotPick, lot: true }, sources, today, cfg)
         : pickPrice(row, orderPrice(prices[row.key], today), edits[row.id] || {}, sources, today, cfg);
       row.priceFrom = price && price.source;
       return price;
@@ -925,7 +927,9 @@
     // Менеджер выбрал вручную предложение, которое не совпадает с заявкой точно (другой раскрой, ориентир и т. п.)
     var pickedRows = metal.filter(function (row) { return row.pickNote && !row.pickMissing; }).length;
     if (pickedRows) warnings.push('Выбраны вручную предложения, отличающиеся от заявки (другой раскрой, ориентир и т. п.) — у ' + pickedRows + ' поз. — подтвердите у поставщика');
-    var pickMissing = metal.filter(function (row) { return row.pickMissing; }).length;
+    var pickMissing = metal.filter(function (row) { return row.pickMissing && row.lotOf === undefined; }).length;
+    var lotMissing = metal.filter(function (row) { return row.pickMissing && row.lotOf !== undefined; }).length;
+    if (lotMissing) warnings.push('Предложение партии не найдено у ' + lotMissing + ' поз. — партия без цены, уберите её или добавьте другую');
     if (pickMissing) warnings.push('Выбранное предложение не найдено в источниках у ' + pickMissing + ' поз. — расчёт по автоматическому подбору');
     var lotsOff = rows.filter(function (row) { return row.lotsOff && !row.deleted; }).length;
     if (lotsOff) warnings.push('Партии набраны не на заявленный тоннаж у ' + lotsOff + ' поз. — согласуйте количество с клиентом');

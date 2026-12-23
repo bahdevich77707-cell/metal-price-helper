@@ -105,7 +105,7 @@
   /** Расчёт заявки → полоска внизу: { count — позиций металла, tons, sum — вход BYN, если есть позиции с ценой, иначе null } */
   function summary(r) {
     var rows = (r && r.rows) || [], t = (r && r.totals) || {};
-    var count = rows.filter(function (x) { return x && !x.deleted && (x.status === 'ok' || x.status === 'unsure'); }).length;
+    var count = rows.filter(function (x) { return x && !x.deleted && !x.lotsParent && (x.status === 'ok' || x.status === 'unsure'); }).length;
     return { count: count, tons: t.tons || 0, sum: t.priced ? t.sum : null };
   }
 
