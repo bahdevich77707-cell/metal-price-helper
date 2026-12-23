@@ -70,7 +70,7 @@ describe('партии внутри позиции', () => {
     assert.equal(r.totals.tons, 4.02);
     const lotSum = r.rows.slice(1).reduce((s, x) => s + x.sum, 0);
     assert.ok(Math.abs(r.totals.sum - lotSum) <= 2);
-    assert.equal(r.rows[0].sum, undefined);
+    assert.equal(r.rows[0].sum ?? null, null);
     assert.equal(r.steps.rows.length, 3);
     assert.match(r.copy, /Лист 8 мм 2×3/);
   });

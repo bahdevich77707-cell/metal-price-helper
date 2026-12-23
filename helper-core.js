@@ -800,6 +800,29 @@
         row.areaM2 = exact !== null ? round3(exact) : round3(row.tons * 1000 / row.mesh.kgM2);
       }
       rows.push(row);
+      // Партии из СП (Андрей 2026-12-23): позиция набирается несколькими предложениями со своими тоннами. Сама позиция в расчёт
+      // не идёт — идёт каждая партия, отдельной строкой сразу после неё (id «<id>.<n>», n постоянный: удаление соседней не сдвигает)
+      var lots = row.metal && Array.isArray(edit.lots) ? edit.lots.filter(function (l) { return l && l.pick && l.n > 0; }) : [];
+      if (lots.length) {
+        row.lotsParent = true;
+        row.lots = lots.map(function (l) { return { n: l.n, id: id + '.' + l.n, pick: String(l.pick), tonsInput: l.tons === undefined ? '' : String(l.tons) }; });
+        lots.forEach(function (l, k) {
+          var t = parseInput(l.tons);
+          t = t === null ? null : round3(t);
+          var lot = Object.assign({}, row, { id: id + '.' + l.n, no: row.no + '.' + (k + 1), lotOf: id, lotN: l.n, lotPick: String(l.pick),
+            lotsParent: false, lots: null, qty: t, unit: 'т', tons: t, calcTons: t, weightSource: t === null ? null : 'lot', note: null,
+            areaM2: row.mesh && row.mesh.kgM2 && t !== null ? round3(t * 1000 / row.mesh.kgM2) : null });
+          // Запрос к источникам (неперечисляемый, Object.assign его не копирует) — тот же, что у позиции
+          Object.defineProperty(lot, 'want', { value: row.want, enumerable: false });
+          rows.push(lot);
+          if (lot.deleted) return;
+          metal.push(lot);
+          if (t === null) return;
+          weighed.push(lot);
+          tons += t;
+        });
+        return;
+      }
       // Удалённая строка видна (её можно вернуть), но в расчёт не идёт
       if (!row.metal || row.deleted) return;
       metal.push(row);
@@ -814,9 +837,23 @@
     var bySupplier = function (label) { return (sources.market || []).filter(function (i) { return ((i.source || {}).label || i.supplier) === label; }); };
     var saryarka = bySupplier('Сарыарка'), psm = (sources.market || []).filter(function (i) { return saryarka.indexOf(i) < 0; });
     var picked = metal.map(function (row) {
-      var price = pickPrice(row, orderPrice(prices[row.key], today), edits[row.id] || {}, sources, today, cfg);
+      // Партия — всегда своё предложение: цена, вписанная к позиции, её не подменяет
+      var price = row.lotOf !== undefined ? pickPrice(row, null, { pick: row.lotPick }, sources, today, cfg)
+        : pickPrice(row, orderPrice(prices[row.key], today), edits[row.id] || {}, sources, today, cfg);
       row.priceFrom = price && price.source;
       return price;
+    });
+    // Позиция с партиями: предложения нужны, чтобы добавлять партии, но своей цены и пометок о цене у неё нет
+    rows.filter(function (row) { return row.lotsParent && !row.deleted; }).forEach(function (row) {
+      pickPrice(row, null, {}, sources, today, cfg);
+      ['usedId', 'pickId', 'picked', 'pickNote', 'offerName', 'stockNote', 'expiredNote', 'gradeNote', 'vatNote', 'supplierNote'].forEach(function (k) { row[k] = null; });
+      row.variants.forEach(function (v) { v.inCalc = false; });
+      var mine = rows.filter(function (x) { return x.lotOf === row.id; });
+      row.lotsTons = round3(mine.reduce(function (s, x) { return s + (x.tons || 0); }, 0));
+      var got = commaDecimal(row.lotsTons) + ' т', diff = row.tons === null ? 0 : round3(row.lotsTons - row.tons);
+      row.lotsNote = row.tons === null ? 'Набрано ' + got : !diff ? 'Набрано ' + got + ' — как в заявке'
+        : 'Набрано ' + got + ' из ' + commaDecimal(row.tons) + ' т — ' + (diff > 0 ? 'больше' : 'меньше') + ' на ' + commaDecimal(Math.abs(diff)) + ' т';
+      row.lotsOff = !!diff;
     });
     // Ставка доставки — по тоннам, которые едут из РФ: купленное в Беларуси (Андрей 2026-12-21) в них не входит
     var isLocal = function (row) { return row.priceFrom === 'local'; };
@@ -865,7 +902,7 @@
     if (sources.warning) warnings.push(sources.warning);
     // Без цены и с устаревшей ценой — весь металл в расчёте, и с весом, и без
     var unpriced = metal.filter(function (row) { return row.price === null; }).length;
-    var noWeight = rows.filter(function (row) { return row.metal && !row.deleted && row.tons === null; }).length;
+    var noWeight = metal.filter(function (row) { return row.tons === null; }).length;
     if (noWeight) warnings.push('Тоннаж неполный (нет веса у ' + noWeight + ' поз.), ставка доставки может измениться');
     var offCalc = rows.filter(function (row) { return row.offCalc && !row.deleted; }).length;
     if (offCalc) warnings.push('Вне расчёта: ' + offCalc + ' поз. (не металл или нет в калькуляторе веса) — в сумму и КП не вошли, цену по ним дайте отдельно');
@@ -890,6 +927,8 @@
     if (pickedRows) warnings.push('Выбраны вручную предложения, отличающиеся от заявки (другой раскрой, ориентир и т. п.) — у ' + pickedRows + ' поз. — подтвердите у поставщика');
     var pickMissing = metal.filter(function (row) { return row.pickMissing; }).length;
     if (pickMissing) warnings.push('Выбранное предложение не найдено в источниках у ' + pickMissing + ' поз. — расчёт по автоматическому подбору');
+    var lotsOff = rows.filter(function (row) { return row.lotsOff && !row.deleted; }).length;
+    if (lotsOff) warnings.push('Партии набраны не на заявленный тоннаж у ' + lotsOff + ' поз. — согласуйте количество с клиентом');
     if (delivery.rate === null && !delivery.local) warnings.push('Доставку уточнить у снабжения — вход посчитан без доставки');
 
     var sumNote = unpriced ? 'без ' + unpriced + ' ' + positionsGenitive(unpriced) + ', цену уточнить у снабжения' : null;
@@ -900,7 +939,7 @@
       tonnage: tonnageStep(round3(tons), noWeight, localTons),
       delivery: deliveryStep(delivery),
       rows: calcs.map(function (calc) {
-        return { id: calc.row.id, title: calc.row.no + '. ' + calc.row.name, lines: rowSteps(calc, ctx) };
+        return { id: calc.row.id, title: calc.row.no + '. ' + (calc.row.offerName || calc.row.name), lines: rowSteps(calc, ctx) };
       }),
       total: totalStep(calcs, sum, sumNote),
       // Всё, что делает цифру ненадёжной, — в одном месте, в том числе свой курс и позиции без цены
