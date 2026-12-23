@@ -48,32 +48,35 @@ describe('plan: что скачать, что взять из кеша, что �
   });
 });
 
-describe('plan: только свежий прайс МС (динамика, 2026-12-18)', () => {
+describe('plan: только свежий прайс МС (динамика, 2026-12-18; три последних — 2026-12-23)', () => {
+  // Старые архивы в папке — история для страницы динамики: помощник их не качает (за год ~150 файлов)
   const files = [
+    { id: 'mc10', name: 'metserv.zip', modifiedTime: '2026-12-10T10:48:09Z' },
     { id: 'mc15', name: 'metserv (2).zip', modifiedTime: '2026-12-15T07:17:23Z' },
+    { id: 'mc16', name: 'metserv (4).zip', modifiedTime: '2026-12-16T14:58:18Z' },
     { id: 'mc17', name: 'metserv 17.12.zip', modifiedTime: '2026-12-17T16:17:53Z' },
     { id: 'sp', name: 'СП.xlsx', modifiedTime: '2026-12-17T11:46:06Z' }
   ];
   const fresh = (f) => ({ name: f.name, modifiedTime: f.modifiedTime, parser: S.PARSER_VERSION, result: {} });
 
-  test('пустой кеш: качаются самый новый zip и СП, старый zip — нет', () => {
+  test('пустой кеш: качаются три последних zip и СП, старые zip — нет', () => {
     const p = S.plan(files, {}, { mcLatestOnly: true });
-    assert.deepEqual(p.download.sort(), ['mc17', 'sp']);
+    assert.deepEqual(p.download.sort(), ['mc15', 'mc16', 'mc17', 'sp']);
     assert.deepEqual(p.drop, []);
   });
 
   test('старый zip в кеше помощника — убирается', () => {
-    const p = S.plan(files, { mc15: fresh(files[0]), mc17: fresh(files[1]), sp: fresh(files[2]) }, { mcLatestOnly: true });
-    assert.deepEqual(p.drop, ['mc15']);
-    assert.deepEqual(p.keep.sort(), ['mc17', 'sp']);
-    assert.deepEqual(p.download, []);
+    const p = S.plan(files, { mc10: fresh(files[0]), mc16: fresh(files[2]), mc17: fresh(files[3]), sp: fresh(files[4]) }, { mcLatestOnly: true });
+    assert.deepEqual(p.drop, ['mc10']);
+    assert.deepEqual(p.keep.sort(), ['mc16', 'mc17', 'sp']);
+    assert.deepEqual(p.download.sort(), ['mc15']);
   });
 
-  test('новая версия разбора: перекачивается только свежий zip, архивный — нет', () => {
+  test('новая версия разбора: перекачиваются только три последних zip, архивные — нет', () => {
     const old = (f) => ({ ...fresh(f), parser: S.PARSER_VERSION - 1 });
-    const p = S.plan(files, { mc15: old(files[0]), mc17: old(files[1]), sp: fresh(files[2]) }, { mcLatestOnly: true });
-    assert.deepEqual(p.download, ['mc17']);
-    assert.deepEqual(p.drop, ['mc15']);
+    const p = S.plan(files, { mc10: old(files[0]), mc17: old(files[3]), sp: fresh(files[4]) }, { mcLatestOnly: true });
+    assert.deepEqual(p.download.sort(), ['mc15', 'mc16', 'mc17']);
+    assert.deepEqual(p.drop, ['mc10']);
   });
 
   // Ревью 2026-12-18: «самый новый .zip» без проверки имени — чужой архив в папке (фото, СП в zip) стал бы «прайсом МС»,
@@ -81,11 +84,63 @@ describe('plan: только свежий прайс МС (динамика, 202
   test('правило «только свежий» — только для metserv*.zip; чужой zip новее не вытесняет прайс', () => {
     const more = files.concat([{ id: 'photo', name: 'фото склада.zip', modifiedTime: '2026-12-18T09:00:00Z' }]);
     const p = S.plan(more, {}, { mcLatestOnly: true });
-    assert.deepEqual(p.download.sort(), ['mc17', 'photo', 'sp']);
+    assert.deepEqual(p.download.sort(), ['mc15', 'mc16', 'mc17', 'photo', 'sp']);
   });
 
   test('без опции — как раньше: качается всё', () => {
-    assert.deepEqual(S.plan(files, {}).download.sort(), ['mc15', 'mc17', 'sp']);
+    assert.deepEqual(S.plan(files, {}).download.sort(), ['mc10', 'mc15', 'mc16', 'mc17', 'sp']);
+  });
+
+  // 2026-12-23: metserv (5) — прайс от 22.12, перезалит 23.12 в 06:30; metserv (9) скачан в 12:02, но внутри тот же прайс от 21.12
+  // (как (7) и (8) — побайтно один файл). Выбор «самый новый по дате загрузки» оставил только (9): цены откатились с 22.12 на 21.12
+  describe('прайс не откатывается назад из-за свежей даты загрузки (metserv (5)/(8)/(9), 2026-12-23)', () => {
+    const drive = [
+      { id: 'z5', name: 'metserv (5).zip', modifiedTime: '2026-12-23T06:30:19Z' },
+      { id: 'z7', name: 'metserv (7).zip', modifiedTime: '2026-12-21T07:28:09Z' },
+      { id: 'z8', name: 'metserv (8).zip', modifiedTime: '2026-12-22T08:12:09Z' },
+      { id: 'z9', name: 'metserv (9).zip', modifiedTime: '2026-12-23T09:02:51Z' },
+      { id: 'z2', name: 'metserv (2).zip', modifiedTime: '2026-12-15T07:17:23Z' }
+    ];
+    const mc = (f, date) => ({ name: f.name, modifiedTime: f.modifiedTime, parser: S.PARSER_VERSION,
+      result: { kind: 'mc', result: { date, skipped: 0, items: [{ key: 'sheet:3 мм', kind: 'sheet', name: 'Лист', price: 60000, variant: null, metal: 'steel', cut: null, special: null, row: 1, text: 'Лист 3' }] }, error: null } });
+
+    test('пустой кеш: (5) скачивается, хотя он не самый новый по дате загрузки', () => {
+      const p = S.plan(drive, {}, { mcLatestOnly: true });
+      assert.deepEqual(p.download.sort(), ['z5', 'z8', 'z9']);
+    });
+
+    test('в кеше (5) от 22.12, пришёл (9): (5) остаётся в кеше, даже если выпал бы из трёх последних', () => {
+      const more = drive.concat([
+        { id: 'z10', name: 'metserv (10).zip', modifiedTime: '2026-12-24T09:00:00Z' },
+        { id: 'z11', name: 'metserv (11).zip', modifiedTime: '2026-12-25T09:00:00Z' },
+        { id: 'z12', name: 'metserv (12).zip', modifiedTime: '2026-12-26T09:00:00Z' }
+      ]);
+      const p = S.plan(more, { z5: mc(drive[0], '2026-12-22') }, { mcLatestOnly: true });
+      assert.ok(p.keep.includes('z5') && !p.drop.includes('z5'));
+    });
+
+    test('в подбор идёт прайс с более свежей датой внутри (22.12), а не загруженный позже (21.12)', () => {
+      const cache = { z5: mc(drive[0], '2026-12-22'), z8: mc(drive[2], '2026-12-21'), z9: mc(drive[3], '2026-12-21') };
+      const s = S.summary(cache, '2026-12-23', {}, '2026-12-23T09:10:00Z');
+      assert.equal(s.mc.length, 1);
+      assert.equal(s.mc[0].source.date, '2026-12-22');
+      assert.equal(s.mc[0].source.fileName, 'metserv (5).zip');
+      assert.match(s.list.find((r) => r.id === 'z9').note, /не используется/);
+    });
+
+    test('два файла одной даты (МС отдал тот же прайс дважды): в подбор один, позиции не удваиваются', () => {
+      const cache = { z8: mc(drive[2], '2026-12-21'), z9: mc(drive[3], '2026-12-21') };
+      const s = S.summary(cache, '2026-12-23', {}, '2026-12-23T09:10:00Z');
+      assert.equal(s.mc.length, 1);
+      assert.equal(s.mc[0].source.fileName, 'metserv (9).zip');
+      assert.match(s.list.find((r) => r.id === 'z8').note, /тот же прайс/);
+    });
+
+    test('прайс от 21.12, скачанный 23.12: в списке пояснение, что новее у МС пока нет', () => {
+      const s = S.summary({ z9: mc(drive[3], '2026-12-21') }, '2026-12-23', {}, '2026-12-23T09:10:00Z');
+      assert.equal(s.list[0].date, '2026-12-21');
+      assert.match(s.list[0].note, /прайс МС от 21\.12: новее на сайте МС пока нет/);
+    });
   });
 });
 

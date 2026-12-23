@@ -64,6 +64,8 @@
     var src = source(img);
     if (!bands) {
       if (onProgress) onProgress(0, 0);
+      // Только таблица (скан СП поставщика, offer-scan.js): страница без таблицы в рамке — подписи, печать, условия — не нужна
+      if (state && state.tableOnly) return Promise.resolve({ table: false, text: '', failed: 0 });
       return toBlob(src).then(function (blob) { return root.Ocr.recognize([{ blob: blob }]); }).then(function (t) {
         return { table: false, text: t[0] || '', failed: t[0] === null ? 1 : 0 };
       });

@@ -200,6 +200,24 @@
     return Parse.scanNoise(name).replace(/\s+А-?\s*$/, '');
   }
 
+  // Сверка счёта: цена × количество = одна из денежных колонок строки (сумма без НДС или с НДС), допуск 0,5 % и 1 ₽ на округление.
+  // true — сходится, false — нет, null — проверить нечем (нет количества или других сумм). Цену со скана читает распознавание:
+  // потерянная цифра дала бы цену на порядок мимо, а сумма в строке рядом — свидетель
+  function sumCheck(row, cols, price) {
+    if (cols.qty < 0) return null;
+    var q = numOf(row[cols.qty]);
+    if (q === null || q <= 0) return null;
+    var want = price * q, seen = false, hit = false;
+    row.forEach(function (c, i) {
+      if (i === cols.price || i === cols.qty) return;
+      var v = numOf(c);
+      if (v === null || v < 1) return;
+      seen = true;
+      if (Math.abs(v - want) <= Math.max(1, v * 0.005)) hit = true;
+    });
+    return seen ? hit : null;
+  }
+
   function firstOf(list, text) {
     var hit = list.filter(function (x) { return x[0].test(text); })[0];
     return hit ? hit[1] : null;
@@ -246,14 +264,18 @@
     var m = pos.kind === 'sheet' && /^(\S+:\S+ мм)(?: (.+))?$/.exec(key);
     if (m) { key = m[1]; cut = m[2] || null; }
     var all = row.map(str).join(' ');
-    var priceNote = unitNote || (price < LOW_PRICE ? 'цена меньше ' + LOW_PRICE + ' ₽ — похоже, не за тонну; уточните у снабжения' : null);
+    var check = cols.invoice ? sumCheck(row, cols, price) : null;
+    var priceNote = unitNote || (check === false ? 'цена не сошлась с суммой в счёте (скан прочитан с ошибкой?) — проверьте по файлу' : null) ||
+      (price < LOW_PRICE ? 'цена меньше ' + LOW_PRICE + ' ₽ — похоже, не за тонну; уточните у снабжения' : null);
+    // единица «тн» на скане часто теряется: пустая единица и сошедшаяся сумма — цена за тонну, значит количество в тоннах
+    var unitOk = cols.tonsUnit === undefined || TONS_UNIT.test(cell(cols.tonsUnit)) || (cell(cols.tonsUnit) === '' && check === true);
     return {
       key: key, kind: pos.kind, name: pos.name,
       grade: pos.grade || (cell(cols.grade) || null),
       variant: variantOf(pos, all), metal: firstOf(METALS, all) || 'steel', special: firstOf(SPECIAL, all),
       price: priceNote ? null : noVat ? Math.round(price * VAT_DIVISOR * 100) / 100 : price, priceNote: priceNote,
       vatNote: noVat && !priceNote ? 'В файле цена без НДС: пересчитана на НДС России (× ' + String(VAT_DIVISOR).replace('.', ',') + ')' : null,
-      tons: cols.tons >= 0 && (cols.tonsUnit === undefined || TONS_UNIT.test(cell(cols.tonsUnit))) ? numOf(row[cols.tons]) : null,
+      tons: cols.tons >= 0 && unitOk ? numOf(row[cols.tons]) : null,
       row: r + 1, text: text, cut: cut
     };
   }
@@ -278,9 +300,10 @@
       var noVat = vatOf(head.labels[cols.price]);
       cols.invoice = isInvoice(head.labels);
       // Счёт: остаток — колонка «Кол-во», если единица в «Ед.изм» — тонны (иначе это штуки или метры, не остаток в тоннах)
-      if (cols.invoice && cols.tons < 0) {
+      if (cols.invoice) {
         var qtyCol = colOf(head.labels, /^(?:кол-?во|количество)/), unitCol = colOf(head.labels, /ед\.?\s*изм/);
-        if (qtyCol >= 0 && unitCol >= 0) { cols.tons = qtyCol; cols.tonsUnit = unitCol; }
+        cols.qty = qtyCol;
+        if (cols.tons < 0 && qtyCol >= 0 && unitCol >= 0) { cols.tons = qtyCol; cols.tonsUnit = unitCol; }
       }
       for (var r = head.dataFrom; r < rows.length; r++) {
         var it = itemOfRow(rows[r] || [], r, cols, sheetRule, unitNote, noVat);
@@ -295,7 +318,21 @@
     return out;
   }
 
-  var api = { SUPPLIER_RULES: SUPPLIER_RULES, parseOffer: parseOffer, NOT_PARSED: NOT_PARSED };
+  /** Текст таблицы со скана PDF (ScanReader: строки — перевод строки, ячейки — табуляция) → книга для parseOffer.
+      Заголовок колонок распознаётся с ошибками: «НДС» выходит «НЛС», «HAC» — а по «без НДС» решается, пересчитывать ли цену
+      на НДС России, поэтому в строке шапки (там, где «Наименование» и «Цена») «НДС» исправляется; в названиях позиций ничего не трогаем */
+  function bookFromScanText(text) {
+    var rows = String(text || '').split(/\r?\n/).map(function (l) { return l.split('\t'); })
+      .filter(function (r) { return r.some(function (c) { return str(c) !== ''; }); });
+    rows.forEach(function (r) {
+      var line = r.join(' ');
+      if (!/наименован/i.test(line) || !/цена|прайс/i.test(line)) return;
+      r.forEach(function (c, i) { r[i] = String(c).replace(/(без|с)\s+[НнHh][ДдЛлАаAa][СсCc](?![А-Яа-яЁё])/g, '$1 НДС'); });
+    });
+    return { sheets: [{ name: 'скан', rows: rows }] };
+  }
+
+  var api = { SUPPLIER_RULES: SUPPLIER_RULES, parseOffer: parseOffer, bookFromScanText: bookFromScanText, NOT_PARSED: NOT_PARSED };
   if (isNode) module.exports = api;
   else root.OfferCore = api;
 })(this);

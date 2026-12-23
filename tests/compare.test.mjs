@@ -77,10 +77,69 @@ describe('сравнение поставщиков', () => {
   });
 });
 
+// 2026-12-23 (Андрей): «добавь по поставщикам и другие позиции: лист, швеллер, труба, уголок, арматура и другое»
+describe('сравнение не только труб', () => {
+  const pos = (kind, key, label, type, price, extra = {}) => ({ key, kind, grade: null, variant: null, metal: 'steel', special: null, cut: null, price,
+    text: key, source: { type, label, date: '2026-12-23' }, ...extra });
+  const two = (kind, key, id, extra = {}, extra2 = {}) => ({ mc: [pos(kind, key, 'Прайс МС', 'mc', 80000, extra)], ntpz: [], market: [pos(kind, key, 'Промстрой', 'market', 2000, extra2)] });
+  const run = (src, id) => C.build(src, 3.65, S, { kind: id });
+
+  test('каждый вид проката сравнивает МС с белорусским поставщиком по своему размеру', () => {
+    for (const [id, kind, key, size] of [['angle', 'angle', 'angle:50×5', '50×5'], ['rebar', 'rebar', 'rebar:12', '12'], ['beam', 'beam', 'beam:20Б1', '20Б1'],
+      ['strip', 'strip', 'strip:40×4', '40×4'], ['round', 'round', 'round:20', '20'], ['square', 'square', 'square:20', '20'], ['hex', 'hex', 'hex:17', '17']]) {
+      const r = run(two(kind, key), id);
+      assert.deepEqual(r.rows.map((x) => x.size), [size], id);
+      assert.deepEqual(r.rows[0].best, ['psm'], id);
+    }
+  });
+
+  test('арматура без марки — рядовая А500С; «кл А1 А240» — отдельная строка', () => {
+    const src = two('rebar', 'rebar:12');
+    src.mc.push(pos('rebar', 'rebar:12', 'Прайс МС', 'mc', 70000, { grade: 'кл А1 А240' }));
+    src.market.push(pos('rebar', 'rebar:12', 'Промстрой', 'market', 2800, { grade: 'А240' }));
+    assert.equal(run(src, 'rebar').rows.length, 2);
+  });
+
+  test('лист: горячекатаный, холоднокатаный и рифлёный — разные кнопки, не смешиваются', () => {
+    const src = {
+      mc: [pos('sheet', 'sheet:3 мм', 'Прайс МС', 'mc', 70000), pos('sheet', 'sheet-cold:3 мм', 'Прайс МС', 'mc', 90000), pos('sheet', 'sheet:3 мм', 'Прайс МС', 'mc', 75000, { variant: 'rifled' })],
+      ntpz: [],
+      market: [pos('sheet', 'sheet:3 мм', 'Промстрой', 'market', 2600), pos('sheet', 'sheet-cold:3 мм', 'Промстрой', 'market', 3300), pos('sheet', 'sheet:3 мм', 'Промстрой', 'market', 2900, { variant: 'rifled' })]
+    };
+    assert.equal(run(src, 'sheet').rows.length, 1);
+    assert.equal(Math.round(run(src, 'sheet').rows[0].cells.mc.rub), 70000);
+    assert.equal(Math.round(run(src, 'sheet-cold').rows[0].cells.mc.rub), 90000);
+    assert.equal(Math.round(run(src, 'sheet-rifled').rows[0].cells.mc.rub), 75000);
+  });
+
+  test('швеллер: П и У одного номера — разные строки (разные товары)', () => {
+    const src = { mc: [pos('channel', 'channel:12П', 'Прайс МС', 'mc', 70000), pos('channel', 'channel:12У', 'Прайс МС', 'mc', 72000)], ntpz: [],
+      market: [pos('channel', 'channel:12П', 'Промстрой', 'market', 2600), pos('channel', 'channel:12У', 'Промстрой', 'market', 2700)] };
+    assert.deepEqual(run(src, 'channel').rows.map((x) => x.size), ['12П', '12У']);
+  });
+
+  test('оцинковка, нержавейка, уценка — не участвуют ни в одном виде', () => {
+    const src = two('angle', 'angle:50×5');
+    src.mc.push(pos('angle', 'angle:50×5', 'Прайс МС', 'mc', 10, { special: 'неконд' }), pos('angle', 'angle-zinc:50×5', 'Прайс МС', 'mc', 10), pos('angle', 'angle:50×5', 'Прайс МС', 'mc', 10, { metal: 'stainless' }));
+    assert.equal(run(src, 'angle').rows[0].cells.mc.count, 1);
+  });
+
+  test('позиции другого вида не попадают в выбранный', () => {
+    assert.equal(run(two('angle', 'angle:50×5'), 'rebar').rows.length, 0);
+    assert.equal(run(two('angle', 'angle:50×5'), 'pipe-prof').rows.length, 0);
+  });
+
+  test('страница: заголовок не только про трубы, кнопки идут по id вида', () => {
+    assert.match(html, /<h1>Сравнение поставщиков<\/h1>/);
+    assert.match(html, /data-kind="' \+ k\.id/);
+    assert.match(html, /aria-label="Вид проката"/);
+  });
+});
+
 describe('страница сравнения', () => {
   test('четыре поставщика, виды труб, без индексации; порядок скриптов', () => {
     assert.deepEqual(C.SUPPLIERS.map((s) => s.title), ['МС', 'НТПЗ', 'ПСМ', 'Сарыарка']);
-    assert.deepEqual(C.KINDS.map((k) => k.kind), ['pipe-prof', 'vgp', 'pipe']);
+    assert.deepEqual(C.KINDS.map((k) => k.id), ['pipe-prof', 'vgp', 'pipe', 'sheet', 'sheet-cold', 'sheet-rifled', 'channel', 'angle', 'rebar', 'beam', 'strip', 'round', 'square', 'hex']);
     assert.match(html, /noindex/);
     assert.match(html, /saryarka-core\.js[\s\S]*sources-core\.js[\s\S]*helper-core\.js[\s\S]*compare-core\.js/);
   });

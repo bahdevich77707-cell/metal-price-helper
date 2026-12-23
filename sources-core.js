@@ -17,6 +17,8 @@
   var Saryarka = isNode ? require('./saryarka-core.js') : root.SaryarkaCore;
 
   var NOT_PARSED = 'не разобран, пришлите образец';
+  // Распознавание скана подключается на странице позже ядра (pdf-core.js, offer-scan.js идут после sources-core.js) — ищем в момент разбора
+  function pdfCore() { return isNode ? require('./pdf-core.js') : root.PdfCore; }
   var DAY = 24 * 3600 * 1000;
 
   /** Список файлов папки и кеш { id: { name, modifiedTime, result } } → { download, keep, drop }:
@@ -24,7 +26,7 @@
   // Версия разбора файлов: в кеше браузера лежит РАЗОБРАННЫЙ результат, и пока файл на Диске не менялся, он не перечитывался —
   // улучшенный разбор до менеджера не доходил (Металлоторг, 2026-12-17). Поменяли parse-core / offer-core / mc-price-core / xls-core / zip-core —
   // поднимите версию (сторож в tests/sources-parser-version.test.mjs подскажет): файлы будут перечитаны при следующем обновлении
-  var PARSER_VERSION = 20; // 20: сварная сетка (кладочная, арматурная) — вид mesh, единица м², раздел «СЕТКА СТАЛЬНАЯ СВАРНАЯ» из metizy.xls; 19: количество после размера из нескольких чисел («80*80*5 120 м п», «40*20*1,5 215 м»), сталь «с 245» строчной с пробелом; 18: «НН» в прайсе МС — некондиция; 17: прайс Сарыарки из PDF (saryarka-core.js); 16: ГОСТ без года — «ГОСТ 30245 - 3 т»: после тире количество, а не год; 15: прайс НТПЗ из PDF (ntpz-core.js); 14: лист толще 20 мм с раскроем в метрах («100 мм 2,45×4,05») — толщина первая; 13: ВГП — «вод/газ», «ГОСТ 3262», «ДУ»; без вида в заявке — по справочнику (Ду до 50 и стенка ГОСТ 3262); 12: прайс Промстроя металл (market-core.js) — ориентир рынка РБ; 11: сокращения уголка («угл р/пол», «уг.», «угол»); 10: арматура — длина прута после «мм.» («14мм. 11.7»), отметка склада «А» перед дробными тоннами («А 1,420 тн»); 9: старые обозначения EN 10025:1993 (S355J2G3, S235JRG2 …); 8: марки без класса качества (S355, Q235), «S355 J2» через пробел; SS304 и S500C — не иностранные; 7: иностранные марки стали (Q355D, S355J2 …, grades-core.js), «pcs» — штуки; 6: названия листа, арматуры и круга («сталь листовая», «прокат арматурный», «сталь сорт констр круг»), «дл.11.7м» — длина, ГОСТ «5781/34028», СТБ, «2ГП»; 5: «Ш» двутавра со скана («251111» = 25Ш1); 4: «Ø» и «$» со скана у арматуры («910 S500», «$240»); 3: шум скана («О9Г2С», «СтЗ», «‘»), длина «12м+нд»; 2: остаток счёта из «Кол-во»
+  var PARSER_VERSION = 21; // 21: СП-скан PDF (счёт Металлоторга картинкой), сверка «цена × количество = сумма» у счёта, «НЛС» в шапке; 20: сварная сетка (кладочная, арматурная) — вид mesh, единица м², раздел «СЕТКА СТАЛЬНАЯ СВАРНАЯ» из metizy.xls; 19: количество после размера из нескольких чисел («80*80*5 120 м п», «40*20*1,5 215 м»), сталь «с 245» строчной с пробелом; 18: «НН» в прайсе МС — некондиция; 17: прайс Сарыарки из PDF (saryarka-core.js); 16: ГОСТ без года — «ГОСТ 30245 - 3 т»: после тире количество, а не год; 15: прайс НТПЗ из PDF (ntpz-core.js); 14: лист толще 20 мм с раскроем в метрах («100 мм 2,45×4,05») — толщина первая; 13: ВГП — «вод/газ», «ГОСТ 3262», «ДУ»; без вида в заявке — по справочнику (Ду до 50 и стенка ГОСТ 3262); 12: прайс Промстроя металл (market-core.js) — ориентир рынка РБ; 11: сокращения уголка («угл р/пол», «уг.», «угол»); 10: арматура — длина прута после «мм.» («14мм. 11.7»), отметка склада «А» перед дробными тоннами («А 1,420 тн»); 9: старые обозначения EN 10025:1993 (S355J2G3, S235JRG2 …); 8: марки без класса качества (S355, Q235), «S355 J2» через пробел; SS304 и S500C — не иностранные; 7: иностранные марки стали (Q355D, S355J2 …, grades-core.js), «pcs» — штуки; 6: названия листа, арматуры и круга («сталь листовая», «прокат арматурный», «сталь сорт констр круг»), «дл.11.7м» — длина, ГОСТ «5781/34028», СТБ, «2ГП»; 5: «Ш» двутавра со скана («251111» = 25Ш1); 4: «Ø» и «$» со скана у арматуры («910 S500», «$240»); 3: шум скана («О9Г2С», «СтЗ», «‘»), длина «12м+нд»; 2: остаток счёта из «Кол-во»
 
   // opts.mcLatestOnly (помощник, 2026-12-18): старые прайсы МС остаются в папке как история для страницы динамики;
   // помощнику нужен только самый новый — остальные .zip он не качает и убирает из своего кеша, иначе первый вход
@@ -52,10 +54,22 @@
     (driveFiles || []).forEach(function (f) { if (isNtpzFile(f) && (!best || String(f.modifiedTime) > String(best.modifiedTime))) best = f; });
     return best ? best.id : null;
   }
-  function latestZipId(driveFiles) {
-    var best = null;
-    (driveFiles || []).forEach(function (f) { if (isMcZip(f) && (!best || String(f.modifiedTime) > String(best.modifiedTime))) best = f; });
-    return best ? best.id : null;
+  // Какие zip прайса МС нужны помощнику (Андрей, 2026-12-23): «самый новый» по дате загрузки не значит «самый новый по дате прайса».
+  // Металл Сервис иногда отдаёт вчерашний прайс (metserv (8) и (9) — один и тот же файл от 21.12), а перезалитый файл получает свежую
+  // дату изменения (metserv (5): прайс от 22.12, изменён 23.12 в 06:30). Выбор по одной дате загрузки откатил цены с 22.12 на 21.12.
+  // Поэтому: MC_RECENT последних по дате загрузки (дата прайса видна только после скачивания) и уже разобранный файл с самой свежей
+  // датой прайса внутри — он остаётся, пока лежит в папке. Какой из них идёт в подбор, решает summary: по дате прайса
+  var MC_RECENT = 3;
+  function mcNeeded(driveFiles, cache) {
+    var zips = (driveFiles || []).filter(isMcZip).sort(function (a, b) { return String(b.modifiedTime) < String(a.modifiedTime) ? -1 : 1; });
+    var ids = {}, best = null;
+    zips.forEach(function (f, i) {
+      if (i < MC_RECENT) ids[f.id] = true;
+      var c = cache && cache[f.id], d = c && c.result && c.result.result && c.result.result.date;
+      if (d && (!best || d > best.date)) best = { id: f.id, date: d };
+    });
+    if (best) ids[best.id] = true;
+    return ids;
   }
 
   // Версия чтения прайса МС для архива динамики (2026-12-20): позиция в динамике узнаётся по разделу и тексту строки прайса,
@@ -66,12 +80,12 @@
   function plan(driveFiles, cache, opts) {
     cache = cache || {};
     var out = { download: [], keep: [], drop: [] }, seen = {};
-    var latest = opts && opts.mcLatestOnly ? latestZipId(driveFiles) : null;
+    var mcIds = opts && opts.mcLatestOnly ? mcNeeded(driveFiles, cache) : null;
     var latestMarket = opts && opts.mcLatestOnly ? latestMarketId(driveFiles) : null;
     var latestNtpz = opts && opts.mcLatestOnly ? latestNtpzId(driveFiles) : null;
     var latestSaryarka = opts && opts.mcLatestOnly ? latestOf(driveFiles, isSaryarkaFile) : null;
     (driveFiles || []).forEach(function (f) {
-      if (latest && isMcZip(f) && f.id !== latest) return;
+      if (mcIds && isMcZip(f) && !mcIds[f.id]) return;
       if (latestMarket && isMarketFile(f) && f.id !== latestMarket) return;
       if (latestNtpz && isNtpzFile(f) && f.id !== latestNtpz) return;
       if (latestSaryarka && isSaryarkaFile(f) && f.id !== latestSaryarka.id) return;
@@ -132,6 +146,17 @@
     });
   }
 
+  /** PDF-скан → СП: opts.scanPdf(байты) (или OfferScan.read страницы) отдаёт текст таблицы — строки и ячейки через табуляцию.
+      Нет распознавания на странице или таблицы в рамке нет — «не разобран», как у любого файла, который не поняли */
+  function scanOffer(name, u8, opts) {
+    var scan = opts && opts.scanPdf || root.OfferScan && root.OfferScan.read;
+    if (!scan) return { kind: 'skip', result: null, error: NOT_PARSED };
+    return Promise.resolve().then(function () { return scan(u8); }).then(function (text) {
+      var r = Offer.parseOffer(Offer.bookFromScanText(text), name);
+      return { kind: 'offer', result: r, error: r.parsed ? null : r.reason };
+    }).catch(function (e) { return { kind: 'offer', result: null, error: errorText(e) }; });
+  }
+
   /** Файл папки → Promise<{ kind: 'mc'|'offer'|'market'|'ntpz'|'skip', result, error }>. Никогда не отклоняется:
       битый или чужой файл — error с текстом для списка источников */
   function parseFile(name, u8, opts) {
@@ -149,6 +174,9 @@
     if (ext === 'pdf') {
       var read = opts && opts.readPdf || readPdfPage;
       return Promise.resolve().then(function () { return read(u8); }).then(function (items) {
+        // Скан без текста (счёт Металлоторга картинкой, 2026-12-23): таблицу читает распознавание, дальше — как таблица СП
+        var pdf = pdfCore();
+        if (pdf && !pdf.hasText(items)) return scanOffer(name, u8, opts);
         if (Saryarka && Saryarka.isSaryarka(items)) {
           return read(u8, true).then(function (pages) { return { kind: 'market', result: Saryarka.parseSaryarka(pages), error: null }; })
             .catch(function (e) { return { kind: 'market', result: null, error: errorText(e) }; });
@@ -214,7 +242,7 @@
         row.label = 'Прайс МС';
         row.date = r.date || row.date;
         row.stale = !!row.date && daysBetween(row.date, today) > priceDays;
-        mcEntries.push({ row: row, items: r.items });
+        mcEntries.push({ row: row, items: r.items, modified: c.modifiedTime });
         return;
       }
       if (p.kind === 'market' && r && !p.error) {
@@ -251,12 +279,22 @@
       otherList.push(row);
     });
 
-    var newest = mcEntries.reduce(function (d, e) { return e.row.date && e.row.date > d ? e.row.date : d; }, '');
+    // В подбор — один файл: с самой свежей датой прайса; при равных датах (МС отдал тот же прайс второй раз) — позже загруженный.
+    // Раньше брались все файлы новейшей даты, и повторно скачанный прайс удваивал позиции
+    var win = null;
     mcEntries.forEach(function (e) {
-      if ((e.row.date || '') === newest) {
+      var d = e.row.date || '', w = win && (win.row.date || '');
+      if (!win || d > w || (d === w && String(e.modified) > String(win.modified))) win = e;
+    });
+    mcEntries.forEach(function (e) {
+      if (e === win) {
         out.mc = out.mc.concat(withSource(e.items, { type: 'mc', label: e.row.label, date: e.row.date, stale: e.row.stale,
           fileId: e.row.id, fileName: e.row.name, fileUrl: fileUrlOf(e.row.id) }));
         if (e.row.stale) e.row.note = 'старый прайс';
+        // Файл скачан позже, чем дата прайса внутри: Металл Сервис не выложил новый — менеджер не должен принять 21.12 за ошибку
+        else if (e.row.date && dayOf(e.modified) > e.row.date) e.row.note = 'прайс МС от ' + e.row.date.split('-').reverse().slice(0, 2).join('.') + ': новее на сайте МС пока нет';
+      } else if ((e.row.date || '') === (win.row.date || '')) {
+        e.row.note = 'тот же прайс, что в файле новее — не используется';
       } else {
         e.row.note = 'есть прайс новее — не используется';
       }

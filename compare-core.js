@@ -1,4 +1,5 @@
-/* Сравнение поставщиков труб (Андрей 2026-12-21, страница suppliers.html): одна позиция — цены МС, НТПЗ, ПСМ и Сарыарки рядом.
+/* Сравнение поставщиков (Андрей 2026-12-21 — трубы; 2026-12-23 — и лист, швеллер, уголок, арматура, балка, полоса, круг, квадрат,
+   шестигранник; страница suppliers.html): одна позиция — цены МС, НТПЗ, ПСМ и Сарыарки рядом.
    База — BYN/т без НДС: МС и НТПЗ — вход в РБ (÷ НДС РФ × курс) с доставкой dealsDeliveryPct, как в «Выгодных СП»; ПСМ и Сарыарка —
    цена прайса, самовывоз из Минска (у ПСМ без надбавки за малый объём). У каждого — самая дешёвая строка позиции. «По ТУ» дешевле
    ГОСТа, но это другой товар: показана рядом и самой дешёвой не считается. Браузер: window.CompareCore, в Node — module.exports. */
@@ -13,10 +14,21 @@
     { id: 'mc', title: 'МС', rub: true }, { id: 'ntpz', title: 'НТПЗ', rub: true },
     { id: 'psm', title: 'ПСМ' }, { id: 'saryarka', title: 'Сарыарка' }
   ];
+  // kind и variant — как у позиции прайса; prefix — начало ключа (у листа х/к ключ «sheet-cold:», у горячекатаного — «sheet:», рифлёный
+  // отличает variant); перечень составлен по тому, что есть в прайсах: у МС и ПСМ — всё, у НТПЗ — лист, балка, арматура и трубы, у Сарыарки — трубы и лист.
+  // Оцинкованное, нержавейка, цветные и «неконд» не участвуют ни в одном виде. Швеллер П и У — разные товары (ключ целиком, не номер)
   var KINDS = [
     { kind: 'pipe-prof', title: 'Профильные', variant: 'profile' }, { kind: 'vgp', title: 'ВГП', variant: 'vgp' },
-    { kind: 'pipe', title: 'Круглые электросварные', variant: 'es' }
+    { kind: 'pipe', title: 'Круглые электросварные', variant: 'es' },
+    { kind: 'sheet', title: 'Лист г/к', variant: null, prefix: 'sheet:' }, { kind: 'sheet', title: 'Лист х/к', variant: null, prefix: 'sheet-cold:' },
+    { kind: 'sheet', title: 'Лист рифлёный', variant: 'rifled', prefix: 'sheet:' },
+    { kind: 'channel', title: 'Швеллер', variant: null, whole: true }, { kind: 'angle', title: 'Уголок', variant: null },
+    { kind: 'rebar', title: 'Арматура', variant: null }, { kind: 'beam', title: 'Балка', variant: null },
+    { kind: 'strip', title: 'Полоса', variant: null }, { kind: 'round', title: 'Круг', variant: null },
+    { kind: 'square', title: 'Квадрат', variant: null }, { kind: 'hex', title: 'Шестигранник', variant: null }
   ];
+  // Кнопка вида — по номеру, а не по «kind»: у листа три кнопки с одним kind
+  KINDS.forEach(function (k) { k.id = k.prefix ? k.kind + (k.variant ? '-' + k.variant : '') + (k.prefix === 'sheet-cold:' ? '-cold' : '') : k.kind; });
 
   function numsOf(s) { return (String(s || '').match(/\d+(?:[.,]\d+)?/g) || []).map(function (x) { return parseFloat(x.replace(',', '.')); }); }
   function round1(x) { return Math.round(x * 10) / 10; }
@@ -37,12 +49,13 @@
   /** sources (SourcesCore.summary), курс BYN за rateScale RUB (или null), настройки, opts { kind, size } →
       { rows: [{ size, grade, cells: { mc|ntpz|psm|saryarka: { value, price, rub, count, text, tu } }, best, spreadPct }], wins, single } */
   function build(sources, rate, cfg, opts) {
-    var kind = KINDS.filter(function (k) { return k.kind === opts.kind; })[0] || KINDS[0], by = {};
+    var kind = KINDS.filter(function (k) { return k.id === opts.kind; })[0] || KINDS[0], by = {};
     var add = 1 + (cfg.dealsDeliveryPct || 0) / 100;
     [].concat(sources.mc || [], sources.ntpz || [], sources.market || []).forEach(function (item) {
-      if (item.kind !== kind.kind || item.variant !== kind.variant || item.special || (item.metal || 'steel') !== 'steel') return;
+      if (item.kind !== kind.kind || (item.variant || null) !== kind.variant || item.special || (item.metal || 'steel') !== 'steel') return;
       if (typeof item.price !== 'number' || /-zinc/.test(item.key)) return;
-      var base = Match.bucketOf(item.key), g = gradeOf(item), id = base + '|' + g.group, who = supplierOf(item);
+      if (kind.prefix && String(item.key).indexOf(kind.prefix) !== 0) return;
+      var base = kind.whole ? item.key : Match.bucketOf(item.key), g = gradeOf(item), id = base + '|' + g.group, who = supplierOf(item);
       var rub = who === 'mc' || who === 'ntpz', entry = rub ? Helper.entryByn(item.price, rate, cfg) : item.price;
       var value = entry === null ? null : rub ? entry * add : entry;
       var row = by[id] = by[id] || { size: base.replace(/^[^:]*:/, ''), grade: g.name, cells: {} };

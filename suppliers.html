@@ -8,7 +8,7 @@
 <link rel="icon" type="image/svg+xml" href="favicon.svg">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <script src="theme.js?v=b18e2e3c6f"></script>
-<title>Сравнение поставщиков труб — БелСтальИмпорт</title>
+<title>Сравнение поставщиков — БелСтальИмпорт</title>
 <style>
 :root {
   --ink: #172F47; --brand: #0271A1; --accent: #0BA7BF;
@@ -92,7 +92,7 @@ footer { padding: 24px 20px 48px; }
 </header>
 
 <main class="container">
-  <h1>Сравнение поставщиков труб</h1>
+  <h1>Сравнение поставщиков</h1>
   <p class="muted">Позиции, которые есть хотя бы у двух поставщиков; самая дешёвая цена подсвечена. Всё в BYN за тонну без НДС. МС и НТПЗ — вход в РБ:
     цена без НДС России по курсу НБРБ плюс доставка <span id="cmp-delivery"></span> %. ПСМ и Сарыарка — самовывоз из Минска; надбавка ПСМ за объём до 0,1 т здесь не учтена.</p>
 
@@ -107,8 +107,8 @@ footer { padding: 24px 20px 48px; }
 
   <section class="card">
     <div class="actions">
-      <div class="kinds" id="cmp-kinds" role="group" aria-label="Вид трубы"></div>
-      <label for="cmp-size">Размер</label> <input id="cmp-size" type="text" autocomplete="off" placeholder="80 40 3">
+      <div class="kinds" id="cmp-kinds" role="group" aria-label="Вид проката"></div>
+      <label for="cmp-size">Размер</label> <input id="cmp-size" type="text" autocomplete="off" placeholder="12 или 80 40 3">
     </div>
     <p class="sum" id="cmp-sum" role="status"></p>
     <div class="table-wrap" id="cmp-table"></div>
@@ -124,17 +124,22 @@ footer { padding: 24px 20px 48px; }
 <script src="xls-core.js?v=4ff6d0f51d"></script>
 <script src="zip-core.js?v=f4d66220a2"></script>
 <script src="mc-price-core.js?v=4a0b0c6ac7"></script>
-<script src="offer-core.js?v=63ddf984e4"></script>
+<script src="offer-core.js?v=474cd61882"></script>
 <script src="market-core.js?v=38df9b4989"></script>
 <script src="ntpz-core.js?v=2d726cf79c"></script>
 <script src="saryarka-core.js?v=790d93c6b3"></script>
+<script src="scan-table-core.js?v=ab1173a921"></script>
+<script src="ocr.js?v=482ee488f7"></script>
+<script src="pdf-core.js?v=3fe2419d81"></script>
 <script src="pdf-reader.js?v=292084dc3b"></script>
-<script src="sources-core.js?v=fcaf3abe0c"></script>
+<script src="scan-reader.js?v=54f1dbd57c"></script>
+<script src="offer-scan.js?v=2b473520c9"></script>
+<script src="sources-core.js?v=346a522452"></script>
 <script src="sources-store.js?v=b0331ae777"></script>
 <script src="drive.js?v=9e3330babf"></script>
 <script src="match-core.js?v=75c0b7e0b6"></script>
 <script src="helper-core.js?v=edf6492675"></script>
-<script src="compare-core.js?v=66878da85a"></script>
+<script src="compare-core.js?v=7e9c3279f9"></script>
 <script>
 (function () {
   'use strict';
@@ -147,7 +152,7 @@ footer { padding: 24px 20px 48px; }
 
   // Источники — тот же кеш, что у помощника: что загружено там, видно и здесь, и наоборот
   var CACHE_KEY = Store.cacheKey(S.driveFolderId), NBRB_SAVED_KEY = 'metal-price-helper.nbrb.v1';
-  var cache = {}, token = null, sources = { mc: [], ntpz: [], market: [], list: [] }, kind = C.KINDS[0].kind;
+  var cache = {}, token = null, sources = { mc: [], ntpz: [], market: [], list: [] }, kind = C.KINDS[0].id;
   var nbrb = 'loading', nbrbSaved = null;
   try { nbrbSaved = JSON.parse(localStorage.getItem(NBRB_SAVED_KEY)); } catch (e) { /* нет сохранённого курса */ }
 
@@ -236,7 +241,7 @@ footer { padding: 24px 20px 48px; }
   }
 
   $('cmp-delivery').textContent = fmt(S.dealsDeliveryPct, 1);
-  $('cmp-kinds').innerHTML = C.KINDS.map(function (k) { return '<button type="button" data-kind="' + k.kind + '">' + k.title + '</button>'; }).join('');
+  $('cmp-kinds').innerHTML = C.KINDS.map(function (k) { return '<button type="button" data-kind="' + k.id + '">' + k.title + '</button>'; }).join('');
   $('cmp-kinds').addEventListener('click', function (e) {
     var b = e.target.closest('button[data-kind]');
     if (b) { kind = b.getAttribute('data-kind'); render(); }
