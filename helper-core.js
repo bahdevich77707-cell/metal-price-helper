@@ -804,7 +804,13 @@
       rows.push(row);
       // Партии из СП (Андрей 2026-12-23): позиция набирается несколькими предложениями со своими тоннами. Сама позиция в расчёт
       // не идёт — идёт каждая партия, отдельной строкой сразу после неё (id «<id>.<n>», n постоянный: удаление соседней не сдвигает)
-      var lots = row.metal && Array.isArray(edit.lots) ? edit.lots.filter(function (l) { return l && l.pick && l.n > 0; }) : [];
+      // Одно предложение — одна партия, номер — целый и без повторов (Андрей 2026-12-23: «+ партия» нажимали много раз — партии множились)
+      var seenPick = {}, seenN = {};
+      var lots = row.metal && Array.isArray(edit.lots) ? edit.lots.filter(function (l) {
+        if (!l || !l.pick || !Number.isInteger(l.n) || l.n <= 0 || seenPick[l.pick] || seenN[l.n]) return false;
+        seenPick[l.pick] = seenN[l.n] = true;
+        return true;
+      }) : [];
       if (lots.length) {
         row.lotsParent = true;
         row.lots = lots.map(function (l) { return { n: l.n, id: id + '.' + l.n, pick: String(l.pick), tonsInput: l.tons === undefined ? '' : String(l.tons) }; });
@@ -856,6 +862,8 @@
       row.lotsNote = row.tons === null ? 'Набрано ' + got : !diff ? 'Набрано ' + got + ' — как в заявке'
         : 'Набрано ' + got + ' из ' + commaDecimal(row.tons) + ' т — ' + (diff > 0 ? 'больше' : 'меньше') + ' на ' + commaDecimal(Math.abs(diff)) + ' т';
       row.lotsOff = !!diff;
+      // Сколько не хватает до заявки: минус — набрано больше; заявленного тоннажа нет — null (индикатор у количества)
+      row.lotsLeft = row.tons === null ? null : diff ? -diff : 0;
     });
     // Ставка доставки — по тоннам, которые едут из РФ: купленное в Беларуси (Андрей 2026-12-21) в них не входит
     var isLocal = function (row) { return row.priceFrom === 'local'; };

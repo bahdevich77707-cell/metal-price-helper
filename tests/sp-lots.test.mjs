@@ -170,3 +170,31 @@ describe('ревью партий', () => {
     assert.ok(q.rows.every((x) => !x.mergeCandidate));
   });
 });
+
+describe('партии: одно предложение — одна партия, индикатор набора (Андрей 2026-12-23)', () => {
+  const LINE = 'Лист 8 мм 1,5×6 Ст3 — 5 т';
+  const offers = () => [sheet(8, '2×3', 43500, 2, 1), sheet(8, '2×6', 43713, 1.25, 2)];
+
+  test('одно и то же предложение несколько раз — в расчёте одна партия (первая)', () => {
+    const lots = [{ n: 1, pick: 'fm:1', tons: '2' }, { n: 2, pick: 'fm:1', tons: '' }, { n: 3, pick: 'fm:1', tons: '' }, { n: 4, pick: 'fm:2', tons: '1' }];
+    const r = run(LINE, offers(), { 0: { lots } });
+    assert.deepEqual(r.rows.map((x) => x.id), [0, '0.1', '0.4']);
+    assert.deepEqual(r.rows.slice(1).map((x) => x.no), ['1.1', '1.2']);
+    assert.equal(r.rows[0].lots.length, 2);
+  });
+
+  test('номер партии — только целый и без повторов', () => {
+    const lots = [{ n: 1, pick: 'fm:1', tons: '1' }, { n: 1, pick: 'fm:2', tons: '1' }, { n: 1.5, pick: 'fm:2', tons: '1' }];
+    const r = run(LINE, offers(), { 0: { lots } });
+    assert.deepEqual(r.rows.map((x) => x.id), [0, '0.1']);
+  });
+
+  test('lotsLeft — сколько не хватает до заявки (минус — набрано больше)', () => {
+    const lots = [{ n: 1, pick: 'fm:1', tons: '2' }, { n: 2, pick: 'fm:2', tons: '1,25' }];
+    assert.equal(run(LINE, offers(), { 0: { lots } }).rows[0].lotsLeft, 1.75);
+    lots[1].tons = '3,1';
+    assert.equal(run(LINE, offers(), { 0: { lots } }).rows[0].lotsLeft, -0.1);
+    lots[1].tons = '3';
+    assert.equal(run(LINE, offers(), { 0: { lots } }).rows[0].lotsLeft, 0);
+  });
+});
