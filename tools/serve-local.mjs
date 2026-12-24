@@ -82,7 +82,13 @@ async function samplesData(dir) {
     archive[id] = { name: c.name, modifiedTime: c.modifiedTime, parser: Sources.PARSER_VERSION, date: r ? r.date : null,
       items: r ? Dynamics.compact(r.items) : [], error: c.result.error };
   }
-  return { summary, archive };
+  // Биржевые отчёты БУТБ из образцов — для exchange.html (в том же виде, что архив страницы в IndexedDB)
+  const exchange = {};
+  for (const [id, c] of Object.entries(cache)) {
+    if (c.result.kind !== 'exchange') continue;
+    exchange[id] = { name: c.name, modifiedTime: c.modifiedTime, createdTime: c.modifiedTime, user: null, report: c.result.result };
+  }
+  return { summary, archive, exchange };
 }
 
 function banner(dir) {
@@ -109,6 +115,9 @@ export async function start({ port = 8080, samples = null } = {}) {
       if (data && path === '/__dynamics.js') {
         return send(200, 'window.__ARCHIVE=' + JSON.stringify(data.archive) + ';', { 'Content-Type': TYPES['.js'] });
       }
+      if (data && path === '/__exchange.js') {
+        return send(200, 'window.__EXCHANGE=' + JSON.stringify(data.exchange) + ';', { 'Content-Type': TYPES['.js'] });
+      }
       if (!SAFE_PATH.test(path) || !TYPES[extname(path)]) return send(404, 'Not found');
       let body = await readFile(join(ROOT, path));
       if (data && path === '/helper.html') {
@@ -127,6 +136,12 @@ export async function start({ port = 8080, samples = null } = {}) {
         // Архив прайсов МС из образцов — до ядра динамики; страница берёт его вместо IndexedDB
         body = body.toString('utf8')
           .replace(/<script src="dynamics-core\.js[^"]*"><\/script>/, (m) => '<script src="/__dynamics.js"></script>\n' + m)
+          .replace(/<body[^>]*>/, (m) => m + banner(samples));
+      }
+      if (data && path === '/exchange.html') {
+        // Биржевые отчёты из образцов — до кода страницы; страница берёт их вместо IndexedDB
+        body = body.toString('utf8')
+          .replace(/<script src="drive\.js[^"]*"><\/script>/, (m) => m + '\n<script src="/__exchange.js"></script>')
           .replace(/<body[^>]*>/, (m) => m + banner(samples));
       }
       return send(200, body, { 'Content-Type': TYPES[extname(path)] });

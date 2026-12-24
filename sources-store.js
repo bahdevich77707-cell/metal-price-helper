@@ -1,6 +1,6 @@
 /* Хранилище разобранных файлов общей папки в IndexedDB этого браузера — общее у помощника (кеш источников) и
    страницы «Динамика цен МС» (архив прайсов МС). База и хранилище прежние ('metal-price-helper' / 'sources'),
-   поэтому кеш у менеджеров не теряется. Ключи: cache.v2.<папка> — помощник, archive.v1.<папка> — динамика.
+   поэтому кеш у менеджеров не теряется. Ключи: cache.v2.<папка> — помощник, archive.v1.<папка> — динамика, exchange.v1.<папка> — биржевая аналитика.
    Запись убирает только чужое (другие папки, старый вид 'cache.v1'): раньше помощник очищал всё хранилище
    и стёр бы архив динамики. Браузер: window.SourcesStore; в Node (тесты) — только чистые функции. */
 (function (root) {
@@ -11,10 +11,11 @@
 
   function cacheKey(folderId) { return 'cache.v2.' + folderId; }
   function archiveKey(folderId) { return 'archive.v1.' + folderId; }
+  function exchangeKey(folderId) { return 'exchange.v1.' + folderId; } // биржевая аналитика БУТБ (exchange.html)
 
   /** Ключи хранилища → те, что убрать при записи: всё, кроме кеша и архива своей папки */
   function staleKeys(allKeys, folderId) {
-    var mine = [cacheKey(folderId), archiveKey(folderId)];
+    var mine = [cacheKey(folderId), archiveKey(folderId), exchangeKey(folderId)];
     return (allKeys || []).map(String).filter(function (k) { return mine.indexOf(k) < 0; });
   }
 
@@ -57,7 +58,7 @@
     }).catch(function () { /* приватный режим, нет места — работаем без кеша */ });
   }
 
-  var api = { cacheKey: cacheKey, archiveKey: archiveKey, staleKeys: staleKeys, load: load, save: save };
+  var api = { cacheKey: cacheKey, archiveKey: archiveKey, exchangeKey: exchangeKey, staleKeys: staleKeys, load: load, save: save };
   if (isNode) module.exports = api;
   else root.SourcesStore = api;
 })(this);

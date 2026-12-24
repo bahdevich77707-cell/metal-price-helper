@@ -330,3 +330,75 @@ describe('биржевой файл в общей папке — не СП', asy
     assert.match(etp.error, /только чёрные металлы/);
   });
 });
+
+describe('экран «Последние торги»', () => {
+  const it = (name, size, grade, payment, avg, extra = {}) => Object.assign({ name, size, grade, delivery: 'Франко-склад покупателя', payment,
+    currency: 'BYN', unit: 'т', avg }, extra);
+  const rep = (type, date, items) => ({ ok: true, type, date, items: items.map((x) => Object.assign(x, { type,
+    category: B.categoryOf(x.name).category, ferrous: B.categoryOf(x.name).ferrous, perTon: x.unit === 'т', key: B.keyOf(Object.assign({ type }, x)) })) });
+  const list = [
+    rep('bm', '2026-12-22', [it('Арматура А500С', '16', 'А500С', 'Отсрочка', 1482)]),
+    rep('bm', '2026-12-23', [it('Арматура А500С', '16', 'А500С', 'Отсрочка', 1424, { periodAvg: 1482.13, periodChangePct: -3.92 }),
+      it('Арматура А500С', '16', 'А500С', 'Предоплата', 1412.33), it('Лист г/к', '10×1500×6000', 'Ст3', 'Отсрочка', 1738)]),
+    rep('results', '2026-12-23', [it('Уголок', '50×5', 'Ст3', 'Отсрочка', 1800, { volume: 2, deals: 1 }),
+      it('Уголок', '50×5', 'Ст3', 'Предоплата', 1780, { volume: 3, deals: 2 }), it('Труба ПВХ', '110×3,2', 'НПВХ', 'Отсрочка', 9.4, { unit: 'м' }),
+      it('Лист нержавеющий', '2', 'AISI 304', 'Отсрочка', 9000)]),
+  ];
+
+  test('одна строка на товар: цены отсрочки и предоплаты рядом, изменение — у каждой своё', () => {
+    const t = B.table(list, { type: 'bm' });
+    assert.equal(t.date, '2026-12-23');
+    assert.deepEqual(t.payments, ['Отсрочка', 'Предоплата']);
+    const r = t.rows.find((x) => x.name === 'Арматура А500С');
+    assert.equal(r.pay['Отсрочка'].avg, 1424);
+    assert.equal(r.pay['Отсрочка'].change, -58);
+    assert.equal(r.pay['Отсрочка'].periodChangePct, -3.92);
+    assert.equal(r.pay['Предоплата'].avg, 1412.33);
+    assert.equal(r.pay['Предоплата'].prev, null);
+    assert.equal(t.rows.length, 2);
+  });
+
+  test('по умолчанию — чёрный прокат в тоннах; «показать всё» — и остальное', () => {
+    assert.deepEqual(B.table(list, { type: 'results' }).rows.map((r) => r.name), ['Уголок']);
+    assert.equal(B.table(list, { type: 'results', all: true }).rows.length, 3);
+    const u = B.table(list, { type: 'results' }).rows[0];
+    assert.deepEqual([u.volume, u.deals], [5, 3]); // объём и сделки строки — по обеим оплатам
+  });
+
+  test('фильтры: категория, марка, типоразмер, поиск; списки для выбора — из отчёта', () => {
+    const t = B.table(list, { type: 'bm' });
+    assert.deepEqual(t.categories, ['Арматура', 'Лист']);
+    assert.deepEqual(t.grades, ['А500С', 'Ст3']);
+    assert.deepEqual(B.table(list, { type: 'bm', category: 'Лист' }).rows.map((r) => r.name), ['Лист г/к']);
+    assert.deepEqual(B.table(list, { type: 'bm', grade: 'А500С' }).rows.map((r) => r.name), ['Арматура А500С']);
+    assert.deepEqual(B.table(list, { type: 'bm', size: '10х1500' }).rows.map((r) => r.name), ['Лист г/к']);
+    assert.deepEqual(B.table(list, { type: 'bm', query: 'арм 16' }).rows.map((r) => r.name), ['Арматура А500С']);
+  });
+
+  test('дата торгов на выбор: прошлый день показывается как был, без позднейших отчётов', () => {
+    const t = B.table(list, { type: 'bm', date: '2026-12-22' });
+    assert.equal(t.date, '2026-12-22');
+    assert.equal(t.rows.length, 1);
+    assert.equal(t.rows[0].pay['Отсрочка'].avg, 1482);
+    assert.deepEqual(B.dates(list), { bm: ['2026-12-23', '2026-12-22'], results: ['2026-12-23'], all: ['2026-12-23', '2026-12-22'] });
+  });
+});
+
+describe('график: разрывы там, где торги были, а сделок по позиции нет', () => {
+  test('соседние торговые дни — одна линия; пропущенный торговый день — разрыв', () => {
+    const pts = [{ date: '2026-12-17', avg: 1 }, { date: '2026-12-18', avg: 2 }, { date: '2026-12-22', avg: 3 }, { date: '2026-12-23', avg: 4 }];
+    const days = ['2026-12-17', '2026-12-18', '2026-12-19', '2026-12-22', '2026-12-23'];
+    assert.deepEqual(B.segments(pts, days).map((s) => s.map((p) => p.date)), [['2026-12-17', '2026-12-18'], ['2026-12-22', '2026-12-23']]);
+    // Выходные — не торговые дни: отчётов нет, линия не рвётся
+    assert.deepEqual(B.segments(pts, ['2026-12-17', '2026-12-18', '2026-12-22', '2026-12-23']).length, 1);
+  });
+});
+
+describe('новый отчёт', () => {
+  test('загружен меньше суток назад — новый; выходные не считаются', () => {
+    assert.equal(B.isNew('2026-12-24T11:03:00Z', '2026-12-25T10:00:00Z', 24), true);
+    assert.equal(B.isNew('2026-12-24T11:03:00Z', '2026-12-25T12:00:00Z', 24), false);
+    assert.equal(B.isNew('2026-12-25T13:00:00Z', '2026-12-28T12:00:00Z', 24), true); // пятница → понедельник
+    assert.equal(B.isNew(null, '2026-12-25T12:00:00Z', 24), false);
+  });
+});

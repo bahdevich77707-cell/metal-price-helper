@@ -26,7 +26,7 @@ export function stampPage(html) {
 if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) {
   const calc = new URL('calc.html', ROOT), helper = new URL('helper.html', ROOT);
   writeFileSync(calc, stampScripts(readFileSync(calc, 'utf8')));
-  for (const page of ['dynamics.html', 'suppliers.html', 'index.html', 'guide.html']) {
+  for (const page of ['dynamics.html', 'suppliers.html', 'exchange.html', 'index.html', 'guide.html']) {
     const url = new URL(page, ROOT);
     writeFileSync(url, stampScripts(readFileSync(url, 'utf8')));
   }

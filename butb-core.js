@@ -282,19 +282,20 @@
 
   function reportsOf(list) { return (list || []).map(function (x) { return x && x.report ? x.report : x; }).filter(function (r) { return r && r.ok !== false; }); }
 
-  /** Отчёты → Map(ключ → { …поля позиции, points: [{ date, avg, min, max, volume, deals, periodAvg }] по датам }) */
+  /** Отчёты → Map(ключ → { …поля позиции, points: [{ date, avg, min, max, volume, deals, periodAvg, periodChange, periodChangePct }] по датам }) */
   function series(list) {
     var map = new Map();
     reportsOf(list).forEach(function (rep) {
       rep.items.forEach(function (x) {
         var s = map.get(x.key);
         if (!s) {
-          s = { key: x.key, type: rep.type, name: x.name, size: x.size, grade: x.grade, delivery: x.delivery, payment: x.payment,
+          s = { key: x.key, type: rep.type, name: x.name, size: x.size, sizeRaw: x.sizeRaw || x.size, grade: x.grade, delivery: x.delivery, payment: x.payment,
             currency: x.currency, unit: x.unit, category: x.category, ferrous: x.ferrous, perTon: x.perTon, points: [] };
           map.set(x.key, s);
         }
         var p = { date: rep.date, avg: x.avg, min: x.min == null ? null : x.min, max: x.max == null ? null : x.max,
-          volume: x.volume == null ? null : x.volume, deals: x.deals == null ? null : x.deals, periodAvg: x.periodAvg == null ? null : x.periodAvg };
+          volume: x.volume == null ? null : x.volume, deals: x.deals == null ? null : x.deals, periodAvg: x.periodAvg == null ? null : x.periodAvg,
+          periodChange: x.periodChange == null ? null : x.periodChange, periodChangePct: x.periodChangePct == null ? null : x.periodChangePct };
         var same = s.points.filter(function (q) { return q.date === p.date; })[0];
         if (!same) { s.points.push(p); return; }
         // Две строки одной позиции в одном отчёте: средняя по объёму, вилка — шире
@@ -319,7 +320,7 @@
       missing — позиции, у которых в этот день сделок нет (за opts.missingDays дней, по умолчанию 30): дата и цена последней сделки. */
   function latest(list, type, opts) {
     opts = opts || {};
-    var reps = reportsOf(list).filter(function (r) { return r.type === type; });
+    var reps = reportsOf(list).filter(function (r) { return r.type === type && (!opts.date || r.date <= opts.date); });
     var dates = reps.map(function (r) { return r.date; }).filter(function (d, i, a) { return a.indexOf(d) === i; }).sort();
     if (!dates.length) return { date: null, prevDate: null, rows: [], missing: [] };
     var date = dates[dates.length - 1], prevDate = dates.length > 1 ? dates[dates.length - 2] : null;
@@ -356,7 +357,104 @@
     return out;
   }
 
+  /** Даты торгов по типам отчёта, новые первыми */
+  function dates(list) {
+    var out = { bm: [], results: [], all: [] };
+    reportsOf(list).forEach(function (r) {
+      if (out[r.type] && out[r.type].indexOf(r.date) < 0) out[r.type].push(r.date);
+      if (out.all.indexOf(r.date) < 0) out.all.push(r.date);
+    });
+    Object.keys(out).forEach(function (k) { out[k].sort().reverse(); });
+    return out;
+  }
+
+  var PAY_ORDER = ['Отсрочка', 'Предоплата'];
+  var CAT_ORDER = CATEGORIES.map(function (c) { return c[0]; }).concat([OTHER]);
+  function sizeNums(s) { return (String(s).match(/\d+(?:,\d+)?/g) || []).map(function (n) { return Number(n.replace(',', '.')); }); }
+  function bySize(a, b) {
+    var x = sizeNums(a), y = sizeNums(b);
+    for (var i = 0; i < Math.max(x.length, y.length); i++) {
+      if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0);
+    }
+    return String(a).localeCompare(String(b), 'ru');
+  }
+  function sortedUniq(xs) { return xs.filter(function (x, i) { return x && xs.indexOf(x) === i; }).sort(function (a, b) { return a.localeCompare(b, 'ru'); }); }
+
+  /** Экран «Последние торги»: одна строка на товар (наименование, размер, марка, поставка, валюта, единица),
+      цены по условиям оплаты — в pay[оплата] (строка latest с prev/change). opts: { type, date, all, category, grade, size, query }.
+      По умолчанию — чёрный прокат с ценой за тонну; all — всё. categories/grades — для выбора, из строк до фильтров категории/марки. */
+  function table(list, opts) {
+    opts = opts || {};
+    var l = latest(list, opts.type, { date: opts.date });
+    var base = l.rows.filter(function (x) { return opts.all || (x.ferrous && x.perTon); });
+    var cats = sortedUniq(base.map(function (x) { return x.category; })).sort(function (a, b) { return CAT_ORDER.indexOf(a) - CAT_ORDER.indexOf(b); });
+    var grades = sortedUniq(base.map(function (x) { return x.grade; }));
+    var size = opts.size ? normSize(opts.size).toLowerCase() : '';
+    var words = clean(opts.query).toLowerCase().split(' ').filter(Boolean);
+    var hit = function (x) {
+      if (opts.category && x.category !== opts.category) return false;
+      if (opts.grade && x.grade !== opts.grade) return false;
+      if (size && x.size.toLowerCase().indexOf(size) < 0) return false;
+      var text = (x.name + ' ' + x.size + ' ' + x.sizeRaw + ' ' + x.grade).toLowerCase();
+      return words.every(function (w) { return text.indexOf(w) >= 0; });
+    };
+    var groups = {}, order = [], payments = [];
+    base.filter(hit).forEach(function (x) {
+      var g = [x.name, x.size, x.grade, x.delivery, x.currency, x.unit].join('|').toLowerCase();
+      if (!groups[g]) {
+        groups[g] = { name: x.name, size: x.size, grade: x.grade, delivery: x.delivery, currency: x.currency, unit: x.unit,
+          category: x.category, ferrous: x.ferrous, perTon: x.perTon, pay: {}, volume: null, deals: null };
+        order.push(g);
+      }
+      var r = groups[g];
+      r.pay[x.payment] = x;
+      if (x.volume != null) r.volume = round2((r.volume || 0) + x.volume);
+      if (x.deals != null) r.deals = (r.deals || 0) + x.deals;
+      if (payments.indexOf(x.payment) < 0) payments.push(x.payment);
+    });
+    var rank = function (p) { var i = PAY_ORDER.indexOf(p); return i < 0 ? 99 : i; };
+    payments.sort(function (a, b) { return rank(a) - rank(b) || a.localeCompare(b, 'ru'); });
+    var rows = order.map(function (g) { return groups[g]; }).sort(function (a, b) {
+      return CAT_ORDER.indexOf(a.category) - CAT_ORDER.indexOf(b.category) || a.name.localeCompare(b.name, 'ru') ||
+        bySize(a.size, b.size) || a.grade.localeCompare(b.grade, 'ru') || a.delivery.localeCompare(b.delivery, 'ru');
+    });
+    var missing = l.missing.filter(function (x) { return (opts.all || (x.ferrous && x.perTon)) && hit(x); });
+    return { type: opts.type, date: l.date, prevDate: l.prevDate, payments: payments, rows: rows, missing: missing, categories: cats, grades: grades };
+  }
+
+  /** Точки ряда → куски линии графика: соседние точки соединяются, только если между ними не было торгов этого отчёта
+      (торги были, а сделок по позиции нет — разрыв; выходные — не торги, линия не рвётся). tradeDays — даты отчётов этого типа */
+  function segments(points, tradeDays) {
+    var days = (tradeDays || []).slice().sort(), out = [], cur = [];
+    (points || []).forEach(function (p) {
+      if (cur.length) {
+        var prev = cur[cur.length - 1];
+        var between = days.some(function (d) { return d > prev.date && d < p.date; });
+        if (between) { out.push(cur); cur = []; }
+      }
+      cur.push(p);
+    });
+    if (cur.length) out.push(cur);
+    return out;
+  }
+
+  /** Отчёт загружен недавно: прошло меньше hours часов, суббота и воскресенье не считаются (как «НОВОЕ» у прайсов) */
+  function isNew(createdIso, nowIso, hours) {
+    var a = Date.parse(createdIso || ''), b = Date.parse(nowIso || '');
+    if (isNaN(a) || isNaN(b) || b < a) return false;
+    var ms = 0, step = 3600000;
+    for (var t = a; t < b; t += step) {
+      var wd = new Date(t).getUTCDay();
+      if (wd !== 0 && wd !== 6) ms += Math.min(step, b - t);
+    }
+    return ms < hours * 3600000;
+  }
+
+  // Версия разбора: архив страницы exchange.html перечитывает файлы, разобранные прежней версией
+  var VERSION = 1;
+
   var api = {
+    VERSION: VERSION, dates: dates, table: table, segments: segments, isNew: isNew,
     TYPES: TYPES, parseReport: parseReport, isReport: isReport, categoryOf: categoryOf, keyOf: keyOf, normSize: normSize,
     pick: pick, series: series, latest: latest, periodChange: periodChange, isoToRu: isoToRu, addDays: addDays,
   };

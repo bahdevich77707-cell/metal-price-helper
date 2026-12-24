@@ -25,3 +25,11 @@ describe('хранилище источников (IndexedDB) — общее у 
     assert.match(html, /Store\.load\(CACHE_KEY\)/);
   });
 });
+
+test('архив биржевой аналитики своей папки при записи не стирается (Андрей 2026-12-24)', async () => {
+  const { createRequire } = await import('node:module');
+  const St = createRequire(import.meta.url)('../sources-store.js');
+  const assert = (await import('node:assert/strict')).default;
+  assert.equal(St.exchangeKey('A'), 'exchange.v1.A');
+  assert.deepEqual(St.staleKeys(['cache.v2.A', 'archive.v1.A', 'exchange.v1.A', 'exchange.v1.B'], 'A'), ['exchange.v1.B']);
+});

@@ -50,3 +50,19 @@ describe('Drive: список и скачивание', () => {
     await assert.rejects(D.signIn(''), /googleClientId/);
   });
 });
+
+describe('Drive: автор файла и кто вошёл (журнал биржевых загрузок)', () => {
+  test('list отдаёт, кто последним положил файл; me — адрес вошедшего', async () => {
+    stubFetch([
+      { status: 200, json: { files: [{ id: '1', name: '23.12.2026_BM.xls', modifiedTime: 't', createdTime: 'c', mimeType: 'application/vnd.ms-excel',
+        lastModifyingUser: { displayName: 'Сотрудник', emailAddress: 'worker@example.com' } }, { id: '2', name: 'x.xls', modifiedTime: 't' }] } },
+      { status: 200, json: { user: { displayName: 'Андрей', emailAddress: 'boss@example.com' } } },
+    ]);
+    const files = await D.list('F', 'T');
+    assert.deepEqual(files[0].user, { name: 'Сотрудник', email: 'worker@example.com' });
+    assert.equal(files[1].user, null);
+    assert.match(decodeURIComponent(calls[0].url), /lastModifyingUser\(displayName,emailAddress\)/);
+    assert.deepEqual(await D.me('T'), { name: 'Андрей', email: 'boss@example.com' });
+    assert.match(calls[1].url, /about\?fields=/);
+  });
+});
