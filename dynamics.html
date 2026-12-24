@@ -82,6 +82,9 @@ td.num, th.num { text-align: right; white-space: nowrap; }
 .extra summary { cursor: pointer; color: var(--brand); min-height: 32px; }
 .extra ul { margin: 4px 0 8px; padding-left: 20px; }
 .trend { display: flex; flex-wrap: wrap; gap: 8px 20px; margin: 0; padding: 0; list-style: none; }
+.trend-more { flex-basis: 100%; }
+.trend-more summary { cursor: pointer; }
+.trend-more .trend { margin-top: 8px; }
 footer { padding: 24px 20px 48px; }
 @media (max-width: 640px) {
   .grp > summary, .ghead { grid-template-columns: 1fr 70px 90px; }
@@ -125,14 +128,14 @@ footer { padding: 24px 20px 48px; }
 
   <section class="card">
     <h2>Индекс по прайсам</h2>
-    <p class="muted">Рынок в целом — изменение каждого прайса к предыдущему.</p>
+    <p class="muted">Рынок в целом — изменение каждого прайса к предыдущему, за всю историю архива; новые — первыми.</p>
     <ul class="trend" id="dyn-trend"></ul>
   </section>
 </main>
 <footer class="container muted">БелСтальИмпорт · внутренний пилот.</footer>
 
 <script src="calc-core.js?v=0db0d4753f"></script>
-<script src="helper-settings.js?v=72387563b4"></script>
+<script src="helper-settings.js?v=fd4ef9bd10"></script>
 <script src="grades-core.js?v=5d0c0d6bc9"></script>
 <script src="parse-core.js?v=41cdeba5bb"></script>
 <script src="xls-core.js?v=4ff6d0f51d"></script>
@@ -143,10 +146,10 @@ footer { padding: 24px 20px 48px; }
 <script src="ntpz-core.js?v=2d726cf79c"></script>
 <script src="saryarka-core.js?v=790d93c6b3"></script>
 <script src="butb-core.js?v=7c7d3d4445"></script>
-<script src="sources-core.js?v=80ad123d4d"></script>
+<script src="sources-core.js?v=aa16ad8858"></script>
 <script src="sources-store.js?v=05fc7305b3"></script>
 <script src="drive.js?v=1d7ec2ad89"></script>
-<script src="dynamics-core.js?v=2476c1fafc"></script>
+<script src="dynamics-core.js?v=f75ae44b96"></script>
 <script>
 (function () {
   'use strict';
@@ -165,9 +168,12 @@ footer { padding: 24px 20px 48px; }
 
   // Архив прайсов МС — в IndexedDB этого браузера под своим ключом; помощник его не читает и не стирает
   var ARCHIVE_KEY = Store.archiveKey(S.driveFolderId), CACHE_KEY = Store.cacheKey(S.driveFolderId);
-  var archive = {}, syncedAt = null, token = null, samples = !!window.__ARCHIVE, trendHtml = '';
+  // loaded — позиции старых (облегчённых) прайсов, скачанные из архива по выбору в «Сравнить»: только в памяти вкладки, в хранилище не идут
+  var TREND_SHOWN = 30;
+  var archive = {}, loaded = {}, loading = {}, syncedAt = null, token = null, samples = !!window.__ARCHIVE, trendHtml = '';
 
   var status = function (text, bad) { $('dyn-status').textContent = text; $('dyn-status').className = bad ? 'bad' : 'muted'; };
+  // Окно подробностей: у прайсов новее этой даты позиции хранятся целиком, у старых — только итог пары для тренда (вся история, 2026-12-24)
   function sinceIso() {
     var d = new Date(Date.now() - (S.dynamicsDays || 90) * 864e5), p = function (n) { return (n < 10 ? '0' : '') + n; };
     return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
@@ -201,10 +207,31 @@ footer { padding: 24px 20px 48px; }
   // Архив сменился (загрузка, обновление) → тренд считается один раз: compare по всем парам прайсов дорог для каждого клика.
   // Файлы, не попавшие в сравнение (нет даты в шапке, ошибка разбора), называются в статусе — иначе «прайсов нет» без причины
   function archiveChanged() {
-    trendHtml = D.trend(D.prices(archive)).map(function (t) { return '<li>' + dateText(t.date) + ': ' + pctHtml(t.total) + '</li>'; }).join('');
+    // Вся история — новые первыми; последние TREND_SHOWN видны сразу, остальные — под «Раньше»
+    var li = function (t) {
+      return '<li>' + dateText(t.date) + ': ' + (t.total === null ? '<span class="muted">не посчитано — нажмите «Войти через Google и обновить»</span>' : pctHtml(t.total)) + '</li>';
+    };
+    var pts = D.settleTrend(archive).points.slice().reverse(), head = pts.slice(0, TREND_SHOWN), rest = pts.slice(TREND_SHOWN);
+    trendHtml = head.map(li).join('') + (rest.length ? '<li class="trend-more"><details><summary>Раньше (' + rest.length + ')</summary><ul class="trend">' + rest.map(li).join('') + '</ul></details></li>' : '');
     var skip = D.skipped(archive);
     if (skip.length) status('Не вошли в сравнение: ' + skip.join('; '), true);
     render();
+  }
+
+  function itemsOf(p) { return p.items || loaded[p.fileId] || null; }
+
+  // Старый прайс выбран в «Сравнить» — его позиции из архива на Диске, один раз за вкладку
+  function loadOld(p) {
+    if (loading[p.fileId]) return;
+    loading[p.fileId] = true;
+    var rec = archive[p.fileId];
+    window.Drive.download(p.fileId, token).then(function (bytes) { return SC.parseFile(rec.name, bytes); }).then(function (parsed) {
+      if (!parsed.result || parsed.error) throw new Error(parsed.error || 'не разобран');
+      loaded[p.fileId] = D.compact(parsed.result.items);
+      render();
+    }).catch(function (e) {
+      $('dyn-groups').innerHTML = '<p class="bad">Прайс от ' + dateText(p.date) + ' не загрузился: ' + esc(e.message) + '</p>';
+    }).then(function () { delete loading[p.fileId]; });
   }
 
   function render() {
@@ -229,18 +256,32 @@ footer { padding: 24px 20px 48px; }
       return;
     }
     if (pOld.date > pNew.date) { var t = pOld; pOld = pNew; pNew = t; }
-    var r = D.compare(pOld.items, pNew.items), only = $('dyn-changed').checked;
+    var miss = [pOld, pNew].filter(function (p) { return !itemsOf(p); });
+    if (miss.length) {
+      $('dyn-total').textContent = '';
+      $('dyn-groups').innerHTML = '<p class="muted">' + (token ? 'Загружаем из архива прайс от ' + miss.map(function (p) { return dateText(p.date); }).join(' и ') + '…'
+        : 'Прайс от ' + miss.map(function (p) { return dateText(p.date); }).join(' и ') + ' хранится в архиве на Диске: нажмите «Войти через Google и обновить», и он загрузится.') + '</p>';
+      if (token) miss.forEach(loadOld);
+      return;
+    }
+    var r = D.compare(itemsOf(pOld), itemsOf(pNew)), only = $('dyn-changed').checked;
     $('dyn-total').innerHTML = 'Рынок в целом с ' + dateText(pOld.date) + ' по ' + dateText(pNew.date) + ': ' + pctHtml(r.total);
     var by = function (xs, s) { return xs.filter(function (x) { return x.section === s; }); };
     $('dyn-groups').innerHTML = '<div class="ghead"><span>Группа</span><span class="num">Позиций</span><span class="num">Индекс</span><span class="num ud">Выросло / упало</span></div>' +
       r.groups.map(function (g) { return groupHtml(g, by(r.appeared, g.section), by(r.gone, g.section), only); }).join('');
   }
 
-  // Папка → прайсы МС за dynamicsDays: что уже есть у помощника (тот же файл и версия разбора) — без скачивания
+  // Дата прайса по имени файла архива («Металл Сервис 2026-12-22.zip»), иначе — дата загрузки: качаем по порядку дат, чтобы пары
+  // тренда считались по ходу, а позиции старых прайсов сразу убирались (год прайсов целиком — ~375 МБ памяти)
+  function guessDate(f) { var m = /(\d{4}-\d{2}-\d{2})/.exec(f.name); return m ? m[1] : String(f.modifiedTime).slice(0, 10); }
+
+  // Папка и архив МС → все прайсы МС (вся история, 2026-12-24): что уже есть у помощника (тот же файл и версия разбора) — без скачивания.
+  // У каждого прайса остаётся итог пары с предыдущим; позиции целиком — только за dynamicsDays
   function refresh() {
     status('Читаем папку…');
     return Promise.all([window.Drive.listSources(S.driveFolderId, S.mcArchiveFolderId, token), Store.load(CACHE_KEY)]).then(function (got) {
-      var files = got[0], helperCache = got[1].files, plan = SC.planArchive(files, archive, sinceIso()), byId = {}, failed = files.archiveError ? [files.archiveError] : [], done = 0;
+      var files = got[0], helperCache = got[1].files, plan = SC.planArchive(files, archive, null), byId = {}, failed = files.archiveError ? [files.archiveError] : [], done = 0;
+      var keep = sinceIso();
       files.forEach(function (f) { byId[f.id] = f; });
       plan.drop.forEach(function (id) { delete archive[id]; });
       syncedAt = new Date().toISOString();
@@ -248,21 +289,36 @@ footer { padding: 24px 20px 48px; }
         var r = parsed.result;
         archive[f.id] = { name: f.name, modifiedTime: f.modifiedTime, parser: SC.PARSER_VERSION, mcParser: SC.MC_VERSION, date: r ? r.date : null,
           items: r && parsed.kind === 'mc' ? D.compact(r.items) : [], error: parsed.kind === 'mc' ? parsed.error : SC.NOT_PARSED };
+        D.settleTrend(archive);
+        D.trim(archive, keep);
       };
-      return plan.download.reduce(function (chain, id) {
-        return chain.then(function () {
-          var f = byId[id], h = helperCache[id];
-          if (h && h.modifiedTime === f.modifiedTime && h.parser === SC.PARSER_VERSION && h.result) { put(f, h.result); return; }
-          status('Загружаем ' + (++done) + ' из ' + plan.download.length + ': ' + f.name + '…');
-          return window.Drive.download(id, token, f.exportXlsx).then(function (bytes) { return SC.parseFile(f.name, bytes); })
-            .then(function (parsed) { put(f, parsed); })
-            .catch(function (e) { failed.push(f.name + ' (' + e.message + ')'); });
-        });
+      var fetchOne = function (id, total, onParsed) {
+        var f = byId[id], h = helperCache[id];
+        if (h && h.modifiedTime === f.modifiedTime && h.parser === SC.PARSER_VERSION && h.result) { onParsed(f, h.result); return Promise.resolve(); }
+        status('Загружаем ' + (++done) + ' из ' + total + ': ' + f.name + '…');
+        return window.Drive.download(id, token, f.exportXlsx).then(function (bytes) { return SC.parseFile(f.name, bytes); })
+          .then(function (parsed) { onParsed(f, parsed); })
+          .catch(function (e) { failed.push(f.name + ' (' + e.message + ')'); });
+      };
+      var order = plan.download.slice().sort(function (a, b) { return guessDate(byId[a]) < guessDate(byId[b]) ? -1 : 1; });
+      return order.reduce(function (chain, id) {
+        return chain.then(function () { return fetchOne(id, order.length, put); });
       }, Promise.resolve()).then(function () {
+        // Пара, у которой нет итога (между старыми прайсами появился вернувшийся файл): позиции соседей качаются заново и снова убираются
+        var need = D.settleTrend(archive).need.filter(function (id) { return byId[id]; });
+        done = 0;
+        return need.reduce(function (chain, id) {
+          return chain.then(function () {
+            return fetchOne(id, need.length, function (f, parsed) { if (parsed.result && archive[id]) { archive[id].items = D.compact(parsed.result.items); archive[id].light = false; } });
+          });
+        }, Promise.resolve());
+      }).then(function () {
+        D.settleTrend(archive);
+        D.trim(archive, keep);
         return Store.save(S.driveFolderId, ARCHIVE_KEY, { files: archive, syncedAt: syncedAt });
       }).then(function () {
         var n = D.prices(archive).length;
-        status(failed.length ? 'Не всё обновилось: ' + failed.join('; ') : 'Обновлено: прайсов МС за ' + (S.dynamicsDays || 90) + ' дней — ' + n + '.', failed.length > 0);
+        status(failed.length ? 'Не всё обновилось: ' + failed.join('; ') : 'Обновлено: прайсов МС за всю историю — ' + n + ' (позиции целиком — за ' + (S.dynamicsDays || 90) + ' дней, старые загружаются по выбору).', failed.length > 0);
         archiveChanged();
       });
     });

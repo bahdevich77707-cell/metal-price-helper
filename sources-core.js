@@ -121,7 +121,7 @@
     archive = archive || {};
     var out = { download: [], keep: [], drop: [] }, seen = {};
     (driveFiles || []).forEach(function (f) {
-      if (!isMcZip(f) || String(f.modifiedTime).slice(0, 10) < since) return;
+      if (!isMcZip(f) || (since && String(f.modifiedTime).slice(0, 10) < since)) return; // since пусто — вся история (страница динамики с 2026-12-24)
       seen[f.id] = true;
       var a = archive[f.id];
       // Записи до 2026-12-20 без mcParser — версия 1. Запись с ошибкой — заново (2026-12-24: ошибка страницы, а не файла, иначе

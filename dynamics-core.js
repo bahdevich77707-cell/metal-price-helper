@@ -26,10 +26,10 @@
     var byDate = {};
     Object.keys(archive || {}).forEach(function (id) {
       var r = archive[id];
-      if (!r || r.error || !r.date || !r.items) return;
+      if (!r || r.error || !r.date || !(r.items || r.light)) return;
       var cur = byDate[r.date];
       if (cur && String(cur.modifiedTime) >= String(r.modifiedTime)) return;
-      byDate[r.date] = { date: r.date, fileId: id, fileName: r.name, modifiedTime: r.modifiedTime, items: r.items };
+      byDate[r.date] = { date: r.date, fileId: id, fileName: r.name, modifiedTime: r.modifiedTime, items: r.items || null };
     });
     return Object.keys(byDate).sort().map(function (d) { return byDate[d]; });
   }
@@ -129,7 +129,50 @@
     return out;
   }
 
-  var api = { compact: compact, prices: prices, skipped: skipped, compare: compare, trend: trend, label: label };
+  // Вся история архива (Андрей 2026-12-24): прайс МС в браузере — ~1,5 МБ, год — ~375 МБ. Поэтому у каждого прайса хранится итог его
+  // пары с предыдущим (trend: { prev, prevFile, total }), а позиции целиком — только у свежих (trim). Облегчённая запись — light: true, items: null
+
+  /** Тренд по всей истории: итог пары соседних прайсов берётся сохранённым у нового прайса, а если пара другая (между ними появился
+      прайс, сменился файл той же даты) — считается, когда у обоих есть позиции, и сохраняется в archive.
+      → { points: [{ date, total }], need: [id файлов] } — need: у кого нужны позиции, чтобы досчитать пару (total у неё null) */
+  function settleTrend(archive) {
+    var list = prices(archive), need = {}, points = [];
+    for (var i = 1; i < list.length; i++) {
+      var a = list[i - 1], b = list[i], rec = archive[b.fileId], t = rec.trend;
+      if (!(t && t.prevFile === a.fileId && t.prev === a.date)) {
+        if (a.items && b.items) rec.trend = t = { prev: a.date, prevFile: a.fileId, total: compare(a.items, b.items).total };
+        else {
+          if (!a.items) need[a.fileId] = true;
+          if (!b.items) need[b.fileId] = true;
+          points.push({ date: b.date, total: null });
+          continue;
+        }
+      }
+      points.push({ date: b.date, total: t.total });
+    }
+    return { points: points, need: Object.keys(need) };
+  }
+
+  /** Убрать позиции у прайсов старше keepSince ('ГГГГ-ММ-ДД'), чьи обе пары уже посчитаны; самый новый не трогается.
+      Файл, не попавший в прайсы (вторая копия той же даты), облегчается сразу. → сколько облегчено */
+  function trim(archive, keepSince) {
+    var list = prices(archive), used = {}, n = 0;
+    var paired = function (rec, prev) { return rec.trend && rec.trend.prevFile === prev.fileId && rec.trend.prev === prev.date; };
+    var light = function (rec) { rec.items = null; rec.light = true; n++; };
+    list.forEach(function (p, i) {
+      used[p.fileId] = true;
+      var rec = archive[p.fileId], next = list[i + 1], prev = list[i - 1];
+      if (!rec.items || !next || p.date >= keepSince) return;
+      if (paired(archive[next.fileId], p) && (!prev || paired(rec, prev))) light(rec);
+    });
+    Object.keys(archive).forEach(function (id) {
+      var rec = archive[id];
+      if (!used[id] && rec && rec.items && rec.items.length && rec.date && rec.date < keepSince) light(rec);
+    });
+    return n;
+  }
+
+  var api = { compact: compact, prices: prices, skipped: skipped, compare: compare, trend: trend, settleTrend: settleTrend, trim: trim, label: label };
   if (isNode) module.exports = api;
   else root.DynamicsCore = api;
 })(this);

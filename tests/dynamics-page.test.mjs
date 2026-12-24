@@ -39,14 +39,25 @@ describe('страница «Динамика цен МС»', () => {
     assert.match(html, /<input[^>]*type="checkbox"[^>]*id="dyn-changed"[^>]*checked/);
     assert.match(html, /D = window\.DynamicsCore/);
     assert.match(html, /D\.compare\(/);
-    assert.match(html, /D\.trend\(/);
+    assert.match(html, /D\.settleTrend\(archive\)/);
   });
 
   // Ревью 2026-12-18: тренд (compare по всем парам) пересчитывался на каждый клик — на 60 прайсах ~0,7 с в Node
   test('тренд считается при смене архива, а не в render; пропущенные файлы — в статусе', () => {
     const render = html.slice(html.indexOf('function render()'), html.indexOf('function refresh()'));
-    assert.ok(!render.includes('D.trend('), 'в render тренд не пересчитывается');
+    assert.ok(!render.includes('D.settleTrend('), 'в render тренд не пересчитывается');
     assert.match(html, /D\.skipped\(archive\)/);
+  });
+
+  // Вся история архива (Андрей 2026-12-24): качается всё, позиции целиком — только за dynamicsDays, старые — по выбору
+  test('вся история: planArchive без срока, пары тренда и облегчение по ходу, старый прайс — из архива по выбору', () => {
+    const refresh = html.slice(html.indexOf('function refresh()'), html.indexOf("$('drive-sign')"));
+    assert.match(refresh, /SC\.planArchive\(files, archive, null\)/);
+    assert.match(refresh, /D\.trim\(archive, keep\)/);
+    assert.match(refresh, /guessDate/);
+    assert.match(html, /function loadOld\(p\)/);
+    assert.match(html, /хранится в архиве на Диске: нажмите «Войти через Google и обновить»/);
+    assert.match(html, /Раньше \(/);
   });
 
   test('пустые состояния — понятным текстом', () => {

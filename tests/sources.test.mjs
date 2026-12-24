@@ -347,3 +347,10 @@ describe('архив прайсов МС: withMcArchive и имена архив
     assert.equal(r.kind, 'mc');
   });
 });
+
+describe('planArchive без since — вся история', () => {
+  test('since null: качаются прайсы МС любой давности', () => {
+    const files = [{ id: 'old', name: 'Металл Сервис 2025-03-01.zip', modifiedTime: '2025-03-01T08:00:00Z' }, { id: 'sp', name: 'СП.xlsx', modifiedTime: '2025-03-01T08:00:00Z' }];
+    assert.deepEqual(S.planArchive(files, {}, null).download, ['old']);
+  });
+});

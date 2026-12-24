@@ -156,3 +156,50 @@ describe('trend, compact, label', () => {
     assert.equal(D.label('СТАЛЬ ЛИСТОВАЯ Г/К ОБЫЧ КАЧЕСТВА'), 'Сталь листовая г/к обыч качества');
   });
 });
+
+// Вся история архива (Андрей 2026-12-24): итоги пар хранятся, позиции — только у свежих прайсов
+describe('settleTrend и trim: тренд за всю историю без позиций старых прайсов', () => {
+  const rec = (date, price, extra = {}) => ({ name: 'Металл Сервис ' + date + '.zip', modifiedTime: date + 'T09:00:00Z', date, items: [it('А', 'x', price)], error: null, ...extra });
+  const totals = (r) => r.points.map((p) => [p.date, p.total === null ? null : Math.round(p.total * 100) / 100]);
+
+  test('пары считаются и сохраняются у нового прайса; повторный вызов не пересчитывает', () => {
+    const a = { f1: rec('2026-01-10', 100), f2: rec('2026-01-11', 102), f3: rec('2026-01-12', 102) };
+    const r = D.settleTrend(a);
+    assert.deepEqual(totals(r), [['2026-01-11', 2], ['2026-01-12', 0]]);
+    assert.deepEqual(r.need, []);
+    assert.deepEqual(a.f2.trend, { prev: '2026-01-10', prevFile: 'f1', total: a.f2.trend.total });
+    a.f2.items = null; a.f2.light = true; // позиций уже нет — итог берётся сохранённый
+    assert.deepEqual(totals(D.settleTrend(a)), [['2026-01-11', 2], ['2026-01-12', 0]]);
+  });
+
+  test('trim: старше окна и обе пары посчитаны — позиции убираются; самый новый и свежие остаются', () => {
+    const a = { f1: rec('2026-01-10', 100), f2: rec('2026-01-11', 102), f3: rec('2026-12-20', 104), f4: rec('2026-12-21', 104) };
+    assert.equal(D.trim(a, '2026-09-25'), 0, 'пары не посчитаны — ничего не трогаем');
+    D.settleTrend(a);
+    assert.equal(D.trim(a, '2026-09-25'), 2);
+    assert.equal(a.f1.items, null);
+    assert.equal(a.f1.light, true);
+    assert.equal(a.f2.items, null);
+    assert.ok(a.f3.items && a.f4.items);
+    assert.deepEqual(D.prices(a).map((p) => [p.date, !!p.items]), [['2026-01-10', false], ['2026-01-11', false], ['2026-12-20', true], ['2026-12-21', true]]);
+  });
+
+  test('между облегчёнными прайсами появился новый (вернули старый файл) — пара досчитывается по позициям, need называет файлы', () => {
+    const a = { f1: rec('2026-01-10', 100), f3: rec('2026-01-12', 110), f4: rec('2026-12-21', 110) };
+    D.settleTrend(a); D.trim(a, '2026-09-25');
+    a.f2 = rec('2026-01-11', 105);
+    const r = D.settleTrend(a);
+    assert.deepEqual(totals(r), [['2026-01-11', null], ['2026-01-12', null], ['2026-12-21', 0]]);
+    assert.deepEqual(r.need.sort(), ['f1', 'f3']);
+    a.f1.items = [it('А', 'x', 100)]; a.f3.items = [it('А', 'x', 110)]; // страница скачала их заново
+    assert.deepEqual(totals(D.settleTrend(a)), [['2026-01-11', 5], ['2026-01-12', 4.76], ['2026-12-21', 0]]);
+  });
+
+  test('вторая копия той же даты облегчается сразу; облегчённый прайс есть в списке для выбора', () => {
+    const a = { f1: rec('2026-01-10', 100), d: rec('2026-01-10', 100, { modifiedTime: '2026-01-09T09:00:00Z' }), f2: rec('2026-12-21', 100) };
+    D.settleTrend(a);
+    D.trim(a, '2026-09-25');
+    assert.equal(a.d.items, null);
+    assert.deepEqual(D.prices(a).map((p) => p.fileId), ['f1', 'f2']);
+  });
+});
