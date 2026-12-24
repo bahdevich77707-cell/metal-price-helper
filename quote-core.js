@@ -161,6 +161,27 @@
     var m = marketOf('Сарыарка', total, price, opts.saryarkaLoaded, takenFrom(row, 'Сарыарка'));
     return { saryarkaText: m.marketText, saryarkaAbove: m.marketAbove };
   }
+  /** Биржа БУТБ рядом с ПСМ (Андрей 2026-12-24): ориентир рынка РБ, только на экране. Сравнивается позиция того же объёма —
+      от 20 т котировка BM (крупные партии), меньше — итоги (мелкие); нужного вида торгов нет — другой, с пометкой. Оплата — отсрочка
+      (у нас по умолчанию оплата после поставки), её нет — что есть; остальные оплаты — рядом. Несколько строк биржи — сравнение с нижней */
+  var EXCHANGE_NONE = { exchange: null, exchangeDiffPct: null, exchangeAbove: false, exchangeText: null };
+  function exchangeOf(row, price, tons) {
+    var x = row && row.exchange;
+    if (!x || !x.segs || !x.segs.length) return EXCHANGE_NONE;
+    var want = tons !== null && tons !== undefined && tons >= 20 ? 'bm' : 'results';
+    var seg = x.segs.filter(function (g) { return g.type === want; })[0] || x.segs[0];
+    var p = seg.pays.filter(function (q) { return q.payment === 'Отсрочка'; })[0] || seg.pays[0];
+    if (!p) return EXCHANGE_NONE;
+    var d = price !== null && price !== undefined ? Math.round((price - p.from) / p.from * 1000) / 10 : null;
+    var num = function (v) { return H.numText(Math.round(v)); };
+    var head = 'Биржа БУТБ ' + p.date.slice(8, 10) + '.' + p.date.slice(5, 7) + ' (' + seg.label + ', ' + p.payment.toLowerCase() +
+      (seg.type !== want ? '; ' + (want === 'bm' ? 'от 20 т' : 'до 20 т') + ' сделок нет' : '') + ') ' +
+      num(p.from) + (p.to !== p.from ? '–' + num(p.to) : '') + ' BYN/т' +
+      seg.pays.filter(function (q) { return q !== p; }).map(function (q) { return '; ' + q.payment.toLowerCase() + ' ' + num(q.from); }).join('') +
+      (x.stale ? ' · торги устарели' : '');
+    return { exchange: p.from, exchangeDiffPct: d, exchangeAbove: d !== null && d > 0,
+      exchangeText: head + (d === null ? '' : ' · мы ' + (d > 0 ? '▲ на ' + H.numText(d) + ' % дороже' : d < 0 ? '▼ на ' + H.numText(-d) + ' % дешевле' : 'по той же цене')) };
+  }
   function takenFrom(row, label) { return !!row && row.priceFrom === 'local' && row.priceInfo.sourceLabel === label; }
 
   function build(result, quote, opts) {
@@ -196,7 +217,8 @@
         low: pct < cfg.quoteMinMarkupPct, lowText: pct < cfg.quoteMinMarkupPct ? LOW : null,
         // Прибыль (Андрей 2026-12-19) — от прихода: (цена клиенту − вход) × тонны, без НДС; клиент её не видит
         profit: pr.sum !== null ? round2(m2 ? (pr.price - m2.entryPerM2) * m2.areaM2 : (pr.price - entry) * tons) : null,
-        perM2: !!m2, area: m2 ? m2.areaM2 : null, entryM2: m2 ? m2.entryPerM2 : null }, pr, mk, m2 ? { saryarkaText: null, saryarkaAbove: false } : saryarkaOf(source, pr.price, opts));
+        perM2: !!m2, area: m2 ? m2.areaM2 : null, entryM2: m2 ? m2.entryPerM2 : null }, pr, mk, m2 ? { saryarkaText: null, saryarkaAbove: false } : saryarkaOf(source, pr.price, opts),
+        m2 ? EXCHANGE_NONE : exchangeOf(source, pr.price, tons));
     };
     var rows = (result.rows || []).filter(function (row) { return row.metal && !row.deleted && !row.lotsParent; }).map(function (row) {
       var reason = reasonOf(row);

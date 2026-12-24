@@ -7,7 +7,7 @@
 <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
 <link rel="icon" type="image/svg+xml" href="favicon.svg">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<meta name="app-version" content="02a63fa5ba">
+<meta name="app-version" content="21aeba0880">
 <script src="theme.js?v=b18e2e3c6f"></script>
 <title>Помощник менеджера: вход в РБ — БелСтальИмпорт</title>
 <style>
@@ -272,6 +272,7 @@ footer { padding: 24px 0 40px; }
 .quote-fields .psm-toggle input { width: auto; margin: 0 6px 0 0; }
 .quote-fields .psm-toggle label { display: flex; align-items: center; min-height: 40px; font-weight: 600; cursor: pointer; }
 .src.psm { font-weight: 600; }
+.src.psm.exch:not(.bad) { color: var(--good); }
 .quote-fields input.wide { width: 220px; }
 #quote-rows td { vertical-align: middle; }
 #quote-rows td.mk input { width: 72px; text-align: right; }
@@ -429,7 +430,7 @@ footer { padding: 24px 0 40px; }
       хранятся в этом браузере (в заявку и историю не идут). Номер, адресат, оплата и доставка сохраняются вместе с заявкой и в истории.</p>
     <div class="quote-fields">
       <div><label for="quote-markup">Наценка, %</label><input id="quote-markup" type="text" inputmode="decimal" autocomplete="off"></div>
-      <div class="psm-toggle"><label><input type="checkbox" id="quote-psm"> Сравнить с ПСМ и Сарыаркой</label></div>
+      <div class="psm-toggle"><label><input type="checkbox" id="quote-psm"> Сравнить с ПСМ, Сарыаркой и биржей</label></div>
       <div><label for="quote-days">Действует, дней</label><input id="quote-days" type="text" inputmode="numeric" autocomplete="off"></div>
       <div><label for="quote-number">№ КП</label><input id="quote-number" type="text" autocomplete="off" placeholder="010935"></div>
       <div><label for="quote-to">Кому (адресат)</label><input class="wide" id="quote-to" type="text" autocomplete="off"></div>
@@ -560,7 +561,7 @@ footer { padding: 24px 0 40px; }
 <script src="deals-core.js?v=734302cc47"></script>
 <script src="catalog-core.js?v=069b10865a"></script>
 <script src="history-core.js?v=ebdca9ebce"></script>
-<script src="quote-core.js?v=1732e4c9d3"></script>
+<script src="quote-core.js?v=b82aa5e61a"></script>
 <script>
 (function () {
   'use strict';
@@ -1220,6 +1221,8 @@ footer { padding: 24px 0 40px; }
       // «Сравнить с ПСМ» (Андрей 2026-12-20): сравнение под названием — видно без прокрутки вправо; дороже ПСМ — красным
       (psmOn && x.marketText ? '<span class="src psm' + (x.marketAbove ? ' bad' : '') + '">' + esc(x.marketText) + '</span>' : '') +
       (psmOn && x.saryarkaText ? '<span class="src psm' + (x.saryarkaAbove ? ' bad' : '') + '">' + esc(x.saryarkaText) + '</span>' : '') +
+      // Биржа БУТБ (Андрей 2026-12-24) — та же галочка; дороже биржи — красным
+      (psmOn && x.exchangeText ? '<span class="src psm exch' + (x.exchangeAbove ? ' bad' : '') + '">' + esc(x.exchangeText) + '</span>' : '') +
       (notes.length ? '<span class="why">' + notes.join(' · ') + '</span>' : '') + '</td>' +
       // Сетка — в м²: количество, вход и цена клиенту за м² (Андрей, 2026-12-22); вес нужен только для доставки
       '<td class="num" data-label="' + (x.perM2 ? 'Площадь, м²' : 'Тонны') + '">' + (x.perM2 ? fmt(x.area, 1) : numberOrDash(x.tons, 3)) + '</td>' +
