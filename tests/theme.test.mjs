@@ -8,7 +8,7 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const Theme = require('../theme.js');
 const read = (f) => readFileSync(new URL('../' + f, import.meta.url), 'utf8');
-const PAGES = ['index.html', 'helper.html', 'calc.html', 'dynamics.html', 'suppliers.html', 'exchange.html', 'guide.html'];
+const PAGES = ['index.html', 'helper.html', 'calc.html', 'dynamics.html', 'suppliers.html', 'exchange.html', 'control.html', 'guide.html'];
 
 describe('выбор темы', () => {
   test('три варианта, по умолчанию — как в системе', () => {

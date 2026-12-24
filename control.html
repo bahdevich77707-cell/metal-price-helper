@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<script src="theme.js?v=b18e2e3c6f"></script>
+<title>Контроль системы — БелСтальИмпорт</title>
+<style>
+:root {
+  --ink: #172F47; --brand: #0271A1; --accent: #0BA7BF;
+  --bg: #FFFFFF; --band: #F2F5F8; --line: rgba(23,47,71,.15); --muted: #4A5D70;
+  --field-line: rgba(23,47,71,.35);
+  --ok: #067647; --ok-bg: #ECFDF3; --warn: #B54708; --warn-bg: #FFFAEB; --bad: #B42318; --bad-bg: #FEF3F2; --info: #4A5D70; --info-bg: #F2F5F8;
+  color-scheme: light;
+}
+@media screen {
+  :root[data-theme="dark"] {
+    --ink: #E3EAF1; --brand: #58B4E6; --accent: #2BC0D6; --bg: #18232E; --band: #0F161D;
+    --line: rgba(227,234,241,.14); --muted: #9DB0C3; --field-line: rgba(227,234,241,.3);
+    --ok: #4FC97F; --ok-bg: #12291C; --warn: #FDB022; --warn-bg: #33270E; --bad: #F97066; --bad-bg: #3A1A1A; --info: #9DB0C3; --info-bg: #0F161D;
+    color-scheme: dark;
+  }
+  :where(:root[data-theme="dark"]) a:not(.btn) { color: var(--brand); }
+}
+.theme-select { width: auto; min-height: 36px; padding: 4px 8px; font: inherit; font-size: .875rem; letter-spacing: 0; color: var(--ink); background: var(--bg); border: 1px solid var(--field-line); border-radius: 8px; cursor: pointer; }
+.theme-select[hidden] { display: none; }
+.theme-select:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+*, *::before, *::after { box-sizing: border-box; }
+body { margin: 0; background: var(--band); color: var(--ink); font: 1.0625rem/1.5 system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; -webkit-text-size-adjust: 100%; }
+.container { max-width: 1040px; margin: 0 auto; padding: 0 20px; }
+.site-header { background: var(--bg); border-bottom: 1px solid var(--line); }
+.site-header .container { display: flex; align-items: center; gap: 12px; padding-top: 12px; padding-bottom: 12px; flex-wrap: wrap; }
+.logo { flex: none; }
+.brand { font-weight: 600; }
+.nav { margin-left: auto; display: flex; gap: 16px; flex-wrap: wrap; }
+.nav a { color: var(--brand); }
+h1 { font-size: clamp(1.5rem, 6vw, 2.25rem); line-height: 1.2; margin: 28px 0 6px; }
+.muted { color: var(--muted); font-size: .9375rem; }
+.small { font-size: .875rem; }
+.card { background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: 20px; margin: 20px 0; }
+.btn { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 10px 20px; font: inherit; font-weight: 600;
+  border-radius: 8px; border: 2px solid var(--brand); background: var(--bg); color: var(--brand); cursor: pointer; }
+.btn:disabled { opacity: .5; cursor: default; }
+.btn:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.bad-text { color: var(--bad); font-weight: 600; }
+.summary { font-size: 1.25rem; font-weight: 700; margin: 16px 0 4px; padding: 12px 16px; border-radius: 8px; }
+.summary.ok { color: var(--ok); background: var(--ok-bg); }
+.summary.bad { color: var(--bad); background: var(--bad-bg); }
+.checks { list-style: none; margin: 0; padding: 0; }
+.chk { border-top: 1px solid var(--line); padding: 14px 0 14px 14px; border-left: 4px solid transparent; }
+.chk:first-child { border-top: 0; }
+.chk.st-error { border-left-color: var(--bad); }
+.chk.st-warn { border-left-color: var(--warn); }
+.chk.st-info { border-left-color: var(--line); }
+.chk.st-ok { border-left-color: var(--ok); }
+.chk-head { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: baseline; }
+.chk-title { font-weight: 700; }
+.badge { display: inline-block; padding: 1px 10px; border-radius: 999px; font-size: .8125rem; font-weight: 700; }
+.badge.st-ok { color: var(--ok); background: var(--ok-bg); }
+.badge.st-warn { color: var(--warn); background: var(--warn-bg); }
+.badge.st-error { color: var(--bad); background: var(--bad-bg); }
+.badge.st-info { color: var(--info); background: var(--info-bg); }
+.chk-text { margin: 4px 0 0; }
+.chk-todo { margin: 4px 0 0; font-weight: 600; }
+.chk-facts { margin: 4px 0 0; padding: 0; list-style: none; }
+footer { padding: 24px 20px 48px; }
+</style>
+</head>
+<body>
+<header class="site-header">
+  <div class="container">
+    <img class="logo" src="logo.png" alt="" width="40" height="40">
+    <span class="brand">БелСтальИмпорт · контроль системы</span>
+    <nav class="nav"><a href="helper.html">Помощник менеджера</a><a href="exchange.html">Биржа БУТБ</a><a href="dynamics.html">Динамика цен МС</a></nav>
+    <select class="theme-select" id="theme-select" aria-label="Тема оформления" hidden><option value="light">☀ Светлая</option><option value="dark">☾ Тёмная</option><option value="auto">◐ Как в системе</option></select>
+  </div>
+</header>
+
+<main class="container">
+  <h1>Контроль системы</h1>
+  <p class="muted">Всё ли загрузилось вовремя: прайсы, биржа, спецпредложения и скрипты Google. У каждой строки — кто отвечает и что делать, если что-то не так.</p>
+
+  <section class="card" aria-labelledby="c-summary">
+    <div class="actions">
+      <button class="btn" type="button" id="drive-sign">Войти через Google и проверить</button>
+      <span class="muted" id="c-status" role="status"></span>
+    </div>
+    <p class="summary" id="c-summary" role="status"></p>
+    <p class="muted small" id="c-note"></p>
+  </section>
+
+  <section class="card" aria-label="Проверки">
+    <ul class="checks" id="c-rows"></ul>
+  </section>
+</main>
+<footer class="container muted">БелСтальИмпорт · внутренний пилот. Проверка — по общей папке снабжения и по разбору файлов помощником; внутрь скриптов Google страница не заглядывает: сбой видно, когда файл не пришёл вовремя.</footer>
+
+<script src="helper-settings.js?v=3ed3f586ff"></script>
+<script src="sources-core.js?v=aa16ad8858"></script>
+<script src="sources-store.js?v=05fc7305b3"></script>
+<script src="drive.js?v=1d7ec2ad89"></script>
+<script src="control-core.js?v=e65b366814"></script>
+<script>
+(function () {
+  'use strict';
+  var S = window.HelperSettings, SC = window.SourcesCore, Store = window.SourcesStore, C = window.ControlCore;
+  var $ = function (id) { return document.getElementById(id); };
+  var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
+  var BADGE = { ok: '✓ В порядке', warn: '⚠ Опаздывает', error: '✗ Ошибка', info: 'ℹ Пометка' };
+  var status = function (text, bad) { $('c-status').textContent = text; $('c-status').className = bad ? 'bad-text' : 'muted'; };
+  var pad = function (n) { return (n < 10 ? '0' : '') + n; };
+  var todayIso = function () { var d = new Date(); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); };
+  var cache = { files: {}, syncedAt: null };
+
+  function render(files, archive, archiveError) {
+    var r = C.build({ files: files, archive: archive, archiveError: archiveError, cache: cache.files, parserVersion: SC.PARSER_VERSION,
+      today: todayIso(), now: new Date().toISOString(), cfg: S, syncedAt: cache.syncedAt });
+    $('c-summary').textContent = r.problems ? '✗ ' + r.summary : '✓ ' + r.summary;
+    $('c-summary').className = 'summary ' + (r.problems ? 'bad' : 'ok');
+    $('c-note').textContent = r.note || '';
+    $('c-rows').innerHTML = r.rows.map(function (x) {
+      return '<li class="chk st-' + x.status + '"><div class="chk-head"><span class="chk-title">' + esc(x.title) + '</span>' +
+        '<span class="badge st-' + x.status + '">' + BADGE[x.status] + '</span><span class="muted small">загружает: ' + esc(x.who) + '</span></div>' +
+        (x.text ? '<p class="chk-text">' + esc(x.text) + '</p>' : '') +
+        (x.todo && x.status !== 'ok' ? '<p class="chk-todo">Что делать: ' + esc(x.todo) + '</p>' : '') +
+        (x.facts.length ? '<ul class="chk-facts muted small">' + x.facts.map(function (f) { return '<li>' + esc(f) + '</li>'; }).join('') + '</ul>' : '') + '</li>';
+    }).join('');
+  }
+
+  function check(token) {
+    status('Читаем папку…');
+    var arch = S.mcArchiveFolderId ? window.Drive.list(S.mcArchiveFolderId, token).then(function (a) { return { files: a }; }, function (e) {
+      if (e && e.status === 401) throw e;
+      return { error: e && e.message || 'ошибка' };
+    }) : Promise.resolve({ files: null });
+    return Promise.all([window.Drive.list(S.driveFolderId, token), arch, Store.load(Store.cacheKey(S.driveFolderId))]).then(function (got) {
+      cache = got[2];
+      render(got[0], got[1].files || null, got[1].error || null);
+      status('Проверено ' + new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }) + ': файлов в папке — ' + got[0].length + '.');
+    });
+  }
+
+  $('drive-sign').addEventListener('click', function () {
+    status('Входим через Google…');
+    window.Drive.signIn(S.googleClientId).then(function (t) { return check(t.token); }).catch(function (e) { status(e.message, true); });
+  });
+
+  if (!S.googleClientId || !S.driveFolderId) { $('drive-sign').disabled = true; status('Источники не настроены: нужны Client ID и ID папки в helper-settings.js.', true); }
+  // Без входа — по последнему разбору помощника на этом устройстве
+  if (window.__CONTROL_CACHE) { cache = window.__CONTROL_CACHE; $('drive-sign').disabled = true; render(null, null, null); }
+  else Store.load(Store.cacheKey(S.driveFolderId)).then(function (c) { cache = c; render(null, null, null); });
+})();
+</script>
+</body>
+</html>
