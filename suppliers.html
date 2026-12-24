@@ -117,7 +117,7 @@ footer { padding: 24px 20px 48px; }
 <footer class="container muted">БелСтальИмпорт · внутренний пилот.</footer>
 
 <script src="calc-core.js?v=0db0d4753f"></script>
-<script src="helper-settings.js?v=4361fc3b5b"></script>
+<script src="helper-settings.js?v=72387563b4"></script>
 <script src="grades-core.js?v=5d0c0d6bc9"></script>
 <script src="parse-core.js?v=41cdeba5bb"></script>
 <script src="join-core.js?v=1e260208a2"></script>
@@ -135,9 +135,9 @@ footer { padding: 24px 20px 48px; }
 <script src="scan-reader.js?v=54f1dbd57c"></script>
 <script src="offer-scan.js?v=2b473520c9"></script>
 <script src="butb-core.js?v=7c7d3d4445"></script>
-<script src="sources-core.js?v=cd6e2a6915"></script>
+<script src="sources-core.js?v=80ad123d4d"></script>
 <script src="sources-store.js?v=05fc7305b3"></script>
-<script src="drive.js?v=303b794973"></script>
+<script src="drive.js?v=1d7ec2ad89"></script>
 <script src="match-core.js?v=75c0b7e0b6"></script>
 <script src="helper-core.js?v=edb228f8fe"></script>
 <script src="compare-core.js?v=7e9c3279f9"></script>
@@ -208,8 +208,8 @@ footer { padding: 24px 20px 48px; }
   // Папка → новое и изменённое в общий с помощником кеш (правила те же — SourcesCore.plan)
   function refresh() {
     status('Читаем папку…');
-    return Promise.all([window.Drive.list(S.driveFolderId, token), Store.load(CACHE_KEY)]).then(function (got) {
-      var files = got[0], byId = {}, failed = [], done = 0;
+    return Promise.all([window.Drive.listSources(S.driveFolderId, S.mcArchiveFolderId, token), Store.load(CACHE_KEY)]).then(function (got) {
+      var files = got[0], byId = {}, failed = files.archiveError ? [files.archiveError] : [], done = 0;
       cache = got[1].files;
       var plan = SC.plan(files, cache, { mcLatestOnly: true }), syncedAt = new Date().toISOString();
       files.forEach(function (f) { byId[f.id] = f; });
@@ -227,7 +227,7 @@ footer { padding: 24px 20px 48px; }
         return Store.save(S.driveFolderId, CACHE_KEY, { files: cache, syncedAt: syncedAt });
       }).then(function () {
         apply();
-        status(failed.length ? 'Не скачалось: ' + failed.join('; ') : 'Обновлено.', failed.length > 0);
+        status(failed.length ? 'Не всё обновилось: ' + failed.join('; ') : 'Обновлено.', failed.length > 0);
       });
     });
   }

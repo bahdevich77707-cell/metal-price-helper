@@ -120,3 +120,37 @@ describe('Drive: загрузка файла в папку (биржевые о�
     assert.equal(D.scopeFor(), D.SCOPE);
   });
 });
+
+// Архив прайсов МС (Андрей 2026-12-24): папка + архив одним списком; архив недоступен — обновление не падает
+describe('Drive.listSources: общая папка + архив МС', () => {
+  globalThis.SourcesCore = createRequire(import.meta.url)('../sources-core.js');
+  const page = (files) => ({ status: 200, json: { files } });
+
+  test('MD5 в списке; копия файла из папки не двоится; архивный прайс — с пометкой archive', async () => {
+    stubFetch([
+      page([{ id: 'm6', name: 'metserv (6).zip', modifiedTime: 't', md5Checksum: 'aaa' }]),
+      page([{ id: 'a1', name: 'Металл Сервис 2026-12-24.zip', modifiedTime: 't', md5Checksum: 'aaa' },
+        { id: 'a2', name: 'Металл Сервис 2026-12-22.zip', modifiedTime: 't', md5Checksum: 'bbb' }])
+    ]);
+    const files = await D.listSources('MAIN', 'ARCH', 'T');
+    assert.deepEqual(files.map((f) => [f.id, f.md5, !!f.archive]), [['m6', 'aaa', false], ['a2', 'bbb', true]]);
+    assert.match(decodeURIComponent(calls[0].url), /md5Checksum/);
+    assert.equal(files.archiveError, undefined);
+  });
+
+  test('без mcArchiveFolderId — только папка, второй запрос не уходит', async () => {
+    stubFetch([page([{ id: 'm6', name: 'metserv (6).zip', modifiedTime: 't' }])]);
+    const files = await D.listSources('MAIN', null, 'T');
+    assert.equal(files.length, 1);
+    assert.equal(calls.length, 1);
+  });
+
+  test('архив не прочитался — список папки и причина; вход устарел — ошибка', async () => {
+    stubFetch([page([{ id: 'm6', name: 'metserv (6).zip', modifiedTime: 't' }]), { status: 403 }]);
+    const files = await D.listSources('MAIN', 'ARCH', 'T');
+    assert.deepEqual(files.map((f) => f.id), ['m6']);
+    assert.match(files.archiveError, /архив прайсов МС не прочитался \(нет доступа.*\) — попросите владельца архива дать вам просмотр/);
+    stubFetch([page([]), { status: 401 }]);
+    await assert.rejects(D.listSources('MAIN', 'ARCH', 'T'), /вход устарел/);
+  });
+});

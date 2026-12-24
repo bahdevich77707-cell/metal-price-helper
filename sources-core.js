@@ -35,7 +35,23 @@
   // и каждая новая версия разбора тянули бы весь архив (через год ~150 файлов). Новый — по modifiedTime: дата прайса
   // видна только после скачивания
   // Прайс МС в архиве — только metserv*.zip: чужой zip (фото, СП в архиве) иначе стал бы «самым новым прайсом» (ревью 2026-12-18)
-  function isMcZip(f) { var n = String(f && f.name || ''); return extOf(n) === 'zip' && /metserv/i.test(n); }
+  // «metserv (6).zip» в общей папке и «Металл Сервис 2026-12-22.zip» в архиве МС (tools/mc-archive-apps-script.gs)
+  function isMcZip(f) { var n = String(f && f.name || ''); return extOf(n) === 'zip' && /metserv|металл\s*сервис/i.test(n); }
+
+  /** Общая папка + архив прайсов МС (Андрей 2026-12-24: старые zip из папки убирали руками — история пропадала) → один список.
+      Из архива — только прайсы МС; копия файла, который ещё лежит в папке (тот же MD5), не добавляется: иначе тот же прайс
+      качался бы дважды. Файл архива получает archive: true */
+  function withMcArchive(mainFiles, archiveFiles) {
+    var main = mainFiles || [], seen = {};
+    main.forEach(function (f) { if (f.md5) seen[f.md5] = true; });
+    var extra = (archiveFiles || []).filter(function (f) { return isMcZip(f) && !(f.md5 && seen[f.md5]); });
+    return main.concat(extra.map(function (f) {
+      var c = {};
+      for (var k in f) c[k] = f[k];
+      c.archive = true;
+      return c;
+    }));
+  }
   // Прайс Промстроя (скрипт Google кладёт по файлу в рабочий день, «Промстрой ГГГГ-ММ-ДД.xlsx»): помощнику нужен только новый,
   // старые — история в папке, их не удаляем
   function isMarketFile(f) { var n = String(f && f.name || ''); return isExcel(n) && /промстрой|psmet/i.test(n); }
@@ -452,7 +468,7 @@
     return { count: n, warning: n ? 'Файлы цен разобраны прежней версией помощника (' + n + ' ' + word + ') — нажмите «Войти через Google и обновить», иначе позиции из них могут не находиться или считаться неверно' : null };
   }
 
-  var api = { MC_VERSION: MC_VERSION, plan: plan, planArchive: planArchive, parseFile: parseFile, summary: summary, freshness: freshness, outdated: outdated, PARSER_VERSION: PARSER_VERSION, NOT_PARSED: NOT_PARSED };
+  var api = { MC_VERSION: MC_VERSION, withMcArchive: withMcArchive, plan: plan, planArchive: planArchive, parseFile: parseFile, summary: summary, freshness: freshness, outdated: outdated, PARSER_VERSION: PARSER_VERSION, NOT_PARSED: NOT_PARSED };
   if (isNode) module.exports = api;
   else root.SourcesCore = api;
 })(this);

@@ -132,7 +132,7 @@ footer { padding: 24px 20px 48px; }
 <footer class="container muted">БелСтальИмпорт · внутренний пилот.</footer>
 
 <script src="calc-core.js?v=0db0d4753f"></script>
-<script src="helper-settings.js?v=4361fc3b5b"></script>
+<script src="helper-settings.js?v=72387563b4"></script>
 <script src="grades-core.js?v=5d0c0d6bc9"></script>
 <script src="parse-core.js?v=41cdeba5bb"></script>
 <script src="xls-core.js?v=4ff6d0f51d"></script>
@@ -143,9 +143,9 @@ footer { padding: 24px 20px 48px; }
 <script src="ntpz-core.js?v=2d726cf79c"></script>
 <script src="saryarka-core.js?v=790d93c6b3"></script>
 <script src="butb-core.js?v=7c7d3d4445"></script>
-<script src="sources-core.js?v=cd6e2a6915"></script>
+<script src="sources-core.js?v=80ad123d4d"></script>
 <script src="sources-store.js?v=05fc7305b3"></script>
-<script src="drive.js?v=303b794973"></script>
+<script src="drive.js?v=1d7ec2ad89"></script>
 <script src="dynamics-core.js?v=2476c1fafc"></script>
 <script>
 (function () {
@@ -239,8 +239,8 @@ footer { padding: 24px 20px 48px; }
   // Папка → прайсы МС за dynamicsDays: что уже есть у помощника (тот же файл и версия разбора) — без скачивания
   function refresh() {
     status('Читаем папку…');
-    return Promise.all([window.Drive.list(S.driveFolderId, token), Store.load(CACHE_KEY)]).then(function (got) {
-      var files = got[0], helperCache = got[1].files, plan = SC.planArchive(files, archive, sinceIso()), byId = {}, failed = [], done = 0;
+    return Promise.all([window.Drive.listSources(S.driveFolderId, S.mcArchiveFolderId, token), Store.load(CACHE_KEY)]).then(function (got) {
+      var files = got[0], helperCache = got[1].files, plan = SC.planArchive(files, archive, sinceIso()), byId = {}, failed = files.archiveError ? [files.archiveError] : [], done = 0;
       files.forEach(function (f) { byId[f.id] = f; });
       plan.drop.forEach(function (id) { delete archive[id]; });
       syncedAt = new Date().toISOString();
@@ -262,7 +262,7 @@ footer { padding: 24px 20px 48px; }
         return Store.save(S.driveFolderId, ARCHIVE_KEY, { files: archive, syncedAt: syncedAt });
       }).then(function () {
         var n = D.prices(archive).length;
-        status(failed.length ? 'Не скачалось: ' + failed.join('; ') : 'Обновлено: прайсов МС за ' + (S.dynamicsDays || 90) + ' дней — ' + n + '.', failed.length > 0);
+        status(failed.length ? 'Не всё обновилось: ' + failed.join('; ') : 'Обновлено: прайсов МС за ' + (S.dynamicsDays || 90) + ' дней — ' + n + '.', failed.length > 0);
         archiveChanged();
       });
     });

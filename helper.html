@@ -7,7 +7,7 @@
 <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
 <link rel="icon" type="image/svg+xml" href="favicon.svg">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<meta name="app-version" content="06095de3b0">
+<meta name="app-version" content="118de8936a">
 <script src="theme.js?v=b18e2e3c6f"></script>
 <title>Помощник менеджера: вход в РБ — БелСтальИмпорт</title>
 <style>
@@ -531,7 +531,7 @@ footer { padding: 24px 0 40px; }
 <div class="quote-sheet" id="quote-sheet"></div>
 
 <script src="calc-core.js?v=0db0d4753f"></script>
-<script src="helper-settings.js?v=4361fc3b5b"></script>
+<script src="helper-settings.js?v=72387563b4"></script>
 <script src="grades-core.js?v=5d0c0d6bc9"></script>
 <script src="parse-core.js?v=41cdeba5bb"></script>
 <script src="join-core.js?v=1e260208a2"></script>
@@ -546,9 +546,9 @@ footer { padding: 24px 0 40px; }
 <script src="saryarka-core.js?v=790d93c6b3"></script>
 <script src="match-core.js?v=75c0b7e0b6"></script>
 <script src="butb-core.js?v=7c7d3d4445"></script>
-<script src="sources-core.js?v=cd6e2a6915"></script>
+<script src="sources-core.js?v=80ad123d4d"></script>
 <script src="sources-store.js?v=05fc7305b3"></script>
-<script src="drive.js?v=303b794973"></script>
+<script src="drive.js?v=1d7ec2ad89"></script>
 <script src="helper-core.js?v=edb228f8fe"></script>
 <script src="request-file-core.js?v=9d59dd7269"></script>
 <script src="ocr.js?v=482ee488f7"></script>
@@ -1796,8 +1796,8 @@ footer { padding: 24px 0 40px; }
   // Папка → скачать новое и изменённое, разобрать, убрать исчезнувшее
   function refreshSources() {
     srcStatus('Читаем папку…');
-    return window.Drive.list(S.driveFolderId, token).then(function (files) {
-      var plan = SC.plan(files, sourceCache, { mcLatestOnly: true }), byId = {}, failed = [], done = 0;
+    return window.Drive.listSources(S.driveFolderId, S.mcArchiveFolderId, token).then(function (files) {
+      var plan = SC.plan(files, sourceCache, { mcLatestOnly: true }), byId = {}, failed = files.archiveError ? [files.archiveError] : [], done = 0;
       files.forEach(function (f) { byId[f.id] = f; });
       plan.drop.forEach(function (id) { delete sourceCache[id]; });
       // Когда файл попал в папку — для подсветки новых; у файлов, которые не перекачиваются, тоже (кеш старше этого поля)
@@ -1816,7 +1816,8 @@ footer { padding: 24px 0 40px; }
         return cacheSave();
       }).then(function () {
         applySources();
-        srcStatus(failed.length ? 'Не скачалось: ' + failed.join('; ') : 'Обновлено: ' + files.length + ' файлов в папке.', failed.length > 0);
+        var inArchive = files.filter(function (f) { return f.archive; }).length;
+        srcStatus(failed.length ? 'Не всё обновилось: ' + failed.join('; ') : 'Обновлено: ' + (files.length - inArchive) + ' файлов в папке' + (inArchive ? ', прайсов МС в архиве: ' + inArchive : '') + '.', failed.length > 0);
       });
     });
   }

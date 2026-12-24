@@ -324,3 +324,26 @@ describe('summary: что идёт в подбор и что видно в сп�
     assert.equal(cache.a.result.result.items[0].source, undefined);
   });
 });
+
+describe('архив прайсов МС: withMcArchive и имена архива', () => {
+  test('из архива — только прайсы МС, копии файлов папки (тот же MD5) не добавляются', () => {
+    const main = [{ id: 'm6', name: 'metserv (6).zip', md5: 'aaa' }, { id: 'sp', name: 'СП.xlsx', md5: 'ccc' }];
+    const arch = [{ id: 'a1', name: 'Металл Сервис 2026-12-24.zip', md5: 'aaa' }, { id: 'a2', name: 'Металл Сервис 2026-12-22.zip', md5: 'bbb' },
+      { id: 'x', name: 'заметки.zip', md5: 'ddd' }, { id: 'a3', name: 'Металл Сервис загружен 2026-12-20.zip' }];
+    const out = S.withMcArchive(main, arch);
+    assert.deepEqual(out.map((f) => f.id), ['m6', 'sp', 'a2', 'a3']);
+    assert.equal(out[2].archive, true);
+    assert.equal(arch[1].archive, undefined, 'исходные записи не меняются');
+  });
+
+  test('архивный прайс — прайс МС для плана помощника и динамики', () => {
+    const files = [{ id: 'a2', name: 'Металл Сервис 2026-12-22.zip', modifiedTime: '2026-12-24T08:00:00Z', archive: true }];
+    assert.deepEqual(S.plan(files, {}, { mcLatestOnly: true }).download, ['a2']);
+    assert.deepEqual(S.planArchive(files, {}, '2026-09-25').download, ['a2']);
+  });
+
+  test('архивный zip разбирается как прайс МС', async () => {
+    const r = await S.parseFile('Металл Сервис 2026-12-22.zip', new Uint8Array([1, 2, 3]));
+    assert.equal(r.kind, 'mc');
+  });
+});

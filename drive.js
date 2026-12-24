@@ -82,14 +82,14 @@
     function page(pageToken) {
       var q = "'" + String(folderId).replace(/['\\]/g, '\\$&') + "' in parents and trashed = false and mimeType != 'application/vnd.google-apps.folder'";
       var url = API + '?q=' + encodeURIComponent(q) +
-        '&fields=' + encodeURIComponent('nextPageToken,files(id,name,modifiedTime,createdTime,mimeType,lastModifyingUser(displayName,emailAddress))') +
+        '&fields=' + encodeURIComponent('nextPageToken,files(id,name,modifiedTime,createdTime,mimeType,md5Checksum,lastModifyingUser(displayName,emailAddress))') +
         '&pageSize=1000&supportsAllDrives=true&includeItemsFromAllDrives=true' +
         (pageToken ? '&pageToken=' + encodeURIComponent(pageToken) : '');
       return request(url, token).then(function (res) { return res.json(); }).then(function (data) {
         (data.files || []).forEach(function (f) {
           var sheet = f.mimeType === SHEET_MIME;
           files.push({ id: f.id, name: sheet && !/\.xlsx$/i.test(f.name) ? f.name + '.xlsx' : f.name,
-            modifiedTime: f.modifiedTime, createdTime: f.createdTime, mimeType: f.mimeType, exportXlsx: sheet,
+            modifiedTime: f.modifiedTime, createdTime: f.createdTime, mimeType: f.mimeType, exportXlsx: sheet, md5: f.md5Checksum || null,
             user: f.lastModifyingUser ? { name: f.lastModifyingUser.displayName || '', email: f.lastModifyingUser.emailAddress || '' } : null });
         });
         return data.nextPageToken ? page(data.nextPageToken) : files;
@@ -139,7 +139,24 @@
       .then(function (d) { var u = d && d.user || {}; return { name: u.displayName || '', email: u.emailAddress || '' }; });
   }
 
-  var api = { SCOPE: SCOPE, FILE_SCOPE: FILE_SCOPE, scopeFor: scopeFor, signIn: signIn, list: list, download: download, upload: upload, me: me };
+  /** Общая папка + архив прайсов МС (archiveId из mcArchiveFolderId; null — только папка) → Promise<список SourcesCore.withMcArchive>.
+      Архив не прочитался (нет доступа, папку удалили) — список папки как есть, причина в поле archiveError массива: обновление
+      источников из-за архива не останавливается. Вход устарел — ошибка, как у list */
+  function listSources(folderId, archiveId, token) {
+    var main = list(folderId, token);
+    var arch = archiveId ? list(archiveId, token).catch(function (e) {
+      if (e && e.status === 401) throw e;
+      return { error: e && e.message || 'ошибка' };
+    }) : Promise.resolve([]);
+    return Promise.all([main, arch]).then(function (got) {
+      var archive = Array.isArray(got[1]) ? got[1] : [];
+      var files = root.SourcesCore.withMcArchive(got[0], archive);
+      if (!Array.isArray(got[1])) files.archiveError = 'архив прайсов МС не прочитался (' + got[1].error + ') — попросите владельца архива дать вам просмотр';
+      return files;
+    });
+  }
+
+  var api = { SCOPE: SCOPE, FILE_SCOPE: FILE_SCOPE, scopeFor: scopeFor, signIn: signIn, list: list, listSources: listSources, download: download, upload: upload, me: me };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Drive = api;
 })(typeof window !== 'undefined' ? window : globalThis);

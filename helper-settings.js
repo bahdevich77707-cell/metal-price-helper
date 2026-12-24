@@ -37,6 +37,9 @@
     // в docs/google-drive-setup.md. ID папки — часть ссылки после /folders/.
     // Client ID не секретный, его можно держать здесь
     driveFolderId: '1yQMJHaXY56Np24u0ArqkvH0YWhYnSdO-',
+    // Архив прайсов МС (Андрей 2026-12-24): папку создаёт и пополняет скрипт Google tools/mc-archive-apps-script.gs (docs/mc-archive-setup.md),
+    // помощник, сравнение поставщиков и динамика читают её вместе с общей папкой. null — архива нет, читается только общая папка
+    mcArchiveFolderId: null,
     // Загрузка биржевых отчётов в папку с сайта (exchange.html): право, которое просит вход при «Загрузить в папку».
     // null — узкое drive.file (только создавать файлы). Если Google ответит, что не может положить файл в папку, — поставить
     // 'https://www.googleapis.com/auth/drive' и добавить этот же доступ в Google Cloud → Data access (docs/butb-setup.md)
