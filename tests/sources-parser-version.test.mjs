@@ -69,10 +69,10 @@ describe('сторож версии чтения прайса МС (архив �
 
 // Сторож: поменяли код, который разбирает файлы, — версию надо поднять, иначе у менеджеров останется старый разбор в кеше
 describe('сторож версии разбора', () => {
-  const STAMP = { version: 21, hash: '286f4001ad02' };
+  const STAMP = { version: 22, hash: 'e7a08596f188' };
   const hashOf = () => {
     const h = createHash('sha1');
-    ['parse-core.js', 'grades-core.js', 'offer-core.js', 'mc-price-core.js', 'market-core.js', 'ntpz-core.js', 'saryarka-core.js', 'xls-core.js', 'zip-core.js'].forEach((f) => {
+    ['parse-core.js', 'grades-core.js', 'offer-core.js', 'mc-price-core.js', 'market-core.js', 'ntpz-core.js', 'saryarka-core.js', 'butb-core.js', 'xls-core.js', 'zip-core.js'].forEach((f) => {
       h.update(f + '\n' + readFileSync(new URL('../' + f, import.meta.url), 'utf8').replace(/\r\n/g, '\n') + '\n');
     });
     return h.digest('hex').slice(0, 12);

@@ -15,6 +15,7 @@
 
   var Ntpz = isNode ? require('./ntpz-core.js') : root.NtpzCore;
   var Saryarka = isNode ? require('./saryarka-core.js') : root.SaryarkaCore;
+  var Butb = isNode ? require('./butb-core.js') : root.ButbCore;
 
   var NOT_PARSED = 'не разобран, пришлите образец';
   // Распознавание скана подключается на странице позже ядра (pdf-core.js, offer-scan.js идут после sources-core.js) — ищем в момент разбора
@@ -26,7 +27,7 @@
   // Версия разбора файлов: в кеше браузера лежит РАЗОБРАННЫЙ результат, и пока файл на Диске не менялся, он не перечитывался —
   // улучшенный разбор до менеджера не доходил (Металлоторг, 2026-12-17). Поменяли parse-core / offer-core / mc-price-core / xls-core / zip-core —
   // поднимите версию (сторож в tests/sources-parser-version.test.mjs подскажет): файлы будут перечитаны при следующем обновлении
-  var PARSER_VERSION = 21; // 21: СП-скан PDF (счёт Металлоторга картинкой), сверка «цена × количество = сумма» у счёта, «НЛС» в шапке; 20: сварная сетка (кладочная, арматурная) — вид mesh, единица м², раздел «СЕТКА СТАЛЬНАЯ СВАРНАЯ» из metizy.xls; 19: количество после размера из нескольких чисел («80*80*5 120 м п», «40*20*1,5 215 м»), сталь «с 245» строчной с пробелом; 18: «НН» в прайсе МС — некондиция; 17: прайс Сарыарки из PDF (saryarka-core.js); 16: ГОСТ без года — «ГОСТ 30245 - 3 т»: после тире количество, а не год; 15: прайс НТПЗ из PDF (ntpz-core.js); 14: лист толще 20 мм с раскроем в метрах («100 мм 2,45×4,05») — толщина первая; 13: ВГП — «вод/газ», «ГОСТ 3262», «ДУ»; без вида в заявке — по справочнику (Ду до 50 и стенка ГОСТ 3262); 12: прайс Промстроя металл (market-core.js) — ориентир рынка РБ; 11: сокращения уголка («угл р/пол», «уг.», «угол»); 10: арматура — длина прута после «мм.» («14мм. 11.7»), отметка склада «А» перед дробными тоннами («А 1,420 тн»); 9: старые обозначения EN 10025:1993 (S355J2G3, S235JRG2 …); 8: марки без класса качества (S355, Q235), «S355 J2» через пробел; SS304 и S500C — не иностранные; 7: иностранные марки стали (Q355D, S355J2 …, grades-core.js), «pcs» — штуки; 6: названия листа, арматуры и круга («сталь листовая», «прокат арматурный», «сталь сорт констр круг»), «дл.11.7м» — длина, ГОСТ «5781/34028», СТБ, «2ГП»; 5: «Ш» двутавра со скана («251111» = 25Ш1); 4: «Ø» и «$» со скана у арматуры («910 S500», «$240»); 3: шум скана («О9Г2С», «СтЗ», «‘»), длина «12м+нд»; 2: остаток счёта из «Кол-во»
+  var PARSER_VERSION = 22; // 22: биржевые отчёты БУТБ (сводка BM, итоги по чёрным металлам) — узнаются и не идут в СП (butb-core.js); 21: СП-скан PDF (счёт Металлоторга картинкой), сверка «цена × количество = сумма» у счёта, «НЛС» в шапке; 20: сварная сетка (кладочная, арматурная) — вид mesh, единица м², раздел «СЕТКА СТАЛЬНАЯ СВАРНАЯ» из metizy.xls; 19: количество после размера из нескольких чисел («80*80*5 120 м п», «40*20*1,5 215 м»), сталь «с 245» строчной с пробелом; 18: «НН» в прайсе МС — некондиция; 17: прайс Сарыарки из PDF (saryarka-core.js); 16: ГОСТ без года — «ГОСТ 30245 - 3 т»: после тире количество, а не год; 15: прайс НТПЗ из PDF (ntpz-core.js); 14: лист толще 20 мм с раскроем в метрах («100 мм 2,45×4,05») — толщина первая; 13: ВГП — «вод/газ», «ГОСТ 3262», «ДУ»; без вида в заявке — по справочнику (Ду до 50 и стенка ГОСТ 3262); 12: прайс Промстроя металл (market-core.js) — ориентир рынка РБ; 11: сокращения уголка («угл р/пол», «уг.», «угол»); 10: арматура — длина прута после «мм.» («14мм. 11.7»), отметка склада «А» перед дробными тоннами («А 1,420 тн»); 9: старые обозначения EN 10025:1993 (S355J2G3, S235JRG2 …); 8: марки без класса качества (S355, Q235), «S355 J2» через пробел; SS304 и S500C — не иностранные; 7: иностранные марки стали (Q355D, S355J2 …, grades-core.js), «pcs» — штуки; 6: названия листа, арматуры и круга («сталь листовая», «прокат арматурный», «сталь сорт констр круг»), «дл.11.7м» — длина, ГОСТ «5781/34028», СТБ, «2ГП»; 5: «Ш» двутавра со скана («251111» = 25Ш1); 4: «Ø» и «$» со скана у арматуры («910 S500», «$240»); 3: шум скана («О9Г2С», «СтЗ», «‘»), длина «12м+нд»; 2: остаток счёта из «Кол-во»
 
   // opts.mcLatestOnly (помощник, 2026-12-18): старые прайсы МС остаются в папке как история для страницы динамики;
   // помощнику нужен только самый новый — остальные .zip он не качает и убирает из своего кеша, иначе первый вход
@@ -157,7 +158,7 @@
     }).catch(function (e) { return { kind: 'offer', result: null, error: errorText(e) }; });
   }
 
-  /** Файл папки → Promise<{ kind: 'mc'|'offer'|'market'|'ntpz'|'skip', result, error }>. Никогда не отклоняется:
+  /** Файл папки → Promise<{ kind: 'mc'|'offer'|'market'|'ntpz'|'exchange'|'skip', result, error }>. Никогда не отклоняется:
       битый или чужой файл — error с текстом для списка источников */
   function parseFile(name, u8, opts) {
     name = String(name || '');
@@ -191,6 +192,11 @@
       if (kind === 'mc') return { kind: kind, result: Mc.parseMcPrice(book, name), error: null };
       // Прайс Промстроя узнаётся по содержимому — раньше разбора как СП: иначе BYN приняли бы за рубли России
       if (Market && Market.isPsmet(book)) return { kind: 'market', result: Market.parsePsmet(book), error: null };
+      // Биржевой отчёт БУТБ (Андрей 2026-12-24) — не СП: цены биржи в подбор и расчёт не идут, их показывает биржевая аналитика
+      if (Butb && Butb.isReport(book)) {
+        var rep = Butb.parseReport(book, name);
+        return { kind: 'exchange', result: rep, error: rep.ok ? null : rep.errors[0] };
+      }
       var r = Offer.parseOffer(book, name);
       return { kind: kind, result: r, error: r.parsed ? null : r.reason };
     }).catch(function (e) { return { kind: kind, result: null, error: errorText(e) }; });
@@ -231,7 +237,7 @@
       var x = cache[a].name || '', y = cache[b].name || '';
       return x < y ? -1 : x > y ? 1 : 0;
     });
-    var mcEntries = [], offerList = [], otherList = [], marketEntries = [], ntpzEntries = [];
+    var mcEntries = [], offerList = [], otherList = [], marketEntries = [], ntpzEntries = [], exchangeList = [];
     var ntpzDays = cfg.ntpzStaleDays == null ? 3 : cfg.ntpzStaleDays;
 
     ids.forEach(function (id) {
@@ -271,6 +277,12 @@
         out.offers = out.offers.concat(withSource(r.items, { type: 'offer', label: row.label, date: row.date, stale: false,
           expired: expired, validTo: validTo, fileId: id, fileName: name, fileUrl: fileUrlOf(id) }));
         offerList.push(row);
+        return;
+      }
+      if (p.kind === 'exchange') {
+        row.label = 'Биржа БУТБ' + (r && r.typeLabel ? ': ' + r.typeLabel.toLowerCase() : '');
+        if (r && r.ok) { row.date = r.date; row.note = 'биржевые торги (' + r.segment + ') — в подбор не идут'; }
+        exchangeList.push(row);
         return;
       }
       if (p.kind === 'mc') row.label = 'Прайс МС';
@@ -336,7 +348,7 @@
       row.note = row.note ? row.note + ' · ' + dup : dup;
     });
 
-    var all = mcEntries.map(function (e) { return e.row; }).concat(marketEntries.map(function (e) { return e.row; }), ntpzEntries.map(function (e) { return e.row; }), offerList, otherList);
+    var all = mcEntries.map(function (e) { return e.row; }).concat(marketEntries.map(function (e) { return e.row; }), ntpzEntries.map(function (e) { return e.row; }), offerList, exchangeList, otherList);
     out.list = all.filter(function (r) { return r.isNew; }).concat(all.filter(function (r) { return !r.isNew; }));
     out.newLabels = out.list.filter(function (r) { return r.isNew; }).map(function (r) { return r.label; });
     return out;
