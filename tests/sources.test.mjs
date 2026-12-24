@@ -177,6 +177,14 @@ describe('planArchive: какие прайсы МС качает страниц�
     assert.deepEqual(p.download.sort(), ['dec', 'dec2']);
   });
 
+  // 2026-12-24: на странице не было grades-core.js — архив запомнил «metserv (6).zip — не разобран (reading 'find')»,
+  // а после исправления файл с той же датой и версией так и оставался ошибкой
+  test('запись с ошибкой разбора перечитывается, даже при том же файле и версии', () => {
+    const p = S.planArchive(files, { dec: { ...rec(files[1]), error: 'не разобран' }, dec2: { ...rec(files[2]), error: null } }, '2026-09-19');
+    assert.deepEqual(p.download, ['dec']);
+    assert.deepEqual(p.keep, ['dec2']);
+  });
+
   test('чужой zip в архив не качается', () => {
     const p = S.planArchive(files.concat([{ id: 'photo', name: 'фото.zip', modifiedTime: '2026-12-18T08:00:00Z' }]), {}, '2026-09-19');
     assert.ok(!p.download.includes('photo'));

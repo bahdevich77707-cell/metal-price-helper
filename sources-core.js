@@ -108,8 +108,9 @@
       if (!isMcZip(f) || String(f.modifiedTime).slice(0, 10) < since) return;
       seen[f.id] = true;
       var a = archive[f.id];
-      // Записи до 2026-12-20 без mcParser — версия 1
-      (a && a.modifiedTime === f.modifiedTime && (a.mcParser || 1) === MC_VERSION ? out.keep : out.download).push(f.id);
+      // Записи до 2026-12-20 без mcParser — версия 1. Запись с ошибкой — заново (2026-12-24: ошибка страницы, а не файла, иначе
+      // оставалась бы в архиве навсегда)
+      (a && a.modifiedTime === f.modifiedTime && (a.mcParser || 1) === MC_VERSION && !a.error ? out.keep : out.download).push(f.id);
     });
     Object.keys(archive).forEach(function (id) { if (!seen[id]) out.drop.push(id); });
     return out;
