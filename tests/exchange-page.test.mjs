@@ -38,3 +38,25 @@ describe('страница «Биржевая аналитика»', () => {
     }
   });
 });
+
+describe('загрузка в папку с сайта (Андрей 2026-12-24)', () => {
+  test('кнопка «Загрузить в папку» — только у проверенного нового или исправленного отчёта; копию загрузить нельзя', () => {
+    assert.match(html, />Загрузить в папку</);
+    assert.match(html, /var btn = \(v === 'new' \|\| v === 'fixed'\)/);
+  });
+
+  test('вход для загрузки просит право класть файлы из настроек, файл уходит в общую папку, после — аналитика обновляется', () => {
+    assert.match(html, /Drive\.signIn\(S\.googleClientId, \{ scope: window\.Drive\.scopeFor\('upload', S\.driveUploadScope\) \}\)/);
+    assert.match(html, /Drive\.upload\(S\.driveFolderId, \{ name: x\.file\.name, bytes: x\.bytes \}, upToken\.token\)/);
+    assert.match(html, /x\.uploaded = true;[\s\S]*return refresh\(\);/);
+    // перед загрузкой — свежий список папки: такой же отчёт уже там — не грузим
+    assert.match(html, /return refresh\(\);\s*\}\)\.then\(function \(\) \{\s*if \(verdictOf\(x\.r\) === 'same'\)/);
+  });
+
+  test('настройка driveUploadScope есть; по умолчанию — узкое право (null = drive.file)', async () => {
+    const { createRequire } = await import('node:module');
+    const S = createRequire(import.meta.url)('../helper-settings.js');
+    assert.ok('driveUploadScope' in S);
+    assert.equal(S.driveUploadScope, null);
+  });
+});

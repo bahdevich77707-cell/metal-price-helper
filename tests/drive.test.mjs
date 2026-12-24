@@ -66,3 +66,57 @@ describe('Drive: автор файла и кто вошёл (журнал бир
     assert.match(calls[1].url, /about\?fields=/);
   });
 });
+
+describe('Drive: загрузка файла в папку (биржевые отчёты, Андрей 2026-12-24)', () => {
+  const td = new TextDecoder();
+  function stubUpload(status, json) {
+    calls = [];
+    globalThis.fetch = async (url, opts) => {
+      calls.push({ url, opts });
+      return { ok: status === 200, status, json: async () => json };
+    };
+  }
+
+  test('upload: multipart в папку — имя и parents в метаданных, байты файла как есть, вход — Bearer', async () => {
+    stubUpload(200, { id: 'new1', name: '23.12.2026_BM.xls', createdTime: 'c', modifiedTime: 'm' });
+    const bytes = new Uint8Array([0xd0, 0xcf, 0x11, 0xe0, 1, 2, 3]);
+    const f = await D.upload('FOLDER', { name: '23.12.2026_BM.xls', bytes }, 'TOK');
+    assert.equal(f.id, 'new1');
+    const c = calls[0];
+    assert.match(c.url, /^https:\/\/www\.googleapis\.com\/upload\/drive\/v3\/files\?uploadType=multipart&supportsAllDrives=true/);
+    assert.equal(c.opts.method, 'POST');
+    assert.equal(c.opts.headers.Authorization, 'Bearer TOK');
+    const boundary = /boundary=([^;]+)/.exec(c.opts.headers['Content-Type'])[1];
+    const body = c.opts.body;
+    const text = td.decode(body);
+    assert.match(text, /"name":"23\.12\.2026_BM\.xls"/);
+    assert.match(text, /"parents":\["FOLDER"\]/);
+    assert.match(text, /Content-Type: application\/vnd\.ms-excel/);
+    // байты файла лежат в теле без изменений
+    const at = body.findIndex((b, i) => b === 0xd0 && body[i + 1] === 0xcf && body[i + 2] === 0x11);
+    assert.deepEqual([...body.slice(at, at + 7)], [...bytes]);
+    assert.ok(text.trimEnd().endsWith('--' + boundary + '--'));
+  });
+
+  test('upload .xlsx — тип книги Excel 2007', async () => {
+    stubUpload(200, { id: 'x' });
+    await D.upload('F', { name: 'BM.xlsx', bytes: new Uint8Array([0x50, 0x4b]) }, 'T');
+    assert.match(td.decode(calls[0].opts.body), /spreadsheetml\.sheet/);
+  });
+
+  test('upload: нет права «Редактор» — понятная причина; папку Google не показал — подсказка про разрешение', async () => {
+    stubUpload(403, { error: { message: 'The user does not have sufficient permissions' } });
+    await assert.rejects(D.upload('F', { name: 'a.xls', bytes: new Uint8Array(1) }, 'T'), /роль «Редактор»/);
+    stubUpload(404, { error: { message: 'File not found: F.' } });
+    await assert.rejects(D.upload('F', { name: 'a.xls', bytes: new Uint8Array(1) }, 'T'), /не дал положить файл в папку.*driveUploadScope/s);
+    stubUpload(401, {});
+    await assert.rejects(D.upload('F', { name: 'a.xls', bytes: new Uint8Array(1) }, 'T'), /вход устарел/);
+  });
+
+  test('право загрузки — отдельное и узкое: drive.file, вход для загрузки просит его вместе с чтением', () => {
+    assert.equal(D.FILE_SCOPE, 'https://www.googleapis.com/auth/drive.file');
+    assert.equal(D.scopeFor('upload'), D.SCOPE + ' ' + D.FILE_SCOPE);
+    assert.equal(D.scopeFor('upload', 'https://www.googleapis.com/auth/drive'), D.SCOPE + ' https://www.googleapis.com/auth/drive');
+    assert.equal(D.scopeFor(), D.SCOPE);
+  });
+});

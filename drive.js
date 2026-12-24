@@ -6,6 +6,11 @@
   'use strict';
 
   var SCOPE = 'https://www.googleapis.com/auth/drive.readonly';
+  // Загрузка биржевых отчётов в общую папку (Андрей 2026-12-24): drive.file — создавать файлы, без права читать или менять чужие.
+  // Просится только при нажатии «Загрузить в папку», вместе с чтением. Не хватит (Google не пустит в папку, созданную не приложением) —
+  // в настройках driveUploadScope меняют на полный drive, см. docs/butb-setup.md
+  var FILE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
+  var UPLOAD_API = 'https://www.googleapis.com/upload/drive/v3/files';
   var GIS_URL = 'https://accounts.google.com/gsi/client';
   var API = 'https://www.googleapis.com/drive/v3/files';
   var SHEET_MIME = 'application/vnd.google-apps.spreadsheet';
@@ -27,13 +32,21 @@
     return gisLoading;
   }
 
-  /** Окно входа Google → Promise<{ token, expiresAt }>. Токен живёт около часа, потом вход заново */
-  function signIn(clientId) {
+  /** Какие права просить: обычный вход — только чтение; для загрузки — чтение и право класть файлы (uploadScope — из настроек) */
+  function scopeFor(purpose, uploadScope) { return purpose === 'upload' ? SCOPE + ' ' + (uploadScope || FILE_SCOPE) : SCOPE; }
+
+  /** Окно входа Google → Promise<{ token, expiresAt }>. Токен живёт около часа, потом вход заново.
+      opts.scope — права (scopeFor); если Google выдал не все (галочку в окне сняли) — отказ с объяснением */
+  function signIn(clientId, opts) {
+    var scope = opts && opts.scope || SCOPE;
     if (!clientId) return Promise.reject(new Error('Не настроен вход: нет googleClientId в helper-settings.js'));
     return loadGis().then(function () {
       return new Promise(function (resolve, reject) {
         var handle = function (resp) {
-          if (resp && resp.access_token) {
+          if (resp && resp.access_token && scope !== SCOPE && root.google.accounts.oauth2.hasGrantedAllScopes &&
+            !root.google.accounts.oauth2.hasGrantedAllScopes.apply(null, [resp].concat(scope.split(' ')))) {
+            reject(new Error('Google не выдал права на загрузку: в окне входа отметьте галочку про файлы Google Диска и попробуйте ещё раз'));
+          } else if (resp && resp.access_token) {
             resolve({ token: resp.access_token, expiresAt: Date.now() + (Number(resp.expires_in) || 3600) * 1000 });
           } else {
             reject(new Error('Вход не выполнен' + (resp && resp.error ? ': ' + resp.error : '')));
@@ -41,7 +54,7 @@
         };
         // Новый клиент на каждый вход: обработчики держат промис именно этого входа
         root.google.accounts.oauth2.initTokenClient({
-          client_id: clientId, scope: SCOPE, callback: handle,
+          client_id: clientId, scope: scope, include_granted_scopes: true, callback: handle,
           error_callback: function (e) { reject(new Error('Вход не выполнен: ' + (e && e.type || 'окно закрыто'))); }
         }).requestAccessToken({ prompt: '' });
       });
@@ -92,6 +105,33 @@
     return request(url, token).then(function (res) { return res.arrayBuffer(); }).then(function (buf) { return new Uint8Array(buf); });
   }
 
+  var MIME = { xls: 'application/vnd.ms-excel', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' };
+  /** Файл → в папку: Promise<{ id, name, createdTime, modifiedTime }>. file: { name, bytes: Uint8Array }. Один запрос multipart:
+      метаданные (имя, папка) и байты файла как есть. Ошибки — текстом для сотрудника: нет роли «Редактор», Google не пустил в папку */
+  function upload(folderId, file, token) {
+    var ext = (/\.([a-z]+)$/i.exec(file.name) || [])[1] || '';
+    var type = MIME[ext.toLowerCase()] || 'application/octet-stream';
+    var boundary = 'mph' + Date.now().toString(36) + Math.random().toString(36).slice(2);
+    var enc = new root.TextEncoder();
+    var head = enc.encode('--' + boundary + '\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n' +
+      JSON.stringify({ name: file.name, parents: [folderId] }) + '\r\n--' + boundary + '\r\nContent-Type: ' + type + '\r\n\r\n');
+    var tail = enc.encode('\r\n--' + boundary + '--\r\n');
+    var body = new Uint8Array(head.length + file.bytes.length + tail.length);
+    body.set(head, 0); body.set(file.bytes, head.length); body.set(tail, head.length + file.bytes.length);
+    var url = UPLOAD_API + '?uploadType=multipart&supportsAllDrives=true&fields=' + encodeURIComponent('id,name,createdTime,modifiedTime');
+    return root.fetch(url, { method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'multipart/related; boundary=' + boundary }, body: body })
+      .then(function (res) {
+        if (res.ok) return res.json();
+        var why = res.status === 401 ? 'вход устарел — войдите снова'
+          : res.status === 403 ? 'нет права класть файлы в общую папку — нужна роль «Редактор» у папки (попросите Андрея)'
+          : res.status === 404 ? 'Google не дал положить файл в папку с узким разрешением на загрузку. Андрею: в helper-settings.js driveUploadScope — полный drive и тот же доступ в Google Cloud (docs/butb-setup.md)'
+          : 'ошибка Google Диска ' + res.status;
+        var err = new Error(why);
+        err.status = res.status;
+        throw err;
+      });
+  }
+
   /** Кто вошёл → Promise<{ name, email }> (биржевая аналитика: «мои загрузки») */
   function me(token) {
     return request('https://www.googleapis.com/drive/v3/about?fields=' + encodeURIComponent('user(displayName,emailAddress)'), token)
@@ -99,7 +139,7 @@
       .then(function (d) { var u = d && d.user || {}; return { name: u.displayName || '', email: u.emailAddress || '' }; });
   }
 
-  var api = { SCOPE: SCOPE, signIn: signIn, list: list, download: download, me: me };
+  var api = { SCOPE: SCOPE, FILE_SCOPE: FILE_SCOPE, scopeFor: scopeFor, signIn: signIn, list: list, download: download, upload: upload, me: me };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Drive = api;
 })(typeof window !== 'undefined' ? window : globalThis);

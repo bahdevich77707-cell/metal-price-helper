@@ -37,6 +37,10 @@
     // в docs/google-drive-setup.md. ID папки — часть ссылки после /folders/.
     // Client ID не секретный, его можно держать здесь
     driveFolderId: '1yQMJHaXY56Np24u0ArqkvH0YWhYnSdO-',
+    // Загрузка биржевых отчётов в папку с сайта (exchange.html): право, которое просит вход при «Загрузить в папку».
+    // null — узкое drive.file (только создавать файлы). Если Google ответит, что не может положить файл в папку, — поставить
+    // 'https://www.googleapis.com/auth/drive' и добавить этот же доступ в Google Cloud → Data access (docs/butb-setup.md)
+    driveUploadScope: null,
     googleClientId: '688524205342-5lnjvjfr2r8dimgnmvb42g81ovlogjfr.apps.googleusercontent.com',
     // Браузер не сверялся с папкой Диска дольше стольких часов — красное «обновите источники перед расчётом»
     sourcesStaleHours: 12,

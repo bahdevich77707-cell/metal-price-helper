@@ -188,11 +188,11 @@ footer { padding: 24px 20px 48px; }
     <h2>Как загрузить отчёты за день</h2>
     <ol class="steps">
       <li>На сайте БУТБ скачайте два отчёта по чёрным металлам: <b>«Биржевая сводка BM»</b> (котировка, сделки от 20 т) и <b>«Итоги торгов черными металлами»</b> (сделки до 20 т).</li>
-      <li>Проверьте файлы здесь — до загрузки видно дату торгов, число позиций и ошибки.</li>
-      <li>Положите файлы в <a id="u-folder" href="#" target="_blank" rel="noopener">общую папку снабжения</a>. Класть может тот, у кого к папке доступ «Редактор».</li>
-      <li>Нажмите «Войти через Google и обновить». Тот же отчёт второй раз не учитывается; исправленный — заменяет прежний, прежний остаётся в журнале.</li>
+      <li>Выберите файлы ниже: страница проверит их — тип отчёта, дату торгов из файла, число позиций, ошибки.</li>
+      <li>Нажмите «Загрузить в папку» у проверенного файла. Первый раз Google спросит разрешение класть файлы на Диск — отметьте галочку. Загружать может тот, у кого у <a id="u-folder" href="#" target="_blank" rel="noopener">общей папки снабжения</a> роль «Редактор».</li>
+      <li>Файл появится в журнале и в аналитике сразу. Тот же отчёт второй раз не загружается; исправленный — заменяет прежний, прежний остаётся в журнале. Можно и по-старому: положить файл в папку на Диске и нажать «Войти через Google и обновить».</li>
     </ol>
-    <h3><label for="u-file">Проверить файл</label></h3>
+    <h3><label for="u-file">Проверить и загрузить файл</label></h3>
     <input type="file" id="u-file" accept=".xls,.xlsx" multiple>
     <div id="u-check" role="status"></div>
     <h3>Журнал загрузок</h3>
@@ -202,13 +202,13 @@ footer { padding: 24px 20px 48px; }
 </main>
 <footer class="container muted">БелСтальИмпорт · внутренний пилот. Данные — отчёты БУТБ из общей папки; цены не выдумываются и не переносятся на дни без сделок.</footer>
 
-<script src="helper-settings.js?v=7674216d5e"></script>
+<script src="helper-settings.js?v=4361fc3b5b"></script>
 <script src="xls-core.js?v=4ff6d0f51d"></script>
 <script src="zip-core.js?v=f4d66220a2"></script>
 <script src="butb-core.js?v=7c7d3d4445"></script>
 <script src="sources-core.js?v=f6e5e0670d"></script>
 <script src="sources-store.js?v=05fc7305b3"></script>
-<script src="drive.js?v=abeceeedcd"></script>
+<script src="drive.js?v=303b794973"></script>
 <script>
 (function () {
   'use strict';
@@ -479,26 +479,68 @@ footer { padding: 24px 20px 48px; }
     if (errors.length) status('Не приняты: ' + errors.map(function (id) { return archive[id].name; }).join(', ') + ' — причина в журнале', true);
   }
 
+  // Проверенные файлы (байты — для «Загрузить в папку»). Загрузка — с правом класть файлы (Drive.scopeFor('upload')): Google
+  // просит его отдельно при первом нажатии; положить файл может только тот, у кого у папки роль «Редактор»
+  var checked = [], upToken = null;
+  function verdictOf(r) {
+    var same = reports.filter(function (p) { return p.type === r.type && p.date === r.date; })[0];
+    return !same ? 'new' : same.hash === r.hash ? 'same' : 'fixed';
+  }
+  function checkHtml(x, i) {
+    var r = x.r, head = '<h3>' + esc(x.file.name) + '</h3>';
+    if (x.error || !r.ok) return head + '<p class="st-error">✗ ' + esc(x.error || r.errors.join('; ')) + '</p>';
+    var v = x.uploaded ? 'done' : verdictOf(r);
+    var verdict = v === 'done' ? '<p class="st-used">✓ Загружено в папку — отчёт в аналитике, строка в журнале.</p>'
+      : v === 'new' ? '<p class="st-used">✓ Новый отчёт — можно загружать.</p>'
+      : v === 'same' ? '<p class="muted">Такой отчёт уже есть в папке — загружать не нужно.</p>'
+      : '<p class="bad">В папке уже есть отчёт за ' + ru(r.date) + ' с другими данными. Если этот исправленный — загрузите его: он заменит прежний, прежний останется в журнале.</p>';
+    var btn = (v === 'new' || v === 'fixed') ? '<div class="actions"><button class="btn btn-sm" type="button" data-up="' + i + '"' + (samples ? ' disabled' : '') + '>Загрузить в папку</button>' +
+      '<span class="small" id="up-msg-' + i + '" role="status"></span></div>' : '';
+    return head + '<p>' + esc(r.typeLabel) + ' · ' + esc(r.segment) + ' · торги <b>' + ru(r.date) + '</b>, ' + weekday(r.date) + ' · позиций ' + r.items.length +
+      ' (чёрный прокат в т ' + r.items.filter(function (it) { return it.ferrous && it.perTon; }).length + ')' + (r.skipped.length ? ' · пропущено ' + r.skipped.length : '') + '</p>' + verdict + btn +
+      (r.warnings.length || r.skipped.length ? '<ul class="small">' + r.skipped.concat(r.warnings).map(function (w) { return '<li>' + esc(w) + '</li>'; }).join('') + '</ul>' : '');
+  }
+  function renderChecked() { $('u-check').innerHTML = checked.map(checkHtml).join(''); }
+
   function checkFiles(list) {
-    var out = $('u-check');
-    out.innerHTML = '<p class="muted">Проверяем…</p>';
+    $('u-check').innerHTML = '<p class="muted">Проверяем…</p>';
     Promise.all(Array.prototype.map.call(list, function (file) {
-      return file.arrayBuffer().then(function (buf) { return Zip.readWorkbook(new Uint8Array(buf), file.name); }).then(function (book) {
-        if (!B.isReport(book)) return { file: file, error: 'Это не биржевой отчёт БУТБ (нет шапки и заголовка итогов или котировки)' };
-        return { file: file, r: B.parseReport(book, file.name, { today: todayIso() }) };
+      return file.arrayBuffer().then(function (buf) {
+        var bytes = new Uint8Array(buf);
+        return Zip.readWorkbook(bytes, file.name).then(function (book) {
+          if (!B.isReport(book)) return { file: file, error: 'Это не биржевой отчёт БУТБ (нет шапки и заголовка итогов или котировки)' };
+          return { file: file, bytes: bytes, r: B.parseReport(book, file.name, { today: todayIso() }) };
+        });
       }).catch(function (e) { return { file: file, error: 'Файл не прочитан: ' + e.message }; });
-    })).then(function (res) {
-      out.innerHTML = res.map(function (x) {
-        var r = x.r, head = '<h3>' + esc(x.file.name) + '</h3>';
-        if (x.error || !r.ok) return head + '<p class="st-error">✗ ' + esc(x.error || r.errors.join('; ')) + '</p>';
-        var same = reports.filter(function (p) { return p.type === r.type && p.date === r.date; })[0];
-        var verdict = !same ? '<p class="st-used">✓ Новый отчёт — положите его в общую папку.</p>'
-          : same.hash === r.hash ? '<p class="muted">Такой отчёт уже есть в папке — загружать не нужно.</p>'
-          : '<p class="bad">В папке уже есть отчёт за ' + ru(r.date) + ' с другими данными. Если этот исправленный — положите его в папку: он заменит прежний, прежний останется в журнале.</p>';
-        return head + '<p>' + esc(r.typeLabel) + ' · ' + esc(r.segment) + ' · торги <b>' + ru(r.date) + '</b>, ' + weekday(r.date) + ' · позиций ' + r.items.length +
-          ' (чёрный прокат в т ' + r.items.filter(function (i) { return i.ferrous && i.perTon; }).length + ')' + (r.skipped.length ? ' · пропущено ' + r.skipped.length : '') + '</p>' + verdict +
-          (r.warnings.length || r.skipped.length ? '<ul class="small">' + r.skipped.concat(r.warnings).map(function (w) { return '<li>' + esc(w) + '</li>'; }).join('') + '</ul>' : '');
-      }).join('');
+    })).then(function (res) { checked = res; renderChecked(); });
+  }
+
+  function uploadChecked(i) {
+    var x = checked[i], btn = document.querySelector('[data-up="' + i + '"]'), msg = $('up-msg-' + i);
+    if (!x || x.uploaded) return;
+    btn.disabled = true;
+    msg.className = 'small muted';
+    var ready = upToken && upToken.expiresAt > Date.now() + 60000 ? Promise.resolve(upToken)
+      : (msg.textContent = 'Входим через Google с правом загрузки…', window.Drive.signIn(S.googleClientId, { scope: window.Drive.scopeFor('upload', S.driveUploadScope) }));
+    ready.then(function (t) {
+      upToken = t;
+      token = t.token; // с ним же читается папка
+      // «Новый» считался по тому, что видел этот браузер: сначала свежий список папки — копию второй раз не кладём
+      msg.textContent = 'Сверяем с папкой…';
+      return refresh();
+    }).then(function () {
+      if (verdictOf(x.r) === 'same') { x.skip = true; return; }
+      msg.textContent = 'Загружаем в папку…';
+      return window.Drive.upload(S.driveFolderId, { name: x.file.name, bytes: x.bytes }, upToken.token);
+    }).then(function () {
+      if (x.skip) { x.skip = false; renderChecked(); return; }
+      x.uploaded = true;
+      msg.textContent = 'Загружено. Обновляем аналитику…';
+      return refresh();
+    }).then(function () { renderChecked(); }).catch(function (e) {
+      btn.disabled = false;
+      msg.className = 'small bad';
+      msg.textContent = e.message;
     });
   }
 
@@ -604,6 +646,7 @@ footer { padding: 24px 20px 48px; }
     showTab('latest'); renderLatest();
   });
   $('u-file').addEventListener('change', function () { if (this.files.length) checkFiles(this.files); });
+  $('u-check').addEventListener('click', function (e) { var b = e.target.closest('[data-up]'); if (b) uploadChecked(+b.getAttribute('data-up')); });
   $('j-mine').addEventListener('change', renderJournal);
   $('u-folder').href = 'https://drive.google.com/drive/folders/' + encodeURIComponent(S.driveFolderId || '');
 
