@@ -94,7 +94,7 @@ footer { padding: 24px 20px 48px; }
 <main class="container">
   <h1>Сравнение поставщиков</h1>
   <p class="muted">Позиции, которые есть хотя бы у двух поставщиков; самая дешёвая цена подсвечена. Всё в BYN за тонну без НДС. МС и НТПЗ — вход в РБ:
-    цена без НДС России по курсу НБРБ плюс доставка <span id="cmp-delivery"></span> %. ПСМ и Сарыарка — самовывоз из Минска; надбавка ПСМ за объём до 0,1 т здесь не учтена.</p>
+    цена без НДС России по курсу НБРБ плюс доставка <span id="cmp-delivery"></span> %. ПСМ, Сарыарка и Мечел (спецпредложение) — самовывоз из Минска; надбавка ПСМ за объём до 0,1 т здесь не учтена.</p>
 
   <section class="card">
     <div class="actions">
@@ -128,6 +128,7 @@ footer { padding: 24px 20px 48px; }
 <script src="market-core.js?v=38df9b4989"></script>
 <script src="ntpz-core.js?v=2d726cf79c"></script>
 <script src="saryarka-core.js?v=790d93c6b3"></script>
+<script src="mechel-core.js?v=0ca163876d"></script>
 <script src="scan-table-core.js?v=ab1173a921"></script>
 <script src="ocr.js?v=482ee488f7"></script>
 <script src="pdf-core.js?v=3fe2419d81"></script>
@@ -135,12 +136,12 @@ footer { padding: 24px 20px 48px; }
 <script src="scan-reader.js?v=54f1dbd57c"></script>
 <script src="offer-scan.js?v=2b473520c9"></script>
 <script src="butb-core.js?v=7c7d3d4445"></script>
-<script src="sources-core.js?v=aa16ad8858"></script>
+<script src="sources-core.js?v=4b3f48bbe7"></script>
 <script src="sources-store.js?v=05fc7305b3"></script>
 <script src="drive.js?v=1d7ec2ad89"></script>
-<script src="match-core.js?v=75c0b7e0b6"></script>
-<script src="helper-core.js?v=edb228f8fe"></script>
-<script src="compare-core.js?v=7e9c3279f9"></script>
+<script src="match-core.js?v=96a24ec08c"></script>
+<script src="helper-core.js?v=935ddba9f3"></script>
+<script src="compare-core.js?v=713a3f2bf5"></script>
 <script>
 (function () {
   'use strict';
@@ -180,11 +181,11 @@ footer { padding: 24px 20px 48px; }
       ? (nbrb === 'loading' ? 'Запрашиваем курс НБРБ…' : 'Курса НБРБ нет — цены МС и НТПЗ не посчитаны. Обновите страницу.')
       : 'Курс: ' + fmt(rate, 4) + ' BYN за ' + S.rateScale + ' RUB' +
         (info.source === 'nbrb-saved' ? ' — сохранённый на ' + info.saved.date + ', НБРБ не ответил' : ' — НБРБ на ' + info.nbrb.date);
-    var local = function (mine) { return sources.market.filter(function (i) { return (i.source.label === 'Сарыарка') === mine; }); };
-    var have = { mc: sources.mc, ntpz: sources.ntpz, psm: local(false), saryarka: local(true) };
+    var local = function (who) { return sources.market.filter(function (i) { return (i.source.label === 'Сарыарка' ? 'saryarka' : i.source.offer ? 'mechel' : 'psm') === who; }); };
+    var have = { mc: sources.mc, ntpz: sources.ntpz, psm: local('psm'), saryarka: local('saryarka'), mechel: local('mechel') };
     $('cmp-sources').innerHTML = C.SUPPLIERS.map(function (s) {
       var src = have[s.id].length ? have[s.id][0].source : null;
-      return '<li><strong>' + s.title + '</strong> — ' + (src ? 'прайс от ' + dayText(src.date) + (src.stale ? ' <span class="bad">устарел</span>' : '')
+      return '<li><strong>' + s.title + '</strong> — ' + (src ? (s.id === 'mechel' ? 'СП от ' : 'прайс от ') + dayText(src.date) + (src.stale ? ' <span class="bad">устарел</span>' : '')
         : '<span class="bad">прайс не загружен</span>') + '</li>';
     }).join('');
     Array.prototype.forEach.call($('cmp-kinds').children, function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-kind') === kind)); });

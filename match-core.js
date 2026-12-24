@@ -415,7 +415,8 @@
     if (/^sheet-zinc/.test(w.base)) diffs = diffs.concat(coatingDiffs(want, item, offer, !!given));
     diffs = diffs.concat(tuDiffs(w.base, want, item, offer));
     if (item.special) diffs.push(item.special);
-    if (item.price === null || item.price === undefined) diffs.push(item.priceNote || 'нет цены за тонну');
+    // «По запросу» (СП Мечела, 2026-12-24) — тот же товар, только цену назовёт поставщик: отличием не считаем, в расчёт её всё равно не взять
+    if ((item.price === null || item.price === undefined) && !item.onRequest) diffs.push(item.priceNote || 'нет цены за тонну');
     return { level: diffs.length ? 'similar' : 'match', diffs: diffs, assumedGrade: out.assumedGrade, analog: out.analog || null,
       cutUnknown: out.cutUnknown, onlyCut: cutList.length > 0 && diffs.length === cutList.length, finishOpen: out.finishOpen };
   }
@@ -536,7 +537,8 @@
       raw.push({ type: r.level === 'match' ? 'ntpz' : typeOfSimilar(r), item: item, diffs: r.diffs });
     });
     (local || []).forEach(function (item) {
-      if (typeof item.price !== 'number') return;
+      // Цены нет — позиция «по запросу» из СП белорусского поставщика (Мечел): видна без цены, в расчёт не берётся
+      if (typeof item.price !== 'number' && !item.onRequest) return;
       var r = compare(want, item);
       if (r.level === 'match') raw.push({ type: 'local', item: item, diffs: [] });
       else if (r.level && r.diffs.length === 1 && r.diffs[0] === TU_DIFF) raw.push({ type: 'local-tu', item: item, diffs: r.diffs });

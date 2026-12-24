@@ -12,7 +12,7 @@
 
   var SUPPLIERS = [
     { id: 'mc', title: 'МС', rub: true }, { id: 'ntpz', title: 'НТПЗ', rub: true },
-    { id: 'psm', title: 'ПСМ' }, { id: 'saryarka', title: 'Сарыарка' }
+    { id: 'psm', title: 'ПСМ' }, { id: 'saryarka', title: 'Сарыарка' }, { id: 'mechel', title: 'Мечел (СП)' }
   ];
   // kind и variant — как у позиции прайса; prefix — начало ключа (у листа х/к ключ «sheet-cold:», у горячекатаного — «sheet:», рифлёный
   // отличает variant); перечень составлен по тому, что есть в прайсах: у МС и ПСМ — всё, у НТПЗ — лист, балка, арматура и трубы, у Сарыарки — трубы и лист.
@@ -35,7 +35,8 @@
 
   function supplierOf(item) {
     var src = item.source || {};
-    return src.type !== 'market' ? src.type : src.label === 'Сарыарка' ? 'saryarka' : 'psm';
+    // СП белорусского поставщика (Мечел Сервис Бел, 2026-12-24) — своя колонка, не ПСМ
+    return src.type !== 'market' ? src.type : src.label === 'Сарыарка' ? 'saryarka' : src.offer ? 'mechel' : 'psm';
   }
 
   // Марки строки («Ст3сп, S235») → рядовая, если среди них есть рядовая; иначе первая

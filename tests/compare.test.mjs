@@ -137,11 +137,11 @@ describe('сравнение не только труб', () => {
 });
 
 describe('страница сравнения', () => {
-  test('четыре поставщика, виды труб, без индексации; порядок скриптов', () => {
-    assert.deepEqual(C.SUPPLIERS.map((s) => s.title), ['МС', 'НТПЗ', 'ПСМ', 'Сарыарка']);
+  test('пять поставщиков (Мечел — СП, 2026-12-24), виды труб, без индексации; порядок скриптов', () => {
+    assert.deepEqual(C.SUPPLIERS.map((s) => s.title), ['МС', 'НТПЗ', 'ПСМ', 'Сарыарка', 'Мечел (СП)']);
     assert.deepEqual(C.KINDS.map((k) => k.id), ['pipe-prof', 'vgp', 'pipe', 'sheet', 'sheet-cold', 'sheet-rifled', 'channel', 'angle', 'rebar', 'beam', 'strip', 'round', 'square', 'hex']);
     assert.match(html, /noindex/);
-    assert.match(html, /saryarka-core\.js[\s\S]*sources-core\.js[\s\S]*helper-core\.js[\s\S]*compare-core\.js/);
+    assert.match(html, /saryarka-core\.js[\s\S]*mechel-core\.js[\s\S]*sources-core\.js[\s\S]*helper-core\.js[\s\S]*compare-core\.js/);
   });
   test('помощник ведёт на страницу', () => {
     assert.match(readFileSync(new URL('../helper.html', import.meta.url), 'utf8'), /href="suppliers\.html"/);

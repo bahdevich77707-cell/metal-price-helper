@@ -72,9 +72,9 @@
         // «Самая выгодная» — когда в группе есть из чего выбирать; разные группы между собой не сравниваются
         if (v.cheapest && priced > 1) badges.push('самая выгодная');
         return { id: v.id, type: v.type, kind: v.kind, label: v.label, grade: v.grade, size: v.size, cut: v.cut,
-          formatText: formatText(v), price: v.price, priceText: v.price === null ? 'без цены' : num(v.price) + NBSP + (v.currency || '₽/т'),
+          formatText: formatText(v), price: v.price, priceText: v.price === null ? (v.onRequest ? 'по запросу (ниже рынка)' : 'без цены') : num(v.price) + NBSP + (v.currency || '₽/т'),
           file: { name: v.fileName || null, url: safeUrl(v.fileUrl) }, dateText: v.dateText, validText: validText(v),
-          stockText: v.tons === null || v.tons === undefined ? null : 'остаток ' + num(v.tons) + ' т',
+          stockText: v.tons === null || v.tons === undefined ? v.stockText || null : 'остаток ' + num(v.tons) + ' т',
           countText: v.count > 1 ? 'таких строк в файле: ' + v.count : null, text: v.text, warnings: v.warnings.slice(),
           badges: badges, inCalc: !!v.inCalc, picked: picked,
           canPick: !!v.id && v.price !== null && !v.inCalc, canUnpick: picked,

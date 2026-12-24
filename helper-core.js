@@ -44,7 +44,7 @@
     return { status: 'unrecognized', statusText: null, key: null, name: null, source: line, length: null, lengthText: null,
       qty: null, unit: null, grade: null, gost: null, beamGost: null, note: null, tons: null, kg: null,
       price: null, priceInfo: null, hint: null, priceNote: null, entryPerTon: null, entryPerM2: null, priceM2: null, areaM2: null, mesh: null, sum: null, mcLink: null,
-      priceFrom: null, market: null, saryarka: null, ntpz: null, supplierNote: null, offer: null, offerOthers: [], mcPrice: null, mcRange: null, similar: [], matchHint: null, stockNote: null,
+      priceFrom: null, market: null, saryarka: null, localOffers: [], ntpz: null, supplierNote: null, offer: null, offerOthers: [], mcPrice: null, mcRange: null, similar: [], matchHint: null, stockNote: null,
       expiredNote: null, gradeNote: null, vatNote: null, variants: [], pickId: null, usedId: null, pickNote: null, pickMissing: false, picked: null, offerName: null,
       no: null, joined: 1, orphanQty: false };
   }
@@ -393,14 +393,16 @@
     if (view.vatNote) warnings.push(view.vatNote);
     if (item.weightNote) warnings.push(item.weightNote.charAt(0).toUpperCase() + item.weightNote.slice(1));
     if (src.type !== 'offer' && view.stale && (v.type === 'exact' || v.type === 'ntpz' || src.type === 'market')) warnings.push(STALE);
-    if (src.type === 'market') [item.surchargeText, src.terms].filter(Boolean).forEach(function (w) { warnings.push(w.charAt(0).toUpperCase() + w.slice(1)); });
+    if (src.type === 'market') [item.requestNote, item.surchargeText, src.terms].filter(Boolean).forEach(function (w) { warnings.push(w.charAt(0).toUpperCase() + w.slice(1)); });
     return { id: view.id, type: v.type, kind: src.type === 'offer' || src.type === 'ntpz' || src.type === 'market' ? src.type : 'mc',
       label: view.label, sheet: /^sheet/.test(item.key || ''), size: String(item.key || '').replace(/^[^:]*:/, ''), grade: item.grade || null,
       cut: item.cut || null, price: view.price, currency: src.type === 'market' ? 'BYN/т' : '₽/т', text: item.text, fileName: src.fileName || null,
       // Даты в файле нет — её не выдумываем: у остальных видов itemView подставляет сегодняшнюю, здесь это была бы неправда
       fileUrl: src.fileUrl || null, date: utcDay(src.date) !== null ? view.date : null,
       dateText: utcDay(src.date) !== null ? view.dateText : null, validTo: view.validTo, expired: view.expired,
-      tons: view.tons, count: v.count, warnings: warnings, diffs: v.diffs, inCalc: false, cheapest: false };
+      tons: view.tons, count: v.count, warnings: warnings, diffs: v.diffs, inCalc: false, cheapest: false,
+      // СП белорусского поставщика (Мечел): цены нет — «по запросу», остаток в штуках — текстом
+      onRequest: !!item.onRequest, stockText: item.stockText || null };
   }
 
   /** Варианты строки с отметками: inCalc — какой идёт в расчёт (chosen — позиция источника, взятая в расчёт; null — цена
@@ -472,7 +474,7 @@
       if (v.type !== 'local' && v.type !== 'local-tu') return;
       v.items = v.items.map(function (i) {
         var sc = surchargeFor(i.group, row.tons, cfg);
-        return Object.assign({}, i, { price: round2(i.price + sc.add), surchargeText: sc.text });
+        return typeof i.price !== 'number' ? i : Object.assign({}, i, { price: round2(i.price + sc.add), surchargeText: sc.text });
       });
       v.item = v.items[0];
     });
@@ -554,6 +556,23 @@
     return { id: itemId(it), inCalc: row.priceFrom === 'local' && row.pickId === itemId(it), terms: src.terms || null, supplier: src.label || it.supplier || 'Промстрой', group: it.group, price: it.price, surcharge: sc.add, surchargeText: sc.text,
       total: round2(it.price + sc.add), from: found.from, to: found.to, count: found.count, date: src.date || null,
       stale: !!src.stale, cutAssumed: /^sheet/.test(it.key) };
+  }
+
+  /** СП поставщиков в Беларуси у строки (Мечел Сервис Бел, Андрей 2026-12-24) → [вид как у marketView, по поставщику]. Точное совпадение с ценой —
+      самое дешёвое, в расчёт кнопкой; цены нет («по запросу ниже рынка») — onRequest, total null, кнопки нет */
+  function localOfferViews(row, items, cfg) {
+    if (!row.want || !items.length) return [];
+    var by = {};
+    items.forEach(function (i) { var l = (i.source || {}).label || i.supplier; (by[l] = by[l] || []).push(i); });
+    return Object.keys(by).map(function (label) {
+      var priced = marketView(row, by[label], cfg);
+      if (priced) return Object.assign(priced, { onRequest: false, stockText: null });
+      var req = by[label].filter(function (i) { return i.onRequest && Match.compare(row.want, i).level === 'match'; })[0];
+      if (!req) return null;
+      var src = req.source || {};
+      return { id: null, inCalc: false, terms: src.terms || null, supplier: label, group: null, price: null, surcharge: 0, surchargeText: null,
+        total: null, from: null, to: null, count: 1, date: src.date || null, stale: false, cutAssumed: false, onRequest: true, note: req.requestNote };
+    }).filter(Boolean);
   }
 
   /** Ориентир биржи БУТБ у строки (Андрей 2026-12-24) → { date, stale, segs: [{ type, label, pays: [{ payment, from, to, count, date, old, changePct, prevDate, periodChangePct }] }] } или null.
@@ -873,7 +892,10 @@
     // посчитать можно, сумму — нет
     var sources = state.sources || {};
     var bySupplier = function (label) { return (sources.market || []).filter(function (i) { return ((i.source || {}).label || i.supplier) === label; }); };
-    var saryarka = bySupplier('Сарыарка'), psm = (sources.market || []).filter(function (i) { return saryarka.indexOf(i) < 0; });
+    // СП белорусских поставщиков (Мечел Сервис Бел, source.offer) — своя строка у позиции, не «ПСМ»: иначе КП сравнивало бы с ПСМ цену Мечела
+    var isLocalOffer = function (i) { return !!(i.source || {}).offer; };
+    var saryarka = bySupplier('Сарыарка'), localOffers = (sources.market || []).filter(isLocalOffer);
+    var psm = (sources.market || []).filter(function (i) { return saryarka.indexOf(i) < 0 && !isLocalOffer(i); });
     var picked = metal.map(function (row) {
       // Партия — всегда своё предложение: цена, вписанная к позиции, её не подменяет
       var price = row.lotOf !== undefined ? pickPrice(row, null, { pick: row.lotPick, lot: true }, sources, today, cfg)
@@ -904,6 +926,7 @@
       var price = picked[n];
       row.market = marketView(row, psm, cfg);
       row.saryarka = marketView(row, saryarka, cfg);
+      row.localOffers = localOfferViews(row, localOffers, cfg);
       row.exchange = exchangeView(row, sources.exchange);
       row.currency = isLocal(row) ? 'BYN' : 'RUB';
       row.priceInfo = price && priceInfo(price, today, cfg);
