@@ -556,6 +556,36 @@
       stale: !!src.stale, cutAssumed: /^sheet/.test(it.key) };
   }
 
+  /** Ориентир биржи БУТБ у строки (Андрей 2026-12-24) → { date, stale, segs: [{ type, label, pays: [{ payment, from, to, count, date, old, changePct, prevDate, periodChangePct }] }] } или null.
+      Только точное совпадение (как у ПСМ). Крупные (от 20 т) и мелкие (до 20 т) партии и условия оплаты — раздельно: цены у них разные.
+      Несколько строк биржи (поставка, марка-синоним) — вилка от–до. old — сделка не на последних торгах (её дата видна). На расчёт не влияет */
+  var EX_TYPES = [['bm', 'от 20 т'], ['results', 'до 20 т']], EX_PAY = ['Отсрочка', 'Предоплата'];
+  function exchangeView(row, items) {
+    if (!row.want || !Match || !Match.compare || !items || !items.length) return null;
+    var hits = items.filter(function (it) { return Match.compare(row.want, it).level === 'match'; });
+    if (!hits.length) return null;
+    var segs = [], date = null, stale = false;
+    EX_TYPES.forEach(function (t) {
+      var mine = hits.filter(function (it) { return it.exchange.type === t[0]; });
+      if (!mine.length) return;
+      var pays = {};
+      mine.forEach(function (it) {
+        var e = it.exchange, p = pays[e.payment] || (pays[e.payment] = { payment: e.payment, from: it.price, to: it.price, count: 0, date: e.date, latest: e.latest, items: [] });
+        p.from = Math.min(p.from, it.price); p.to = Math.max(p.to, it.price); p.count++; p.items.push(it);
+        if (e.date > p.date) p.date = e.date;
+        if (!date || e.latest > date) date = e.latest;
+        if (it.source && it.source.stale) stale = true;
+      });
+      var rank = function (p) { var i = EX_PAY.indexOf(p.payment); return i < 0 ? 9 : i; };
+      segs.push({ type: t[0], label: t[1], pays: Object.keys(pays).map(function (k) {
+        var p = pays[k], one = p.count === 1 ? p.items[0].exchange : null;
+        return { payment: p.payment, from: p.from, to: p.to, count: p.count, date: p.date, old: p.date < p.latest,
+          changePct: one ? one.changePct : null, prevDate: one ? one.prevDate : null, periodChangePct: one ? one.periodChangePct : null };
+      }).sort(function (a, b) { return rank(a) - rank(b); }) });
+    });
+    return { date: date, stale: stale, segs: segs };
+  }
+
   /** Цена рынка за тонну для другого тоннажа (объединённая позиция КП): надбавка — по сумме тонн, а не строки */
   function marketTotalFor(view, tons, table) {
     return Market && view.group ? round2(view.price + Market.surcharge(view.group, tons, table).add) : view.total;
@@ -874,6 +904,7 @@
       var price = picked[n];
       row.market = marketView(row, psm, cfg);
       row.saryarka = marketView(row, saryarka, cfg);
+      row.exchange = exchangeView(row, sources.exchange);
       row.currency = isLocal(row) ? 'BYN' : 'RUB';
       row.priceInfo = price && priceInfo(price, today, cfg);
       row.price = price && price.value;

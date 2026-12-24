@@ -16,6 +16,7 @@
   var Ntpz = isNode ? require('./ntpz-core.js') : root.NtpzCore;
   var Saryarka = isNode ? require('./saryarka-core.js') : root.SaryarkaCore;
   var Butb = isNode ? require('./butb-core.js') : root.ButbCore;
+  var Parse = isNode ? require('./parse-core.js') : root.ParseCore;
 
   var NOT_PARSED = 'не разобран, пришлите образец';
   // Распознавание скана подключается на странице позже ядра (pdf-core.js, offer-scan.js идут после sources-core.js) — ищем в момент разбора
@@ -158,6 +159,46 @@
     }).catch(function (e) { return { kind: 'offer', result: null, error: errorText(e) }; });
   }
 
+  // Биржа БУТБ → позиции для подбора у строки заявки (Андрей 2026-12-24, ориентир рынка РБ рядом с ПСМ). Наименование биржи → слово
+  // для parseLine и вид, как у прайса Промстроя (market-core SECTIONS). Не берём то, чему у заявки нет надёжной пары: лом, проволоку,
+  // катанку, сетку, оцинковку, нержавейку, трубы в изоляции и прочее — ложный ориентир хуже, чем никакого
+  var EXCHANGE_WORDS = [
+    [/^арматур/, 'Арматура'], [/^лист г\/к$/, 'Лист'], [/^лист х\/к$/, 'Лист х/к'], [/^уголок$/, 'Уголок'], [/^швеллер$/, 'Швеллер'],
+    [/^балка$/, 'Балка'], [/^круг$/, 'Круг'], [/^квадрат$/, 'Квадрат'], [/^шестигранник$/, 'Шестигранник'], [/^полоса$/, 'Полоса'],
+    [/^труба профильная эл\/св$/, 'Труба профильная', 'profile'], [/^профиль гнутый сварной$/, 'Труба профильная', 'profile'],
+    [/^труба эл\/св$/, 'Труба', 'es'], [/^труба вгп$/, 'Труба ВГП', 'vgp', true], [/^труба бесшовная [гх]\/д$/, 'Труба', 'seamless']
+  ];
+  /** Отчёты БУТБ из кеша → позиции для MatchCore.compare. На тип отчёта — последние торги и позиции без сделок в них
+      (последняя сделка за 30 дней, со своей датой). Цена — BYN/т без НДС; поле exchange — тип, оплата, поставка, дата, изменение */
+  function exchangeItems(entries, today, cfg) {
+    if (!Butb || !Parse || !entries.length) return [];
+    var reports = Butb.pick(entries).used.map(function (f) { return f.report; });
+    var staleDays = cfg.exchangeStaleDays == null ? 4 : cfg.exchangeStaleDays, out = [];
+    ['bm', 'results'].forEach(function (type) {
+      var l = Butb.latest(reports, type, { missingDays: 30 });
+      if (!l.date) return;
+      var stale = daysBetween(l.date, today) > staleDays;
+      var add = function (x, date, price, change, changePct, prevDate) {
+        if (!x.ferrous || !x.perTon || x.currency !== 'BYN') return;
+        var n = x.name.toLowerCase().replace(/\s+в бухтах$/, ''), rule = null;
+        EXCHANGE_WORDS.forEach(function (w) { if (!rule && w[0].test(n)) rule = w; });
+        if (!rule) return;
+        var grade = /^\d{2}$/.test(x.grade) ? 'Ст' + x.grade : x.grade || null;
+        var pos = Parse.parseLine(rule[1] + ' ' + (rule[3] ? 'Ду' : '') + x.size.replace(/×/g, 'х') + (grade ? ' ' + grade : ''), { vgpBySize: false });
+        if (!pos || !pos.key || pos.nonMetal) return;
+        out.push({ supplier: 'БУТБ', text: x.name + ' ' + x.size + (x.grade ? ' ' + x.grade : ''), key: pos.key, kind: pos.kind, name: pos.name, grade: grade,
+          variant: rule[2] || null, metal: 'steel', special: /бухт/i.test(x.name) ? 'в бухтах' : null, cut: pos.cut || null, price: price, currency: 'BYN/т',
+          exchange: { type: type, segment: Butb.TYPES[type].segment, payment: x.payment, delivery: x.delivery, date: date, latest: l.date,
+            change: change, changePct: changePct, prevDate: prevDate || null, periodChangePct: date === l.date ? x.periodChangePct : null },
+          source: { type: 'exchange', label: 'БУТБ', date: l.date, stale: stale } });
+      };
+      // Изменение — только к сделке не старше месяца: «+17 %» к сделке годичной давности читается как вчерашний рынок
+      l.rows.forEach(function (x) { var near = x.prev && daysBetween(x.prev.date, x.date) <= 31; add(x, x.date, x.avg, near ? x.change : null, near ? x.changePct : null, near ? x.prev.date : null); });
+      l.missing.forEach(function (x) { add(x, x.lastDate, x.lastAvg, null, null); });
+    });
+    return out;
+  }
+
   /** Файл папки → Promise<{ kind: 'mc'|'offer'|'market'|'ntpz'|'exchange'|'skip', result, error }>. Никогда не отклоняется:
       битый или чужой файл — error с текстом для списка источников */
   function parseFile(name, u8, opts) {
@@ -232,12 +273,12 @@
     var marketDays = cfg.marketStaleDays == null ? 3 : cfg.marketStaleDays;
     var saryarkaDays = cfg.saryarkaStaleDays == null ? 60 : cfg.saryarkaStaleDays;
     var newMs = (cfg.newFileHours == null ? 24 : cfg.newFileHours) * 3600 * 1000, nowMs = now ? Date.parse(now) : NaN;
-    var out = { offers: [], mc: [], market: [], ntpz: [], list: [], newLabels: [] };
+    var out = { offers: [], mc: [], market: [], ntpz: [], exchange: [], list: [], newLabels: [] };
     var ids = Object.keys(cache || {}).sort(function (a, b) {
       var x = cache[a].name || '', y = cache[b].name || '';
       return x < y ? -1 : x > y ? 1 : 0;
     });
-    var mcEntries = [], offerList = [], otherList = [], marketEntries = [], ntpzEntries = [], exchangeList = [];
+    var mcEntries = [], offerList = [], otherList = [], marketEntries = [], ntpzEntries = [], exchangeList = [], exchangeEntries = [];
     var ntpzDays = cfg.ntpzStaleDays == null ? 3 : cfg.ntpzStaleDays;
 
     ids.forEach(function (id) {
@@ -281,7 +322,10 @@
       }
       if (p.kind === 'exchange') {
         row.label = 'Биржа БУТБ' + (r && r.typeLabel ? ': ' + r.typeLabel.toLowerCase() : '');
-        if (r && r.ok) { row.date = r.date; row.note = 'биржевые торги (' + r.segment + ') — в подбор не идут'; }
+        if (r && r.ok) {
+          row.date = r.date; row.note = 'биржевые торги (' + r.segment + ') — ориентир у позиций, в расчёт не идут';
+          exchangeEntries.push({ id: id, name: name, createdTime: c.createdTime || c.modifiedTime, report: r });
+        }
         exchangeList.push(row);
         return;
       }
@@ -338,6 +382,8 @@
         fileId: e.row.id, fileName: e.row.name, fileUrl: fileUrlOf(e.row.id) });
       if (e.row.stale) e.row.note = 'устарел — проверьте скрипт Google';
     });
+
+    out.exchange = exchangeItems(exchangeEntries, today, cfg);
 
     // Несколько файлов СП одного поставщика — снабжение забыло убрать старый: просим оставить один
     var bySupplier = {};

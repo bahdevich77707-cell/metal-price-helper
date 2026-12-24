@@ -7,7 +7,7 @@
 <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
 <link rel="icon" type="image/svg+xml" href="favicon.svg">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<meta name="app-version" content="4b8394c923">
+<meta name="app-version" content="19288322a6">
 <script src="theme.js?v=b18e2e3c6f"></script>
 <title>Помощник менеджера: вход в РБ — БелСтальИмпорт</title>
 <style>
@@ -164,6 +164,8 @@ tr.match-row > td { padding: 0 6px 12px; }
 .vlist { margin: 0; padding: 0; list-style: none; }
 .vlist .v { padding: 6px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
 .vlist .v:first-child { border-top: 0; }
+.v-note.exch { background: var(--ok-bg); box-shadow: inset 3px 0 0 var(--good); padding: 6px 10px; border-radius: 6px; }
+.v-note.exch .exch-lead { color: var(--good); }
 .vlist .v.in-calc { background: var(--ok-bg); margin: 0 -8px; padding: 6px 8px; border-radius: 6px; }
 .v-price { color: var(--ink); font-size: 1rem; white-space: nowrap; }
 .v-what { color: var(--ink); }
@@ -529,7 +531,7 @@ footer { padding: 24px 0 40px; }
 <div class="quote-sheet" id="quote-sheet"></div>
 
 <script src="calc-core.js?v=0db0d4753f"></script>
-<script src="helper-settings.js?v=ec49b9b0cf"></script>
+<script src="helper-settings.js?v=7674216d5e"></script>
 <script src="grades-core.js?v=5d0c0d6bc9"></script>
 <script src="parse-core.js?v=41cdeba5bb"></script>
 <script src="join-core.js?v=1e260208a2"></script>
@@ -544,10 +546,10 @@ footer { padding: 24px 0 40px; }
 <script src="saryarka-core.js?v=790d93c6b3"></script>
 <script src="match-core.js?v=75c0b7e0b6"></script>
 <script src="butb-core.js?v=7c7d3d4445"></script>
-<script src="sources-core.js?v=ce0e71d865"></script>
+<script src="sources-core.js?v=f6e5e0670d"></script>
 <script src="sources-store.js?v=05fc7305b3"></script>
 <script src="drive.js?v=abeceeedcd"></script>
-<script src="helper-core.js?v=35704fd1c2"></script>
+<script src="helper-core.js?v=edb228f8fe"></script>
 <script src="request-file-core.js?v=9d59dd7269"></script>
 <script src="ocr.js?v=482ee488f7"></script>
 <script src="pdf-core.js?v=3fe2419d81"></script>
@@ -708,6 +710,7 @@ footer { padding: 24px 0 40px; }
         '<br><span class="muted">' + esc(nt.more) + '</span></p>');
     }
     [row.market, row.saryarka].forEach(function (m) { if (m) out.push(localHtml(row.lotsParent ? Object.assign({}, m, { id: null }) : m, row.id)); });
+    if (row.exchange) out.push(exchangeHtml(row.exchange));
     // Выбор менеджера: СП или прайс МС (когда есть оба, цену не вписали руками и вариант не выбран)
     if (row.offer && row.mcPrice && row.priceFrom !== 'mc-manual' && !row.pickId && !row.lotsParent) {
       out.push('<p class="v-note">' + (row.priceFrom === 'offer'
@@ -726,6 +729,21 @@ footer { padding: 24px 0 40px; }
   function localHtml(m, rowId) {
     return '<p class="v-note">' + marketText(m) + (!m.id ? '' : ' ' + (m.inCalc ? pickButton('unpick', rowId, 'Вернуть автоматический выбор')
       : pickButton('pick', rowId, 'Взять в расчёт', m.id))) + '</p>';
+  }
+  // Ориентир биржи БУТБ (Андрей 2026-12-24): зелёная плашка рядом с ПСМ; крупные и мелкие партии, отсрочка и предоплата — раздельно
+  function exchangeHtml(x) {
+    var dm = function (iso) { return iso.slice(8, 10) + '.' + iso.slice(5, 7); };
+    var pct = function (p, what) { return p == null ? '' : ' <span class="muted">' + (p > 0 ? '▲ +' : p < 0 ? '▼ −' : '') + fmt(Math.abs(p), 1) + ' %' + what + '</span>'; };
+    var seg = function (s) {
+      return esc(s.label) + ': ' + s.pays.map(function (p) {
+        return esc(p.payment.toLowerCase()) + ' <b>' + fmt(Math.round(p.from), 0) + (p.to !== p.from ? '–' + fmt(Math.round(p.to), 0) : '') + '</b>' +
+          (p.old ? ' <span class="muted">(сделка ' + dm(p.date) + ')</span>' : '') +
+          (p.changePct != null && p.prevDate ? pct(p.changePct, ' к ' + dm(p.prevDate)) : pct(p.periodChangePct, ' к мес.'));
+      }).join(', ');
+    };
+    return '<p class="v-note exch"><strong class="exch-lead">Биржа БУТБ</strong> (индекс рынка РБ) · торги ' + dm(x.date) + ' · BYN/т без НДС' +
+      (x.stale ? ' · <span class="bad">новее торгов нет — загрузите отчёты</span>' : '') +
+      ' · <a href="exchange.html" target="_blank" rel="noopener">подробнее</a><br>' + x.segs.map(seg).join('<br>') + '</p>';
   }
   function marketText(m) {
     var parts = ['<strong>' + esc(m.supplier) + '</strong> (Беларусь, самовывоз): ' + fmt(m.total, 0) + ' BYN/т без НДС'];

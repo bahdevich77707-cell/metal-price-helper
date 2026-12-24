@@ -321,7 +321,7 @@ describe('биржевой файл в общей папке — не СП', asy
     assert.equal(s.mc.length, 0);
     const rows = s.list.filter((r) => /Биржа БУТБ/.test(r.label));
     assert.equal(rows.length, 2);
-    rows.forEach((r) => { assert.equal(r.error, null); assert.equal(r.date, '2026-12-23'); assert.match(r.note, /в подбор не идут/); });
+    rows.forEach((r) => { assert.equal(r.error, null); assert.equal(r.date, '2026-12-23'); assert.match(r.note, /ориентир у позиций, в расчёт не идут/); });
   });
 
   test('итоги электротехники в папке — понятная причина вместо «пришлите образец»', async () => {
