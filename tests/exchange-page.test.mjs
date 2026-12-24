@@ -60,3 +60,8 @@ describe('загрузка в папку с сайта (Андрей 2026-12-24)
     assert.equal(S.driveUploadScope, null);
   });
 });
+
+test('«Динамика цен МС» — в шапке помощника рядом с биржей (Андрей 2026-12-24)', () => {
+  const helper = readFileSync(new URL('../helper.html', import.meta.url), 'utf8');
+  assert.match(helper, /<nav class="nav">.*href="exchange\.html">Биржа БУТБ<\/a><a href="dynamics\.html">Динамика цен МС<\/a>/);
+});
