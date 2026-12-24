@@ -7,7 +7,7 @@
 <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
 <link rel="icon" type="image/svg+xml" href="favicon.svg">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<meta name="app-version" content="f5e35b204b">
+<meta name="app-version" content="90422e7171">
 <script src="theme.js?v=b18e2e3c6f"></script>
 <title>Помощник менеджера: вход в РБ — БелСтальИмпорт</title>
 <style>
@@ -18,6 +18,7 @@
   --on-brand: #fff; --field-line: rgba(23,47,71,.35); --good: #1B6E3A; --good-bg: #1B6E3A; --on-good: #fff; --ok-bg: #F2F9F5;
   --warn-bg: #FDECEA; --soft: #E6F2FB; --soft-hover: #D6E9F8; --soft-line: #B5D3EA; --hint-ink: #5C4300; --hint-bg: #FFF4D6;
   --shadow: rgba(23,47,71,.12);
+  --by: #6941C6; --by-bg: #F4F3FF; --ntpz: #175CD3; --ntpz-bg: #EFF8FF; --late: #B54708; --late-bg: #FFFAEB; --sp: #93370D; --sp-bg: #FEF0C7;
   color-scheme: light;
 }
 /* тёмная тема (theme.js) — только на экране: печать и КП всегда светлые */
@@ -28,6 +29,7 @@
     --field-line: rgba(227,234,241,.3); --good: #4FC97F; --good-bg: #1B6E3A; --on-good: #FFFFFF; --ok-bg: #16291F; --warn-bg: #3D1C1A;
     --soft: #15324A; --soft-hover: #1B3E5B; --soft-line: #2C5577; --hint-ink: #F3D27A; --hint-bg: #3A2F12;
     --shadow: rgba(0,0,0,.5);
+    --by: #B692F6; --by-bg: #251B3D; --ntpz: #84CAFF; --ntpz-bg: #102A43; --late: #FDB022; --late-bg: #33270E; --sp: #FEC84B; --sp-bg: #3A2A0B;
     color-scheme: dark;
   }
   :where(:root[data-theme="dark"]) a:not(.btn) { color: var(--brand); }
@@ -161,6 +163,37 @@ tr.match-row > td { padding: 0 6px 12px; }
 .vgroup .v-count { font-weight: 400; color: var(--muted); }
 .vgroup .v-gnote { margin: 2px 0 6px; }
 .vg-expired { border-color: var(--warn); }
+/* Группы предложений (Андрей 2026-12-24: «чтобы блоки лучше выделялись») — цветная полоса слева, подкрашенный заголовок со значком,
+   число — кружком. Точные — зелёные, Беларусь — фиолетовые, НТПЗ — синие, просроченные СП — оранжевые, остальное — серое */
+.vdrop .vgroup { border-left: 4px solid var(--line); padding: 0 0 4px; }
+.vdrop .vgroup + .vgroup { margin-top: 10px; border-top: 1px solid var(--line); }
+.vgroup .vg-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 0; padding: 8px 12px; background: var(--band); }
+.vgroup .vg-head h4 { margin: 0; font-size: 1rem; }
+.vgroup .vg-ico { font-weight: 700; }
+.vgroup .v-count { display: inline-block; min-width: 24px; padding: 0 7px; border-radius: 999px; text-align: center; font-size: .8125rem; font-weight: 700; color: var(--bg); background: var(--muted); }
+.vgroup .v-gnote { margin: 0; padding: 4px 12px 6px; }
+.vgroup .vlist { padding: 0 12px; }
+.vgroup.vg-exact { border-left-color: var(--good); }
+.vg-exact .vg-head { background: var(--ok-bg); }
+.vg-exact .vg-head h4, .vg-exact .vg-ico { color: var(--good); }
+.vg-exact .v-count { background: var(--good); }
+.vgroup.vg-local, .vgroup.vg-local-tu { border-left-color: var(--by); }
+.vg-local .vg-head, .vg-local-tu .vg-head { background: var(--by-bg); }
+.vg-local .vg-head h4, .vg-local-tu .vg-head h4, .vg-local .vg-ico, .vg-local-tu .vg-ico { color: var(--by); }
+.vg-local .v-count, .vg-local-tu .v-count { background: var(--by); }
+.vgroup.vg-ntpz { border-left-color: var(--ntpz); }
+.vg-ntpz .vg-head { background: var(--ntpz-bg); }
+.vg-ntpz .vg-head h4, .vg-ntpz .vg-ico { color: var(--ntpz); }
+.vg-ntpz .v-count { background: var(--ntpz); }
+.vgroup.vg-expired { border-left-color: var(--late); }
+.vg-expired .vg-head { background: var(--late-bg); }
+.vg-expired .vg-head h4, .vg-expired .vg-ico { color: var(--late); }
+.vg-expired .v-count { background: var(--late); }
+/* Откуда предложение — плашкой перед названием; СП заметнее остальных */
+.v-src { display: inline-block; padding: 0 7px; border-radius: 4px; font-size: .75rem; font-weight: 700; border: 1px solid var(--line); color: var(--muted); vertical-align: 1px; }
+.v-src.src-offer { color: var(--sp); background: var(--sp-bg); border-color: transparent; }
+.v-src.src-market { color: var(--by); background: var(--by-bg); border-color: transparent; }
+.v-src.src-ntpz { color: var(--ntpz); background: var(--ntpz-bg); border-color: transparent; }
 .vlist { margin: 0; padding: 0; list-style: none; }
 .vlist .v { padding: 6px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
 .vlist .v:first-child { border-top: 0; }
@@ -664,11 +697,14 @@ footer { padding: 24px 0 40px; }
   function pickButton(action, rowId, text, variantId) {
     return '<button class="link-btn" type="button" data-' + action + '="' + esc(variantId || '1') + '" data-for="' + rowId + '">' + esc(text) + '</button>';
   }
+  var SRC_LABEL = { offer: 'СП', mc: 'Прайс МС', ntpz: 'НТПЗ', market: 'Беларусь' };
   function variantHtml(it, rowId, lotsMode, lotNos) {
     var badges = it.badges.map(function (b) {
       return '<span class="tag' + (b === 'самая выгодная' ? ' best' : '') + '">' + esc(b) + '</span>';
     }).join(' ');
-    var what = [it.label, it.grade, it.size, it.formatText].filter(Boolean).map(esc).join(' · ');
+    // Плашка уже говорит, откуда предложение — рядом только поставщик: «СП ММК» → «ММК», «Прайс МС»/«НТПЗ» не повторяем
+    var who = !SRC_LABEL[it.kind] ? it.label : it.kind === 'offer' ? String(it.label || '').replace(/^СП\s+/, '') : it.kind === 'mc' && it.label === 'Прайс МС' || it.kind === 'ntpz' && /^НТПЗ$/.test(it.label) ? '' : it.label;
+    var what = [who, it.grade, it.size, it.formatText].filter(Boolean).map(esc).join(' · ');
     var file = !it.file.name ? ''
       : it.file.url ? '<a href="' + esc(it.file.url) + '" target="_blank" rel="noopener">' + esc(it.file.name) + '</a>' : esc(it.file.name);
     var meta = [it.dateText ? 'от ' + it.dateText : null, it.validText, it.stockText, it.countText].filter(Boolean).map(esc);
@@ -679,7 +715,7 @@ footer { padding: 24px 0 40px; }
       (it.canLot && lotNos && lotNos[it.id] ? ' <span class="tag">✓ партия ' + esc(lotNos[it.id]) + '</span>' :
       it.canLot ? ' <button class="link-btn" type="button" data-lot="' + esc(it.id) + '" data-for="' + rowId + '" title="Добавить к позиции партию из этого предложения со своими тоннами">+ партия</button>' : '');
     return '<li class="v' + (it.inCalc ? ' in-calc' : '') + '">' +
-      '<div><strong class="v-price">' + esc(it.priceText) + '</strong> ' + badges + ' <span class="v-what">' + what + '</span></div>' +
+      '<div><strong class="v-price">' + esc(it.priceText) + '</strong> ' + badges + ' ' + (SRC_LABEL[it.kind] ? '<span class="v-src src-' + it.kind + '">' + SRC_LABEL[it.kind] + '</span> ' : '') + '<span class="v-what">' + what + '</span></div>' +
       '<div class="v-meta">' + (file ? 'Файл: ' + file : '') + (file && meta.length ? ' · ' : '') + meta.join(' · ') +
       '<span class="file-name"> «' + esc(it.text) + '»</span></div>' +
       it.warnings.map(function (w) { return '<div class="v-warn">' + esc(w) + '</div>'; }).join('') +
@@ -760,9 +796,10 @@ footer { padding: 24px 0 40px; }
     (row.lots || []).forEach(function (l, k) { out[l.pick] = row.no + '.' + (k + 1); });
     return out;
   }
+  var GROUP_ICON = { exact: '✓', expired: '⏳', ntpz: '◆', local: '●', 'local-tu': '●' };
   function groupHtml(g, rowId, lotsMode, lotNos) {
-    return '<section class="vgroup vg-' + g.type + '" aria-label="' + esc(g.title) + '"><h4>' + esc(g.title) +
-      ' <span class="v-count">(' + g.items.length + ')</span></h4><p class="v-gnote">' + esc(g.note) + '</p><ul class="vlist">' +
+    return '<section class="vgroup vg-' + g.type + '" aria-label="' + esc(g.title) + '"><div class="vg-head">' + (GROUP_ICON[g.type] ? '<span class="vg-ico" aria-hidden="true">' + GROUP_ICON[g.type] + '</span>' : '') +
+      '<h4>' + esc(g.title) + '</h4><span class="v-count" aria-label="предложений: ' + g.items.length + '">' + g.items.length + '</span></div><p class="v-gnote">' + esc(g.note) + '</p><ul class="vlist">' +
       g.items.map(function (it) { return variantHtml(it, rowId, lotsMode, lotNos); }).join('') + '</ul></section>';
   }
 
