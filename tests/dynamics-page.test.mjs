@@ -1,6 +1,6 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 const html = readFileSync(new URL('../dynamics.html', import.meta.url), 'utf8');
 const helper = readFileSync(new URL('../helper.html', import.meta.url), 'utf8');
 
@@ -14,8 +14,19 @@ describe('страница «Динамика цен МС»', () => {
 
   test('свои скрипты по порядку зависимостей', () => {
     const srcs = [...html.matchAll(/<script[^>]*src="([^"?]*)/g)].map((m) => m[1]);
-    assert.deepEqual(srcs, ['theme.js', 'calc-core.js', 'helper-settings.js', 'parse-core.js', 'xls-core.js', 'zip-core.js', 'mc-price-core.js', 'offer-core.js', 'market-core.js', 'ntpz-core.js', 'saryarka-core.js',
+    assert.deepEqual(srcs, ['theme.js', 'calc-core.js', 'helper-settings.js', 'grades-core.js', 'parse-core.js', 'xls-core.js', 'zip-core.js', 'mc-price-core.js', 'offer-core.js', 'market-core.js', 'ntpz-core.js', 'saryarka-core.js',
       'butb-core.js', 'sources-core.js', 'sources-store.js', 'drive.js', 'dynamics-core.js']);
+  });
+
+  // 2026-12-24: без grades-core.js разбор прайса падал на Grades.find — «metserv.zip не разобран (reading 'find')»
+  test('каждая страница с parse-core.js подключает grades-core.js раньше него', () => {
+    for (const f of readdirSync(new URL('..', import.meta.url)).filter((n) => n.endsWith('.html'))) {
+      const srcs = [...readFileSync(new URL('../' + f, import.meta.url), 'utf8').matchAll(/<script[^>]*src="([^"?]*)/g)].map((m) => m[1]);
+      const p = srcs.indexOf('parse-core.js');
+      if (p < 0) continue;
+      const g = srcs.indexOf('grades-core.js');
+      assert.ok(g >= 0 && g < p, f + ': grades-core.js до parse-core.js');
+    }
   });
 
   test('выбор двух прайсов, общий индекс, группы, тренд', () => {
