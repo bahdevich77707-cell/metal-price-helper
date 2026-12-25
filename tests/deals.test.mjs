@@ -259,7 +259,7 @@ describe('DealsCore.build: СП дешевле прайса МС', () => {
 
   test('счётчики: всего, показано, с аналогом', () => {
     const r = build([offer('Арматура 12 А500С', 50000, { tons: 5 }), offer('Труба 57х3,5', 50000, { tons: 5 })], [MC_REBAR]);
-    assert.deepEqual(r.counts, { total: 2, shown: 1, compared: 1 });
+    assert.deepEqual(r.counts, { total: 2, shown: 1, onRequest: 0, compared: 1 });
   });
 
   test('настройки по умолчанию: 1 т, приоритет от 3 т, выгода от 10%, доставка 5%', () => {

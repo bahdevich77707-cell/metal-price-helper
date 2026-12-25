@@ -31,27 +31,30 @@
     return 0;
   }
 
-  function rowOf(x, i, mc) {
+  // СП поставщиков в Беларуси (Мечел Сервис Бел, Андрей 2026-12-25) приходят отдельным списком; их номер — «L0», «L1»…, чтобы не путать с номером в offers
+  function rowOf(x, i, mc, local) {
     var s = x.source || {};
     return { name: x.name || x.text || '', text: x.text || '', grade: x.grade || null, cut: x.cut || null, special: x.special || null,
-      tons: x.tons === undefined ? null : x.tons, price: x.price === undefined ? null : x.price, priceNote: x.priceNote || null,
+      tons: x.tons === undefined ? null : x.tons, price: x.price === undefined ? null : x.price, priceNote: x.priceNote || x.requestNote || null,
+      // BYN/т без НДС, самовывоз; «по запросу» — цены нет; остаток в штуках — текстом
+      local: !!local, currency: local ? 'BYN' : 'RUB', onRequest: !!x.onRequest, stockText: x.stockText || null,
       // Для кнопки «В заявку»: строка заявки без количества и id варианта (как HelperCore itemId) — выбрать именно это предложение
       line: [x.name || x.text || '', x.grade || '', x.meshClass || ''].join(' ').trim(),
       // Сетка (Андрей, 2026-12-22): цена в прайсе за м², в заявку идёт в м²; price остаётся ₽/т по массе 1 м² — по нему считается вход
       unit: x.kind === 'mesh' ? 'м²' : 'т', priceM2: x.priceM2 || null, kgM2: x.kgM2 || null, width: x.width || null,
       variantId: s.fileId && x.fileIdx !== undefined ? s.fileId + ':' + x.fileIdx : null,
       // idx — номер позиции в offers (или в mc у строк МС): по нему страница берёт вход и цену МС из DealsCore
-      idx: i, mc: !!mc, supplier: s.label || (mc ? 'Прайс МС' : 'СП'), date: s.date || null, expired: !!s.expired,
+      idx: local ? 'L' + i : i, mc: !!mc, supplier: s.label || (mc ? 'Прайс МС' : 'СП'), date: s.date || null, expired: !!s.expired,
       fileUrl: s.fileUrl || null, fileName: s.fileName || null, nums: numsOf(sizeOf(x)) };
   }
 
   /** Позиции СП (SourcesCore.summary().offers), { kind, size } и позиции прайса МС (summary().mc) →
       { kinds: [{ id, name, count }], kind, from: 'offer'|'mc', rows }. Кнопки (Андрей 2026-12-19) — все виды из СП и из прайса МС:
       сначала виды СП по числу позиций, потом виды МС, которых в СП нет (count 0). Вид без СП — позиции МС, чтобы ответить клиенту по рынку */
-  function build(offers, opts, mc) {
+  function build(offers, opts, mc, local) {
     opts = opts || {};
     var counts = {}, order = [];
-    (offers || []).forEach(function (x) {
+    (offers || []).concat(local || []).forEach(function (x) {
       if (!x || !kindOf(x)) return;
       if (!counts[kindOf(x)]) { counts[kindOf(x)] = 0; order.push(kindOf(x)); }
       counts[kindOf(x)]++;
@@ -66,11 +69,13 @@
     var known = kinds.some(function (k) { return k.id === opts.kind; });
     var kind = known ? opts.kind : kinds[0].id, fromMc = !counts[kind];
     var want = numsOf(opts.size);
-    var rows = ((fromMc ? mc : offers) || []).map(function (x, i) { return { x: x, i: i }; }).filter(function (p) {
+    var pool = ((fromMc ? mc : offers) || []).map(function (x, i) { return { x: x, i: i, local: false }; });
+    if (!fromMc) pool = pool.concat((local || []).map(function (x, i) { return { x: x, i: i, local: true }; }));
+    var rows = pool.filter(function (p) {
       if (!p.x || kindOf(p.x) !== kind) return false;
       var have = numsOf(sizeOf(p.x));
       return want.every(function (n) { return have.indexOf(n) >= 0; });
-    }).map(function (p) { return rowOf(p.x, p.i, fromMc); }).sort(function (a, b) {
+    }).map(function (p) { return rowOf(p.x, p.i, fromMc, p.local); }).sort(function (a, b) {
       // У цен МС неконд и уценка — в конце своего размера: иначе первой стоит самая дешёвая некондиция
       return cmpNums(a.nums, b.nums) || (fromMc ? !!a.special - !!b.special : 0) || (a.price === null) - (b.price === null) || (a.price || 0) - (b.price || 0);
     });
@@ -79,7 +84,11 @@
   }
 
   /** Позиция СП по номеру в offers → строка для «В заявку», как в build; нет такой — null. Для «Выгодных СП» (id строки DealsCore — тот же номер) */
-  function offerRow(offers, i) { return offers && offers[i] ? rowOf(offers[i], i, false) : null; }
+  function offerRow(offers, i, local) {
+    var m = /^L(\d+)$/.exec(String(i));
+    if (m) return local && local[+m[1]] ? rowOf(local[+m[1]], +m[1], false, true) : null;
+    return offers && offers[i] ? rowOf(offers[i], i, false) : null;
+  }
 
   /** Строки заявки (HelperCore.evaluate().rows) → { id варианта: [{ id строки, no, qty, unit, tons }] } — что из списка уже взято
       в заявку: кнопкой (pickId) или помощник сам взял эту цену для позиции из письма (usedId); удалённые строки не считаются.

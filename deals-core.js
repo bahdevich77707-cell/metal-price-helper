@@ -80,9 +80,17 @@
     return opts[name] !== undefined && opts[name] !== null ? opts[name] : cfg[cfgName];
   }
 
-  /** sources (SourcesCore.summary: offers, mc), курс BYN за rateScale RUB (или null), настройки и
+  /** СП поставщиков в Беларуси (Мечел Сервис Бел, Андрей 2026-12-25): лежат в sources.market с source.offer. Цена BYN/т без НДС,
+      самовывоз — вход равен цене (как в расчёте помощника: без ÷1,22, курса и доставки), поэтому сравнивается с МС по входу в BYN,
+      а не по рублям. «По запросу ниже рынка» (price: null) — строка видна без цены, с аналогом МС для справки */
+  function localOffers(sources) {
+    return ((sources && sources.market) || []).filter(function (i) { return i.source && i.source.offer; });
+  }
+
+  /** sources (SourcesCore.summary: offers, market, mc), курс BYN за rateScale RUB (или null), настройки и
       opts { minTons, minPct, supplier } → { rows, suppliers, counts }. Строки: показанные первыми —
-      сначала объём от dealsPriorityTons, внутри — по выгоде; дальше скрытые, у каждой причина */
+      сначала объём от dealsPriorityTons, внутри — по выгоде; дальше скрытые, у каждой причина.
+      id строки — номер в offers; у СП из Беларуси — «L» и номер в localOffers (ord — сквозной порядок) */
   function build(sources, rate, cfg, opts) {
     cfg = cfg || DEFAULTS;
     opts = opts || {};
@@ -91,7 +99,10 @@
     var priorityTons = cfg.dealsPriorityTons;
     var mc = Match.mcIndex((sources && sources.mc) || []);
     var suppliers = [];
-    var rows = ((sources && sources.offers) || []).map(function (sp, i) {
+    var list = ((sources && sources.offers) || []).map(function (sp, i) { return { sp: sp, id: i, local: false }; })
+      .concat(localOffers(sources).map(function (sp, j) { return { sp: sp, id: 'L' + j, local: true }; }));
+    var rows = list.map(function (entry, ord) {
+      var sp = entry.sp, i = entry.id, local = entry.local, onRequest = local && !!sp.onRequest;
       var src = sp.source || {};
       var label = src.label || 'СП';
       if (suppliers.indexOf(label) < 0) suppliers.push(label);
@@ -99,12 +110,17 @@
       // Лист без раскроя — только как стандартный; нестандартный — сначала такой же в МС, иначе стандартный
       // Позиция без марки сравнивается как рядовая сталь с пометкой (решение Андрея 2026-12-17: у СП Металлоторга почти нет марок)
       var ASSUME = { assumeOrdinary: true };
-      var found = sheet.asStd && !sp.cut ? Match.mcFor(sheet.asStd, mc, ASSUME) : Match.mcFor(sp, mc, ASSUME);
-      if (!found.mc && sheet.asStd && sp.cut) found = Match.mcFor(sheet.asStd, mc, ASSUME);
+      // «По запросу»: цены нет, а аналог МС менеджеру нужен для справки — ищем как для позиции с любой ценой
+      var probe = onRequest ? Object.assign({}, sp, { price: 0 }) : sp;
+      var probeStd = onRequest && sheet.asStd ? Object.assign({}, sheet.asStd, { price: 0 }) : sheet.asStd;
+      var found = probeStd && !sp.cut ? Match.mcFor(probeStd, mc, ASSUME) : Match.mcFor(probe, mc, ASSUME);
+      if (!found.mc && probeStd && sp.cut) found = Match.mcFor(probeStd, mc, ASSUME);
       var row = {
-        id: i, text: sp.text || sp.name || '', supplier: label, date: src.date || null, tons: sp.tons,
-        price: sp.price, mcPrice: null, mcText: null, diffRub: null, pct: null,
-        entryOffer: entryOf(sp.price, rate, cfg), entryMc: null, diffByn: null,
+        id: i, ord: ord, text: sp.text || sp.name || '', supplier: label, date: src.date || null, tons: sp.tons,
+        // Белорусское СП — BYN без НДС, самовывоз: вход = цена (как в расчёте), без курса и доставки из РФ
+        local: local, onRequest: onRequest, currency: local ? 'BYN' : 'RUB',
+        price: sp.price === undefined ? null : sp.price, mcPrice: null, mcText: null, diffRub: null, pct: null,
+        entryOffer: local ? (typeof sp.price === 'number' ? round2(sp.price) : null) : entryOf(sp.price, rate, cfg), entryMc: null, diffByn: null,
         cutOffer: sheet.cutOffer, cutStd: sheet.cutStd,
         priority: false, shown: true, hidden: [], notes: sheet.notes.slice(), gradeAssumed: null
       };
@@ -112,14 +128,31 @@
         row.gradeAssumed = found.assumed;
         row.notes.push('марка в СП не указана — сравнено ' + (/^Ст/.test(found.assumed) ? 'со ' : 'с ') + found.assumed + ', уточните у поставщика');
       }
+      if (onRequest) row.notes.push('цена по запросу — поставщик обещает ниже рынка, уточните у поставщика');
+      if (local) row.notes.push('самовывоз из Минска: вход — цена без НДС, без курса и доставки из РФ');
       if (found.mc) {
         row.mcPrice = found.mc.price;
         row.mcText = found.mc.text || found.mc.name || '';
-        row.diffRub = round2(row.mcPrice - row.price);
-        row.pct = round1(row.diffRub / row.mcPrice * 100);
         row.entryMc = entryOf(row.mcPrice, rate, cfg);
-        if (row.entryMc !== null && row.entryOffer !== null) row.diffByn = round2(row.entryMc - row.entryOffer);
-        if (row.diffRub / row.mcPrice * 100 < minPct) row.hidden.push('выгода меньше ' + commaNum(minPct) + '%');
+        if (onRequest) {
+          // выгоду не считаем: цены нет
+        } else if (local) {
+          // Рубли с BYN не сравнить: выгода — по входу в BYN
+          if (row.entryMc !== null && row.entryOffer !== null) {
+            row.diffByn = round2(row.entryMc - row.entryOffer);
+            row.pct = round1(row.diffByn / row.entryMc * 100);
+            if (row.pct < minPct) row.hidden.push('выгода меньше ' + commaNum(minPct) + '%');
+          } else {
+            row.hidden.push('не с чем сравнить: нет курса для пересчёта МС');
+          }
+        } else {
+          row.diffRub = round2(row.mcPrice - row.price);
+          row.pct = round1(row.diffRub / row.mcPrice * 100);
+          if (row.entryMc !== null && row.entryOffer !== null) row.diffByn = round2(row.entryMc - row.entryOffer);
+          if (row.diffRub / row.mcPrice * 100 < minPct) row.hidden.push('выгода меньше ' + commaNum(minPct) + '%');
+        }
+      } else if (onRequest) {
+        // аналога в МС нет — строка остаётся: поставщик сам говорит «ниже рынка»
       } else {
         row.hidden.push('не с чем сравнить: ' + found.reason);
       }
@@ -139,20 +172,22 @@
       if (a.priority !== b.priority) return a.priority ? -1 : 1;
       var x = a.pct === null ? -Infinity : a.pct, y = b.pct === null ? -Infinity : b.pct;
       if (x !== y) return y - x;
-      return a.id - b.id;
+      return a.ord - b.ord;
     });
     suppliers.sort();
     return {
       rows: rows, suppliers: suppliers,
       counts: {
         total: rows.length,
-        shown: rows.filter(function (r) { return r.shown; }).length,
+        // «По запросу ниже рынка» (СП из Беларуси) выгодными не считаем — выгоды в цифрах нет, их число — отдельно
+        shown: rows.filter(function (r) { return r.shown && !r.onRequest; }).length,
+        onRequest: rows.filter(function (r) { return r.onRequest; }).length,
         compared: rows.filter(function (r) { return r.mcPrice !== null; }).length
       }
     };
   }
 
-  var api = { build: build, commonThickness: commonThickness };
+  var api = { build: build, commonThickness: commonThickness, localOffers: localOffers };
   if (isNode) module.exports = api;
   else root.DealsCore = api;
 })(this);

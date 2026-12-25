@@ -216,7 +216,7 @@ describe('блок «Что есть в СП» в помощнике', () => {
     const deals = html.slice(html.indexOf('function renderDeals('), html.indexOf("$('deal-tons').value"));
     assert.match(deals, /catalogDeals = window\.DealsCore\.build\(state\.sources, rate, S, \{\}\)/);
     assert.match(deals, /renderCatalog\(\)/);
-    assert.match(html, /CatalogCore\.build\(state\.sources\.offers, \{ kind: catalogKind, size: \$\('catalog-size'\)\.value \}, state\.sources\.mc\)/);
+    assert.match(html, /CatalogCore\.build\(state\.sources\.offers, \{ kind: catalogKind, size: \$\('catalog-size'\)\.value \}, state\.sources\.mc, localSp\(\)\)/);
     assert.match(html, /В СП нет — цены Металл Сервиса/);
     assert.match(html, /H\.entryByn\(x\.price, catalogFor\.rate, S\)/, 'вход у строк МС — по той же формуле');
     assert.match(html, /\$\('catalog-size'\)\.addEventListener\('input'/);

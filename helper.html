@@ -7,7 +7,7 @@
 <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
 <link rel="icon" type="image/svg+xml" href="favicon.svg">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<meta name="app-version" content="293e79e198">
+<meta name="app-version" content="77e89e3b38">
 <script src="theme.js?v=b18e2e3c6f"></script>
 <title>Помощник менеджера: вход в РБ — БелСтальИмпорт</title>
 <style>
@@ -523,7 +523,7 @@ footer { padding: 24px 0 40px; }
 
   <details class="card history" id="catalog-card">
     <summary>Что есть в СП <span class="muted" id="catalog-badge"></span></summary>
-    <p class="muted">Все позиции загруженных спецпредложений по виду металла — для ответа клиенту «есть ли лист». Ничего не скрыто. Цена СП — из файла (закупка), ₽/т; рядом — та же позиция в прайсе МС
+    <p class="muted">Все позиции загруженных спецпредложений по виду металла — для ответа клиенту «есть ли лист». Ничего не скрыто. Цена СП — из файла (закупка), ₽/т; у СП из Беларуси (Мечел Сервис Бел) — BYN/т без НДС, самовывоз, вход равен цене, «по запросу» — без цены; рядом — та же позиция в прайсе МС
       (правило как в «Выгодных СП») и вход в РБ без НДС: цена / 1,22 × курс из блока «Позиции» + доставка <span id="catalog-delivery"></span>%. Размер: «6» — лист 6 мм (но не 16); можно несколько чисел через пробел.
       Виды с «0» есть только в прайсе МС — по ним показаны цены Металл Сервиса.</p>
     <div class="kinds" id="catalog-kinds" role="group" aria-label="Вид металла"></div>
@@ -537,7 +537,7 @@ footer { padding: 24px 0 40px; }
   <details class="card history" id="deals-card">
     <summary>Выгодные СП — дешевле прайса МС <span class="muted" id="deals-badge"></span></summary>
     <p class="muted">Каждая позиция спецпредложений сравнивается с той же позицией прайса Металл Сервиса — по тому же правилу, что в заявке: марка, раскрой листа, вид трубы.
-      Выгода — насколько СП дешевле МС, в % от цены МС. Вход — без НДС России, по курсу из блока «Позиции», с доставкой <span id="deal-delivery"></span>% (в среднем на 20 т).
+      Выгода — насколько СП дешевле МС, в % от цены МС. У СП из Беларуси (BYN, самовывоз) сравнение по входу в BYN: цена без НДС против входа МС; «по запросу ниже рынка» — отдельной строкой без цифры. Вход — без НДС России, по курсу из блока «Позиции», с доставкой <span id="deal-delivery"></span>% (в среднем на 20 т).
       Лист нестандартного раскроя от 1,5×3 сравнивается со стандартным листом МС — раскрой подсвечен; лист без раскроя в СП считается стандартным.
       Скрыты: остаток меньше минимума, неходовая толщина, раскрой меньше 1,5×3, выгода меньше порога, позиции без аналога в МС. Объём от <span id="deal-prio"></span> т — первым списком. «В заявку» ставит позицию в заявку с остатком СП — тонны можно сразу поправить.</p>
     <div class="deal-filters">
@@ -592,8 +592,8 @@ footer { padding: 24px 0 40px; }
 <script src="scan-reader.js?v=54f1dbd57c"></script>
 <script src="offer-scan.js?v=2b473520c9"></script>
 <script src="variants-core.js?v=3a4f361fa3"></script>
-<script src="deals-core.js?v=734302cc47"></script>
-<script src="catalog-core.js?v=069b10865a"></script>
+<script src="deals-core.js?v=44ec1f150e"></script>
+<script src="catalog-core.js?v=d2bfc082da"></script>
 <script src="history-core.js?v=ebdca9ebce"></script>
 <script src="quote-core.js?v=b82aa5e61a"></script>
 <script>
@@ -1882,6 +1882,8 @@ footer { padding: 24px 0 40px; }
   // Выгодные СП: ядро сравнивает каждую позицию СП с прайсом МС; страница только показывает и фильтрует.
   // Пересчёт — при новых источниках, другом курсе и смене фильтров, не на каждую правку заявки
   var dealsRate = null, catalogDeals = null, catalogFor = {};
+  // СП поставщиков в Беларуси (Мечел Сервис Бел, Андрей 2026-12-25) — в sources.market с source.offer: BYN/т без НДС, самовывоз
+  function localSp() { return window.DealsCore.localOffers(state.sources); }
   var dealNum = function (id) { var v = parseFloat($(id).value.replace(/\s/g, '').replace(',', '.')); return isNaN(v) ? null : v; };
   function renderDeals(rate) {
     if (rate === undefined) rate = H.evaluate(state).rate;
@@ -1897,7 +1899,7 @@ footer { padding: 24px 0 40px; }
     sel.innerHTML = '<option value="">все</option>' + d.suppliers.map(function (x) { return '<option' + (x === cur ? ' selected' : '') + '>' + esc(x) + '</option>'; }).join('');
     var all = $('deal-all').checked, rows = d.rows.filter(function (x) { return all || x.shown; });
     $('deals-badge').textContent = d.counts.total ? '(' + d.counts.shown + ')' : '';
-    $('deal-count').textContent = d.counts.total ? 'Позиций в СП: ' + d.counts.total + ', с аналогом в МС: ' + d.counts.compared + ', выгодных: ' + d.counts.shown + '.' : '';
+    $('deal-count').textContent = d.counts.total ? 'Позиций в СП: ' + d.counts.total + ', с аналогом в МС: ' + d.counts.compared + ', выгодных: ' + d.counts.shown + (d.counts.onRequest ? ', по запросу «ниже рынка»: ' + d.counts.onRequest : '') + '.' : '';
     var money0 = function (x) { return x === null ? '—' : fmt(x, 0); };
     $('deals').innerHTML = rows.length ? rows.map(function (x) {
       var notes = x.notes.concat(x.shown ? [] : x.hidden);
@@ -1908,10 +1910,11 @@ footer { padding: 24px 0 40px; }
         // Под названием, а не колонкой справа: таблица широкая, до последней колонки пришлось бы прокручивать
         '<div class="deal-take" data-deal="' + x.id + '"></div></td>' +
         '<td class="num" data-label="Остаток, т">' + (x.tons === null || x.tons === undefined ? '—' : fmt(x.tons, 3)) + '</td>' +
-        '<td class="num" data-label="СП, ₽/т">' + money0(x.price) + '</td>' +
+        '<td class="num" data-label="СП, ₽/т">' + (x.local ? (x.onRequest ? '<b>по запросу</b>' : money0(x.price) + ' <span class="muted">BYN</span>') : money0(x.price)) + '</td>' +
         '<td class="num" data-label="МС, ₽/т">' + money0(x.mcPrice) + '</td>' +
-        '<td class="num' + (x.shown ? ' good' : '') + '" data-label="Выгода">' + (x.pct === null ? '—' : fmt(x.pct, 1) + '% · ' + fmt(x.diffRub, 0) + ' ₽') + '</td>' +
-        '<td class="num" data-label="Вход СП / МС, BYN/т">' + (x.entryOffer === null ? '—' : fmt(x.entryOffer, 0) + ' / ' + money0(x.entryMc)) + '</td>' +
+        // У СП из Беларуси цена в BYN: выгода — по входу в BYN, не в рублях
+        '<td class="num' + (x.shown && x.pct !== null ? ' good' : '') + '" data-label="Выгода">' + (x.pct === null ? (x.onRequest ? 'ниже рынка' : '—') : fmt(x.pct, 1) + '% · ' + (x.local ? fmt(x.diffByn, 0) + ' BYN' : fmt(x.diffRub, 0) + ' ₽')) + '</td>' +
+        '<td class="num" data-label="Вход СП / МС, BYN/т">' + (x.entryOffer === null ? (x.entryMc === null ? '—' : '— / ' + money0(x.entryMc)) : fmt(x.entryOffer, 0) + ' / ' + money0(x.entryMc)) + '</td>' +
         '<td class="num" data-label="Разница входа, BYN/т">' + money0(x.diffByn) + '</td></tr>';
     }).join('') : '<tr><td colspan="7" class="empty">' + (d.counts.total ? 'Выгодных позиций нет при этих фильтрах — отметьте «показать скрытые», чтобы увидеть почему.' : 'Загрузите источники цен — тогда здесь появятся позиции СП.') + '</td></tr>';
     renderDealTakes();
@@ -1943,7 +1946,7 @@ footer { padding: 24px 0 40px; }
   function renderDealTakes(r) {
     var takenMap = window.CatalogCore.taken((r || H.evaluate(state)).rows);
     Array.prototype.forEach.call($('deals').querySelectorAll('.deal-take'), function (el) {
-      var x = window.CatalogCore.offerRow(state.sources.offers, el.getAttribute('data-deal'));
+      var x = window.CatalogCore.offerRow(state.sources.offers, el.getAttribute('data-deal'), localSp());
       var t = x && x.variantId ? takenMap[x.variantId] : null;
       el.innerHTML = x ? takeControl(x, t) : '';
       el.closest('tr').classList.toggle('is-taken', !!(t && t.length));
@@ -1953,7 +1956,7 @@ footer { padding: 24px 0 40px; }
   // во время звонка (название, марка, остаток, цена, кнопка), вторая — поставщик, сравнение с МС и вход, ниже — исходная строка
   function catalogCard(x, d, t) {
     var money0 = function (v) { return v === null || v === undefined ? '—' : fmt(v, 0); };
-    var price = x.price === null ? esc(x.priceNote || 'цена не указана') : x.priceM2 ? fmt(x.priceM2, 0) + ' ₽/м²' + (x.width ? ' · ширина ' + esc(x.width) + ' мм' : '') : fmt(x.price, 0) + ' ₽/т';
+    var price = x.onRequest ? '<b>по запросу</b> <span class="muted">(ниже рынка)</span>' : x.price === null ? esc(x.priceNote || 'цена не указана') : x.priceM2 ? fmt(x.priceM2, 0) + ' ₽/м²' + (x.width ? ' · ширина ' + esc(x.width) + ' мм' : '') : x.local ? fmt(x.price, 0) + ' BYN/т без НДС' : fmt(x.price, 0) + ' ₽/т';
     var who = (x.fileUrl ? '<a href="' + esc(x.fileUrl) + '" target="_blank" rel="noopener">' + esc(x.supplier) + '</a>' : esc(x.supplier)) +
       (x.date ? ', ' + dayText(x.date) : '') + (x.expired ? ' <span class="bad">срок истёк</span>' : '');
     var more = [who], entry;
@@ -1965,8 +1968,9 @@ footer { padding: 24px 0 40px; }
       entry = d.entryOffer;
       var noMc = d.mcPrice === null && d.hidden ? d.hidden.filter(function (h) { return /^не с чем сравнить/.test(h); })[0] : null;
       if (d.mcPrice !== null && d.mcPrice !== undefined) {
-        more.push('МС ' + money0(d.mcPrice) + (d.pct === null || d.pct === undefined ? '' : ' <span class="' + (d.pct > 0 ? 'good' : 'bad') + '">(СП ' +
-          (d.pct > 0 ? 'дешевле' : 'дороже') + ' на ' + fmt(Math.abs(d.pct), 1) + '%)</span>'));
+        // У СП из Беларуси сравнение — по входу в BYN (рубли с BYN не сравнить)
+        more.push('МС ' + money0(d.mcPrice) + ' ₽/т' + (d.pct === null || d.pct === undefined ? '' : ' <span class="' + (d.pct > 0 ? 'good' : 'bad') + '">(СП ' +
+          (d.pct > 0 ? 'дешевле' : 'дороже') + ' ' + (x.local ? 'по входу ' : '') + 'на ' + fmt(Math.abs(d.pct), 1) + '%)</span>'));
       } else if (noMc) more.push(esc(noMc));
       if (d.entryMc !== null && d.entryMc !== undefined) more.push('вход МС ' + money0(d.entryMc) + ' BYN/т' +
         (d.diffByn === null || d.diffByn === undefined ? '' : ' (разница ' + (d.diffByn > 0 ? '+' : d.diffByn < 0 ? '−' : '') + fmt(Math.abs(d.diffByn), 0) + ')'));
@@ -1976,7 +1980,7 @@ footer { padding: 24px 0 40px; }
     return '<div class="cat-item' + (t && t.length ? ' is-taken' : '') + '"><div class="cat-main"><span class="cat-name">' + esc(x.name) + '</span>' +
       (x.grade ? ' <span class="cat-grade">' + esc(x.grade) + '</span>' : '') +
       (x.special ? ' <span class="muted">· ' + esc(x.special) + '</span>' : '') +
-      (x.tons === null ? '' : ' <span class="cat-tons">· ' + fmt(x.tons, 3) + ' т</span>') +
+      (x.tons === null ? (x.stockText ? ' <span class="cat-tons">· ' + esc(x.stockText) + '</span>' : '') : ' <span class="cat-tons">· ' + fmt(x.tons, 3) + ' т</span>') +
       '<span class="cat-price">' + price + '</span>' +
       // Вход в РБ — на виду, рядом с ценой (Андрей 2026-12-19)
       (entry === null || entry === undefined ? '' : x.kgM2 ? '<span class="cat-entry">вход ' + fmt(entry * x.kgM2 / 1000, 2) + ' BYN/м²</span>' : '<span class="cat-entry">вход ' + money0(entry) + ' BYN/т</span>') +
@@ -1989,7 +1993,7 @@ footer { padding: 24px 0 40px; }
   }
   function renderCatalog(r) {
     var takenMap = window.CatalogCore.taken((r || H.evaluate(state)).rows);
-    var c = window.CatalogCore.build(state.sources.offers, { kind: catalogKind, size: $('catalog-size').value }, state.sources.mc);
+    var c = window.CatalogCore.build(state.sources.offers, { kind: catalogKind, size: $('catalog-size').value }, state.sources.mc, localSp());
     catalogKind = c.kind;
     lastCatalog = c;
     var total = c.kinds.reduce(function (n, k) { return n + k.count; }, 0);
@@ -2057,7 +2061,7 @@ footer { padding: 24px 0 40px; }
       if (!b) return;
       var idx = b.getAttribute('data-take');
       // В «Что есть в СП» номер может быть и строкой прайса МС — ищем в показанном списке; в «Выгодных СП» — всегда позиция СП
-      var x = list === 'deals' ? window.CatalogCore.offerRow(state.sources.offers, idx)
+      var x = list === 'deals' ? window.CatalogCore.offerRow(state.sources.offers, idx, localSp())
         : lastCatalog.rows.filter(function (r) { return String(r.idx) === idx; })[0];
       if (x) takeToOrder(x);
     });
