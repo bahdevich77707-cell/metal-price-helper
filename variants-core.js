@@ -37,6 +37,14 @@
     return p[0].replace(/\B(?=(\d{3})+$)/g, NBSP) + (p[1] ? ',' + p[1] : '');
   }
 
+  // Деньги до копеек: 55 319,67; целые — без «,00»
+  function money(x) {
+    var c = Math.round(x * 100), r = String(Math.floor(c / 100)).replace(/\B(?=(\d{3})+$)/g, NBSP);
+    return c % 100 ? r + ',' + String(c % 100).padStart(2, '0') : r;
+  }
+  var Settings = typeof module !== 'undefined' && module.exports ? require('./helper-settings.js') : root.HelperSettings;
+  var VAT_DIVISOR = (Settings && Settings.vatDivisor) || 1.22; // цена с НДС России → без НДС: то же число, что в расчёте
+
   function dayText(iso) {
     return iso ? iso.slice(8, 10) + '.' + iso.slice(5, 7) + '.' + iso.slice(0, 4) : '';
   }
@@ -72,7 +80,9 @@
         // «Самая выгодная» — когда в группе есть из чего выбирать; разные группы между собой не сравниваются
         if (v.cheapest && priced > 1) badges.push('самая выгодная');
         return { id: v.id, type: v.type, kind: v.kind, label: v.label, grade: v.grade, size: v.size, cut: v.cut,
-          formatText: formatText(v), price: v.price, priceText: v.price === null ? (v.onRequest ? 'по запросу (ниже рынка)' : 'без цены') : num(v.price) + NBSP + (v.currency || '₽/т'),
+          formatText: formatText(v), price: v.price,
+          // Цена в ₽ — с НДС России; снабжению нужна и без НДС для 1С (Андрей 2026-12-26). BYN у поставщиков в Беларуси уже без НДС
+          noVatText: v.price === null || (v.currency && v.currency !== '₽/т') ? null : 'без НДС ' + money(v.price / VAT_DIVISOR) + NBSP + '₽/т', priceText: v.price === null ? (v.onRequest ? 'по запросу (ниже рынка)' : 'без цены') : num(v.price) + NBSP + (v.currency || '₽/т'),
           file: { name: v.fileName || null, url: safeUrl(v.fileUrl) }, dateText: v.dateText, validText: validText(v),
           stockText: v.tons === null || v.tons === undefined ? v.stockText || null : 'остаток ' + num(v.tons) + ' т',
           countText: v.count > 1 ? 'таких строк в файле: ' + v.count : null, text: v.text, warnings: v.warnings.slice(),

@@ -935,6 +935,8 @@
       var remembered = price ? null : storedPrice(memory[row.key]);
       row.hint = remembered && hintFor(remembered, today, cfg);
       row.priceNote = !price ? 'нет цены' : row.priceInfo.stale ? STALE : null;
+      // Цена поставщика без НДС России — снабжение вносит её в 1С (Андрей 2026-12-26); у белорусских цен НДС РФ нет
+      row.priceNoVat = price && !isLocal(row) && SOURCES[price.source].vat ? round2(row.price / cfg.vatDivisor) : null;
       var calc = { row: row, price: price };
       calcs.push(calc);
       if (!price) return;
@@ -948,7 +950,7 @@
       }
       row.entryPerTon = Math.round(calc.perTon);
       // Сетка: цена и вход — за м² (Андрей, 2026-12-22); расчёт идёт по весу (₽/т-эквивалент), доставка — по тоннажу
-      if (row.mesh && row.mesh.kgM2) { row.priceM2 = round2(row.price * row.mesh.kgM2 / 1000); row.entryPerM2 = round3(calc.perTon * row.mesh.kgM2 / 1000); }
+      if (row.mesh && row.mesh.kgM2) { row.priceM2 = round2(row.price * row.mesh.kgM2 / 1000); if (row.priceNoVat !== null) row.priceM2NoVat = round2(row.priceM2 / cfg.vatDivisor); row.entryPerM2 = round3(calc.perTon * row.mesh.kgM2 / 1000); }
       if (row.tons === null) return;
       calc.sum = round2(calc.perTon * row.tons);
       row.sum = Math.round(calc.sum);

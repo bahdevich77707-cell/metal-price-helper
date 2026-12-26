@@ -7,7 +7,7 @@
 <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
 <link rel="icon" type="image/svg+xml" href="favicon.svg">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<meta name="app-version" content="77e89e3b38">
+<meta name="app-version" content="56e504d1f8">
 <script src="theme.js?v=b18e2e3c6f"></script>
 <title>Помощник менеджера: вход в РБ — БелСтальИмпорт</title>
 <style>
@@ -140,6 +140,8 @@ tr.match-row > td { padding: 0 6px 12px; }
 .oname { color: var(--muted); }
 .match p { margin: 4px 0; overflow-wrap: anywhere; }
 .match .hint { padding: 2px 8px; border-radius: 6px; color: var(--hint-ink); background: var(--hint-bg); }
+/* Цена поставщика без НДС — для снабжения, вносят в 1С (Андрей 2026-12-26) */
+.novat { display: inline-block; margin-top: 2px; padding: 0 6px; border-radius: 6px; font-size: .8125rem; font-weight: 600; white-space: nowrap; color: var(--hint-ink); background: var(--hint-bg); }
 .match .link-btn { min-height: 32px; font-size: .875rem; }
 .match .tag { display: inline-block; padding: 0 6px; border-radius: 999px; font-size: .75rem; font-weight: 600; color: var(--on-brand); background: var(--brand); }
 .match .tag.best { color: var(--on-good); background: var(--good-bg); }
@@ -584,14 +586,14 @@ footer { padding: 24px 0 40px; }
 <script src="sources-core.js?v=4b3f48bbe7"></script>
 <script src="sources-store.js?v=05fc7305b3"></script>
 <script src="drive.js?v=1d7ec2ad89"></script>
-<script src="helper-core.js?v=935ddba9f3"></script>
+<script src="helper-core.js?v=1efd4625a4"></script>
 <script src="request-file-core.js?v=9d59dd7269"></script>
 <script src="ocr.js?v=482ee488f7"></script>
 <script src="pdf-core.js?v=3fe2419d81"></script>
 <script src="pdf-reader.js?v=292084dc3b"></script>
 <script src="scan-reader.js?v=54f1dbd57c"></script>
 <script src="offer-scan.js?v=2b473520c9"></script>
-<script src="variants-core.js?v=3a4f361fa3"></script>
+<script src="variants-core.js?v=59adc3f10a"></script>
 <script src="deals-core.js?v=44ec1f150e"></script>
 <script src="catalog-core.js?v=d2bfc082da"></script>
 <script src="history-core.js?v=ebdca9ebce"></script>
@@ -716,7 +718,7 @@ footer { padding: 24px 0 40px; }
       (it.canLot && lotNos && lotNos[it.id] ? ' <span class="tag">✓ партия ' + esc(lotNos[it.id]) + '</span>' :
       it.canLot ? ' <button class="link-btn" type="button" data-lot="' + esc(it.id) + '" data-for="' + rowId + '" title="Добавить к позиции партию из этого предложения со своими тоннами">+ партия</button>' : '');
     return '<li class="v' + (it.inCalc ? ' in-calc' : '') + '">' +
-      '<div><strong class="v-price">' + esc(it.priceText) + '</strong> ' + badges + ' ' + (SRC_LABEL[it.kind] ? '<span class="v-src src-' + it.kind + '">' + SRC_LABEL[it.kind] + '</span> ' : '') + '<span class="v-what">' + what + '</span></div>' +
+      '<div><strong class="v-price">' + esc(it.priceText) + '</strong> ' + (it.noVatText ? '<span class="novat" title="Цена поставщика без НДС России — для 1С">' + esc(it.noVatText) + '</span> ' : '') + badges + ' ' + (SRC_LABEL[it.kind] ? '<span class="v-src src-' + it.kind + '">' + SRC_LABEL[it.kind] + '</span> ' : '') + '<span class="v-what">' + what + '</span></div>' +
       '<div class="v-meta">' + (file ? 'Файл: ' + file : '') + (file && meta.length ? ' · ' : '') + meta.join(' · ') +
       '<span class="file-name"> «' + esc(it.text) + '»</span></div>' +
       it.warnings.map(function (w) { return '<div class="v-warn">' + esc(w) + '</div>'; }).join('') +
@@ -817,6 +819,13 @@ footer { padding: 24px 0 40px; }
     var m = n % 100, d = n % 10;
     return m >= 11 && m <= 14 ? 'предложений' : d === 1 ? 'предложение' : d >= 2 && d <= 4 ? 'предложения' : 'предложений';
   };
+  // Цена поставщика без НДС — для снабжения: её вносят в 1С (Андрей 2026-12-26). Сетка — за м², как поле цены
+  function noVatChip(row) {
+    if (row.priceNoVat === null || row.priceNoVat === undefined) return '';
+    var m2 = meshKg(row) && row.priceM2NoVat !== undefined;
+    return '<br><span class="novat" title="Цена поставщика без НДС России (÷ ' + fmt(window.HelperSettings.vatDivisor, 2) + ') — для 1С">без НДС: ' +
+      fmt(m2 ? row.priceM2NoVat : row.priceNoVat, 2, true) + ' ₽/' + (m2 ? 'м²' : 'т') + '</span>';
+  }
   function priceNote(row) {
     var bad = function (s) { return '<span class="bad">' + esc(s) + '</span>'; };
     // Цены нет, а предложения есть (например, только другой раскрой): говорим, что точной цены нет, и ведём к выбору
@@ -827,7 +836,7 @@ footer { padding: 24px 0 40px; }
         ' <button class="link-btn" type="button" data-accept="' + esc(row.key) + '">Подтвердить</button>' + choose;
     }
     if (row.priceInfo) {
-      return esc(row.priceInfo.sourceLabel + ', ' + row.priceInfo.dateText) + (row.priceNote ? ' · ' + bad(row.priceNote) : '');
+      return esc(row.priceInfo.sourceLabel + ', ' + row.priceInfo.dateText) + (row.priceNote ? ' · ' + bad(row.priceNote) : '') + noVatChip(row);
     }
     return bad(row.variants.length && row.price === null ? 'точной цены нет' : row.priceNote) + choose;
   }
