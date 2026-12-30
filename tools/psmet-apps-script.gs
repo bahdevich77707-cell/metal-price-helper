@@ -11,11 +11,13 @@
    - не ответ 200 или не файл Excel — ошибка: Google пришлёт письмо «сбой выполнения триггера»;
    - тот же файл, что последний «Промстрой …» в папке (прайс не менялся) — новый не создаёт;
    - иначе кладёт его в папку как «Промстрой ГГГГ-ММ-ДД.xlsx». Старые файлы не удаляет — это история цен.
-   После сохранения нового прайса предыдущие переносит в «Старые прайсы / ПРОМСТРОЙМЕТАЛЛ» (помощник подпапки не читает).
-   Не перенеслось — запись в журнале, загрузка прайса от этого не зависит. planArchive() — только посмотреть. */
+   Папки (Андрей 2026-12-30): новый прайс — в «Актуальные прайсы / ПРОМСТРОЙМЕТАЛЛ»; прежние (и из общей папки, откуда скрипт писал раньше)
+   переносит в «АРХИВ ПРАЙСОВ / ПРОМСТРОЙМЕТАЛЛ» — после сохранения и при каждом запуске, так убирается и прайс, положенный руками.
+   Не перенеслось — запись в журнале, загрузка от этого не зависит. planArchive() — только посмотреть. */
 
 var PSMET_URL = 'https://psmet.by/upload/pricelist.xlsx';
-var FOLDER_ID = '1yQMJHaXY56Np24u0ArqkvH0YWhYnSdO-'; // общая папка помощника (driveFolderId в helper-settings.js)
+var FOLDER_ID = '1qDsNpJOwDW-xZdxPCy2cjOQx3sLwt6OH'; // «Актуальные прайсы / ПРОМСТРОЙМЕТАЛЛ» — сюда кладём новый прайс
+var OLD_FOLDER_ID = '1yQMJHaXY56Np24u0ArqkvH0YWhYnSdO-'; // общая папка: прежнее место, пока прайсы не перенесены
 var PREFIX = 'Промстрой ';
 var TZ = Session.getScriptTimeZone(); // часовой пояс проекта: «Настройки проекта», должен быть Минск
 
@@ -23,6 +25,7 @@ function fetchPsmet() {
   var lock = LockService.getScriptLock();
   if (!lock.tryLock(1000)) return report('другой запуск ещё идёт');
   try {
+    tidy();
     return report(updatePsmet());
   } finally {
     lock.releaseLock();
@@ -46,7 +49,8 @@ function updatePsmet() {
 
   // Метка последней версии (ETag) годится, только пока её файл лежит в папке: удалили — скачиваем заново
   var folder = DriveApp.getFolderById(FOLDER_ID);
-  var last = lastPsmetFile(folder);
+  var old = DriveApp.getFolderById(OLD_FOLDER_ID);
+  var last = newer(lastPsmetFile(folder), lastPsmetFile(old));
   var etag = last && props.getProperty('PSMET_FILE') === last.getId() ? props.getProperty('PSMET_ETAG') : null;
 
   var resp = UrlFetchApp.fetch(PSMET_URL, { muteHttpExceptions: true, followRedirects: true, headers: etag ? { 'If-None-Match': etag } : {} });
@@ -63,8 +67,7 @@ function updatePsmet() {
   }
 
   var name = PREFIX + Utilities.formatDate(now, TZ, 'yyyy-MM-dd') + '.xlsx';
-  var same = folder.getFilesByName(name), taken = false;
-  while (same.hasNext()) if (!same.next().isTrashed()) taken = true;
+  var taken = hasName(folder, name) || hasName(old, name);
   if (taken) name = PREFIX + Utilities.formatDate(now, TZ, 'yyyy-MM-dd HH-mm') + '.xlsx';
   var file = folder.createFile(Utilities.newBlob(bytes, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', name));
 
@@ -73,7 +76,7 @@ function updatePsmet() {
   var published = new Date(header(resp, 'last-modified') || now);
   if (isNaN(published.getTime())) published = now;
   props.setProperties({ PSMET_UPDATED: Utilities.formatDate(published, TZ, 'yyyy-MM-dd'), PSMET_FILE: file.getId(), PSMET_ETAG: newEtag });
-  archiveOld(folder, file);
+  tidy();
   return 'сохранён ' + name;
 }
 
@@ -103,8 +106,16 @@ function md5(bytes) {
 
 // ---------- архив предыдущих прайсов ----------
 
-var ARCHIVE_FOLDER_ID = '14bXEJ05rgz7lN3yJd9-YZiiYTvYBAluI'; // «Старые прайсы / ПРОМСТРОЙМЕТАЛЛ»
-var PRICE_NAME = /^Промстрой (\d{4}-\d{2}-\d{2}( \d{2}-\d{2})?)\.xlsx$/; // только файлы, названные этим скриптом
+var ARCHIVE_FOLDER_ID = '14bXEJ05rgz7lN3yJd9-YZiiYTvYBAluI'; // «АРХИВ ПРАЙСОВ / ПРОМСТРОЙМЕТАЛЛ»
+var PRICE_NAME = /^Промстрой (\d{4}-\d{2}-\d{2}( \d{2}-\d{2})?)\.xlsx$/; // только файлы с таким именем; остальные не трогаем
+
+function newer(a, b) { return !a || b && b.getDateCreated() > a.getDateCreated() ? b : a; }
+
+function hasName(folder, name) {
+  var it = folder.getFilesByName(name);
+  while (it.hasNext()) if (!it.next().isTrashed()) return true;
+  return false;
+}
 
 // Дата (и время, если было) из имени — по ней видно, какой прайс старше; чужой файл — null
 function priceKey(file) {
@@ -112,7 +123,7 @@ function priceKey(file) {
   return m ? m[1] : null;
 }
 
-// Прайсы этого поставщика в основной папке (без корзины)
+// Прайсы этого поставщика в папке (без корзины)
 function pricesIn(folder) {
   var it = folder.getFiles(), out = [];
   while (it.hasNext()) {
@@ -122,9 +133,20 @@ function pricesIn(folder) {
   return out;
 }
 
-function olderThan(folder, keep) {
-  var key = priceKey(keep);
-  return pricesIn(folder).filter(function (f) { return f.getId() !== keep.getId() && priceKey(f) < key; });
+// Файл целый: оборванный или пустой новый прайс не должен отправить в архив предыдущий
+function isWhole(file) {
+  var b = file.getBlob().getBytes();
+  return b.length >= 1000 && b[0] === 0x50 && b[1] === 0x4b;
+}
+
+// keep — самый новый целый прайс в обеих папках; old — всё, что старше него. Прайс один — сравнивать не с чем
+function archivePlan() {
+  var all = pricesIn(DriveApp.getFolderById(FOLDER_ID)).concat(pricesIn(DriveApp.getFolderById(OLD_FOLDER_ID)))
+    .sort(function (a, b) { return priceKey(a) < priceKey(b) ? 1 : priceKey(a) > priceKey(b) ? -1 : 0; });
+  if (all.length < 2) return { keep: all[0] || null, old: [] };
+  var keep = null;
+  for (var i = 0; i < all.length && !keep; i++) if (isWhole(all[i])) keep = all[i];
+  return { keep: keep, old: keep ? all.filter(function (f) { return priceKey(f) < priceKey(keep); }) : [] };
 }
 
 function archiveFolder() {
@@ -133,11 +155,13 @@ function archiveFolder() {
   return target;
 }
 
-// Только перемещение. Ошибки не выбрасываются: новый прайс уже сохранён, а непереехавший файл уйдёт со следующим
-function archiveOld(folder, keep) {
+// Только перемещение. Ошибки не выбрасываются: загрузка нового прайса от архивации не зависит
+function tidy() {
   try {
+    var old = archivePlan().old;
+    if (!old.length) return;
     var target = archiveFolder();
-    olderThan(folder, keep).forEach(function (f) {
+    old.forEach(function (f) {
       try {
         f.moveTo(target);
         console.log('в архив: ' + f.getName());
@@ -152,11 +176,10 @@ function archiveOld(folder, keep) {
 
 /** Предварительная проверка: только пишет в журнал, что ушло бы в архив. Ничего не перемещает. */
 function planArchive() {
-  var folder = DriveApp.getFolderById(FOLDER_ID), target = archiveFolder();
-  var keep = pricesIn(folder).sort(function (a, b) { return priceKey(a) < priceKey(b) ? 1 : -1; })[0];
-  if (!keep) return report('ПРОВЕРКА: в основной папке нет прайса с именем «Промстрой ГГГГ-ММ-ДД.xlsx»');
-  var names = olderThan(folder, keep).map(function (f) { return f.getName(); });
-  return report('ПРОВЕРКА, ничего не перемещается. Остаётся: ' + keep.getName() + '. В папку «' + target.getName() + '» ушли бы: ' + (names.join(', ') || 'нет таких файлов'));
+  var plan = archivePlan(), target = archiveFolder();
+  if (!plan.keep) return report('ПРОВЕРКА: прайса с именем «Промстрой ГГГГ-ММ-ДД.xlsx» нет');
+  var names = plan.old.map(function (f) { return f.getName(); });
+  return report('ПРОВЕРКА, ничего не перемещается. Остаётся: ' + plan.keep.getName() + '. В папку «' + target.getName() + '» ушли бы: ' + (names.join(', ') || 'нет таких файлов'));
 }
 
 /** Запустить один раз: ставит запуск fetchPsmet раз в час (свой старый убирает). */

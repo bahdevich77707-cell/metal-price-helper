@@ -100,11 +100,11 @@ footer { padding: 24px 20px 48px; }
 </main>
 <footer class="container muted">БелСтальИмпорт · внутренний пилот. Проверка — по общей папке снабжения и по разбору файлов помощником; внутрь скриптов Google страница не заглядывает: сбой видно, когда файл не пришёл вовремя.</footer>
 
-<script src="helper-settings.js?v=3ed3f586ff"></script>
-<script src="sources-core.js?v=4b3f48bbe7"></script>
+<script src="helper-settings.js?v=82f696d814"></script>
+<script src="sources-core.js?v=793d1e1901"></script>
 <script src="sources-store.js?v=05fc7305b3"></script>
-<script src="drive.js?v=1d7ec2ad89"></script>
-<script src="control-core.js?v=e65b366814"></script>
+<script src="drive.js?v=1d43649ce6"></script>
+<script src="control-core.js?v=0cb7f655fe"></script>
 <script>
 (function () {
   'use strict';
@@ -138,7 +138,7 @@ footer { padding: 24px 20px 48px; }
       if (e && e.status === 401) throw e;
       return { error: e && e.message || 'ошибка' };
     }) : Promise.resolve({ files: null });
-    return Promise.all([window.Drive.list(S.driveFolderId, token), arch, Store.load(Store.cacheKey(S.driveFolderId))]).then(function (got) {
+    return Promise.all([window.Drive.listFolders(S.driveFolderId, S.extraFolders, token), arch, Store.load(Store.cacheKey(S.driveFolderId))]).then(function (got) {
       cache = got[2];
       render(got[0], got[1].files || null, got[1].error || null);
       status('Проверено ' + new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }) + ': файлов в папке — ' + got[0].length + '.');

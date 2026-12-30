@@ -52,7 +52,7 @@
     var entries = files ? files.filter(function (f) { return !f.archive; }).map(function (f) {
       var c = cache[f.id];
       var fresh = c && c.parser === pv && c.modifiedTime === f.modifiedTime ? c.result : null;
-      return { id: f.id, name: f.name, created: f.createdTime || f.modifiedTime, user: f.user || null, md5: f.md5 || null, parsed: fresh, inCache: !!c };
+      return { id: f.id, name: f.name, created: f.createdTime || f.modifiedTime, user: f.user || null, md5: f.md5 || null, parsed: fresh, inCache: !!c, folder: f.folder || null };
     }) : Object.keys(cache).map(function (id) {
       var c = cache[id];
       return { id: id, name: c.name, created: c.createdTime || c.modifiedTime, user: null, md5: null, parsed: c.result || null, inCache: true };
@@ -60,11 +60,19 @@
     var newest = function (list) { return list.reduce(function (b, e) { return !b || String(e.created) > String(b.created) ? e : b; }, null); };
     var fileFact = function (r, e) {
       if (!e) return;
-      r.facts.push('последний файл: ' + e.name + ', ' + minskTime(e.created) + (e.user ? ' · положил: ' + (e.user.name || e.user.email) : ''));
+      r.facts.push('последний файл: ' + e.name + ', ' + minskTime(e.created) + (e.user ? ' · положил: ' + (e.user.name || e.user.email) : '') + (e.folder ? ' · папка: ' + e.folder : ''));
     };
     var dataOf = function (e) { return e && e.parsed && e.parsed.result && e.parsed.result.date || null; };
     var dateInName = function (e) { var m = e && /(\d{4})-(\d{2})-(\d{2})/.exec(e.name); return m ? m[0] : null; };
     var rows = [];
+
+    // Архивация: прежние прайсы поставщика не должны оставаться в рабочих папках. Без списка папки (по кешу) не судим
+    var lingering = function (r, is, last) {
+      if (!files || !last) return;
+      var old = entries.filter(function (e) { return is(e.name) && e.id !== last.id; });
+      r.facts.push(old.length ? 'архивация: в рабочих папках остались прежние — ' + old.map(function (e) { return e.name; }).join(', ') : 'архивация: прежних прайсов в рабочих папках нет');
+      if (old.length && r.status === 'ok') set(r, 'info', r.text + '; прежние прайсы не убраны в архив (' + old.length + ')', 'проверить «Выполнения» скрипта Google или перенести в «АРХИВ ПРАЙСОВ» вручную');
+    };
 
     // Прайс МС: снабжение кладёт metserv.zip каждый рабочий день
     var mcRow = row('mc', 'Прайс Металл Сервиса', WHO.mc);
@@ -82,6 +90,7 @@
         else set(mcRow, 'warn', 'прайс от ' + ru(mcDate) + ' — новее в папке нет, а ждём не старше ' + ru(mcNeed), 'снабжению — положить свежий прайс МС в общую папку');
       } else set(mcRow, 'ok', 'прайс от ' + ru(mcDate));
     }
+    if (files && mcList.length > 1) mcRow.facts.push('прайсов МС в рабочих папках: ' + mcList.length + ' — старые убирает скрипт архива');
     rows.push(mcRow);
 
     // Архив прайсов МС: скрипт копирует каждый новый metserv.zip — проверка по MD5 последнего прайса папки
@@ -112,6 +121,7 @@
       r.facts.push('прайс от ' + ru(d));
       if (age > s[2]) set(r, 'warn', 'прайс от ' + ru(d) + ' — старше ' + s[2] + ' дн.', 'проверить на ' + s[3] + ', обновлял ли поставщик прайс; если да — скрипт Google: «Триггеры» и «Выполнения» (docs/' + s[4] + '.md)');
       else set(r, 'ok', 'прайс от ' + ru(d));
+      lingering(r, IS[s[0]], last);
       rows.push(r);
     });
 
@@ -135,8 +145,13 @@
 
     // Спецпредложения: срок истёк, два файла одного поставщика
     var spRow = row('offers', 'Спецпредложения (СП)', WHO.offers);
-    var offers = entries.filter(function (e) { return e.parsed && e.parsed.kind === 'offer' && e.parsed.result && e.parsed.result.parsed; });
+    var offers = entries.filter(function (e) { var p = e.parsed, r = p && p.result; return !!r && !p.error && (p.kind === 'offer' && r.parsed || p.kind === 'market' && r.offer); });
     spRow.facts.push('файлов СП: ' + offers.length);
+    offers.forEach(function (e) {
+      var res = e.parsed.result, to = res.period && res.period.to;
+      spRow.facts.push((res.supplier || 'поставщик не указан') + ': ' + e.name + (res.date ? ', от ' + ru(res.date) : '') +
+        (to ? (to < today ? ', срок истёк ' : ', действует до ') + ru(to) : '') + ', положен ' + minskTime(e.created) + (e.folder ? ' · папка: ' + e.folder : ''));
+    });
     var expired = offers.filter(function (e) { var p = e.parsed.result.period; return p && p.to && p.to < today; });
     var bySup = {};
     offers.forEach(function (e) { var s = e.parsed.result.supplier || e.name; bySup[s] = (bySup[s] || 0) + 1; });

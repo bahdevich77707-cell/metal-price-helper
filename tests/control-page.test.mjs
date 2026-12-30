@@ -20,7 +20,7 @@ test('ссылка «Контроль системы» — в шапке пом�
 
 test('без входа — по кешу помощника; со входом — список папки и архива, разбор того же PARSER_VERSION', () => {
   assert.match(html, /Store\.load\(Store\.cacheKey\(S\.driveFolderId\)\)/);
-  assert.match(html, /window\.Drive\.list\(S\.driveFolderId, token\)/);
+  assert.match(html, /window\.Drive\.listFolders\(S\.driveFolderId, S\.extraFolders, token\)/);
   assert.match(html, /window\.Drive\.list\(S\.mcArchiveFolderId, token\)/);
   assert.match(html, /parserVersion: SC\.PARSER_VERSION/);
 });

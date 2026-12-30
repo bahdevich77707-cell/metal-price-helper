@@ -135,7 +135,7 @@ footer { padding: 24px 20px 48px; }
 <footer class="container muted">БелСтальИмпорт · внутренний пилот.</footer>
 
 <script src="calc-core.js?v=0db0d4753f"></script>
-<script src="helper-settings.js?v=3ed3f586ff"></script>
+<script src="helper-settings.js?v=82f696d814"></script>
 <script src="grades-core.js?v=5d0c0d6bc9"></script>
 <script src="parse-core.js?v=41cdeba5bb"></script>
 <script src="xls-core.js?v=4ff6d0f51d"></script>
@@ -147,9 +147,9 @@ footer { padding: 24px 20px 48px; }
 <script src="saryarka-core.js?v=790d93c6b3"></script>
 <script src="mechel-core.js?v=0ca163876d"></script>
 <script src="butb-core.js?v=7c7d3d4445"></script>
-<script src="sources-core.js?v=4b3f48bbe7"></script>
+<script src="sources-core.js?v=793d1e1901"></script>
 <script src="sources-store.js?v=05fc7305b3"></script>
-<script src="drive.js?v=1d7ec2ad89"></script>
+<script src="drive.js?v=1d43649ce6"></script>
 <script src="dynamics-core.js?v=f75ae44b96"></script>
 <script>
 (function () {
@@ -280,7 +280,7 @@ footer { padding: 24px 20px 48px; }
   // У каждого прайса остаётся итог пары с предыдущим; позиции целиком — только за dynamicsDays
   function refresh() {
     status('Читаем папку…');
-    return Promise.all([window.Drive.listSources(S.driveFolderId, S.mcArchiveFolderId, token), Store.load(CACHE_KEY)]).then(function (got) {
+    return Promise.all([window.Drive.listSources(S.driveFolderId, S.mcArchiveFolderId, token, S.extraFolders), Store.load(CACHE_KEY)]).then(function (got) {
       var files = got[0], helperCache = got[1].files, plan = SC.planArchive(files, archive, null), byId = {}, failed = files.archiveError ? [files.archiveError] : [], done = 0;
       var keep = sinceIso();
       files.forEach(function (f) { byId[f.id] = f; });

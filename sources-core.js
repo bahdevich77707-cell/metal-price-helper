@@ -53,6 +53,18 @@
       return c;
     }));
   }
+  /** Общая папка + папки по поставщикам (Андрей 2026-12-30) → один список. Тот же файл (MD5) в новой папке и где-то ещё — берётся
+      один раз, из новой: иначе копия СП удваивала бы позиции. Копии внутри самой общей папки — как раньше (их видит журнал биржи) */
+  function mergeFolders(rootFiles, extraFiles) {
+    var ids = {}, sums = {};
+    var extra = (extraFiles || []).filter(function (f) {
+      if (ids[f.id] || (f.md5 && sums[f.md5])) return false;
+      ids[f.id] = true;
+      if (f.md5) sums[f.md5] = true;
+      return true;
+    });
+    return (rootFiles || []).filter(function (f) { return !ids[f.id] && !(f.md5 && sums[f.md5]); }).concat(extra);
+  }
   // Прайс Промстроя (скрипт Google кладёт по файлу в рабочий день, «Промстрой ГГГГ-ММ-ДД.xlsx»): помощнику нужен только новый,
   // старые — история в папке, их не удаляем
   function isMarketFile(f) { var n = String(f && f.name || ''); return isExcel(n) && /промстрой|psmet/i.test(n); }
@@ -475,7 +487,7 @@
     return { count: n, warning: n ? 'Файлы цен разобраны прежней версией помощника (' + n + ' ' + word + ') — нажмите «Войти через Google и обновить», иначе позиции из них могут не находиться или считаться неверно' : null };
   }
 
-  var api = { MC_VERSION: MC_VERSION, withMcArchive: withMcArchive, plan: plan, planArchive: planArchive, parseFile: parseFile, summary: summary, freshness: freshness, outdated: outdated, PARSER_VERSION: PARSER_VERSION, NOT_PARSED: NOT_PARSED };
+  var api = { MC_VERSION: MC_VERSION, withMcArchive: withMcArchive, mergeFolders: mergeFolders, plan: plan, planArchive: planArchive, parseFile: parseFile, summary: summary, freshness: freshness, outdated: outdated, PARSER_VERSION: PARSER_VERSION, NOT_PARSED: NOT_PARSED };
   if (isNode) module.exports = api;
   else root.SourcesCore = api;
 })(this);

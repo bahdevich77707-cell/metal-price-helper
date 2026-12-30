@@ -9,12 +9,14 @@
      Google пришлёт письмо «сбой выполнения триггера»;
    - такой же файл уже есть в папке (под любым именем) — второй не создаёт;
    - прайс изменился — кладёт его в папку как «НТПЗ ГГГГ-ММ-ДД.pdf». Старые файлы не удаляет — это история цен.
-   После сохранения нового прайса предыдущие переносит в «Старые прайсы / НТПЗ» (помощник подпапки не читает).
-   Не перенеслось — запись в журнале, загрузка прайса от этого не зависит. planArchive() — только посмотреть. */
+   Папки (Андрей 2026-12-30): новый прайс — в «Актуальные прайсы / НТПЗ»; прежние (и из общей папки, откуда скрипт писал раньше)
+   переносит в «АРХИВ ПРАЙСОВ / НТПЗ» — после сохранения и при каждом запуске, так убирается и прайс, положенный руками.
+   Не перенеслось — запись в журнале, загрузка от этого не зависит. planArchive() — только посмотреть. */
 
 var SITE = 'https://ntpz.ru';
 var PAGE_URL = SITE + '/produktsiya/'; // здесь ссылка «Скачать прайс-лист»
-var FOLDER_ID = '1yQMJHaXY56Np24u0ArqkvH0YWhYnSdO-'; // общая папка помощника (driveFolderId в helper-settings.js)
+var FOLDER_ID = '1Fcfji1rqu_iKDW9I00ICse0ciRp2w1N2'; // «Актуальные прайсы / НТПЗ» — сюда кладём новый прайс
+var OLD_FOLDER_ID = '1yQMJHaXY56Np24u0ArqkvH0YWhYnSdO-'; // общая папка: прежнее место, пока прайсы не перенесены
 var PREFIX = 'НТПЗ ';
 var TZ = 'Europe/Minsk'; // «сегодня» и выходные — по Минску, какой бы пояс ни стоял в настройках проекта
 
@@ -22,6 +24,7 @@ function fetchNtpz() {
   var lock = LockService.getScriptLock();
   if (!lock.tryLock(1000)) return report('другой запуск ещё идёт');
   try {
+    tidy();
     return report(updateNtpz());
   } finally {
     lock.releaseLock();
@@ -45,7 +48,7 @@ function updateNtpz() {
 
   // Метка последней версии (ETag) годится, только пока её файл лежит в папке: удалили — скачиваем заново
   var folder = DriveApp.getFolderById(FOLDER_ID);
-  var files = filesOf(folder), lastId = props.getProperty('NTPZ_FILE');
+  var files = filesOf(folder).concat(filesOf(DriveApp.getFolderById(OLD_FOLDER_ID))), lastId = props.getProperty('NTPZ_FILE');
   var etag = files.some(function (f) { return f.getId() === lastId; }) ? props.getProperty('NTPZ_ETAG') : null;
 
   var resp = UrlFetchApp.fetch(priceUrl(), { muteHttpExceptions: true, followRedirects: true, headers: etag ? { 'If-None-Match': etag } : {} });
@@ -65,15 +68,14 @@ function updateNtpz() {
   }
 
   var name = PREFIX + Utilities.formatDate(now, TZ, 'yyyy-MM-dd') + '.pdf';
-  var same = folder.getFilesByName(name), taken = false;
-  while (same.hasNext()) if (!same.next().isTrashed()) taken = true;
+  var taken = files.some(function (f) { return f.getName() === name; });
   if (taken) name = PREFIX + Utilities.formatDate(now, TZ, 'yyyy-MM-dd HH-mm') + '.pdf';
   var file = folder.createFile(Utilities.newBlob(bytes, 'application/pdf', name));
 
   // Только после успешной записи файла: при ошибке выше даты нет, и через час будет новая попытка.
   // Пишем день выкладки прайса, а не день запуска: вечерний прайс, забранный после полуночи, не должен закрыть новый день
   props.setProperties({ NTPZ_UPDATED: publishedDay(resp) || today, NTPZ_FILE: file.getId(), NTPZ_ETAG: newEtag });
-  archiveOld(folder, file);
+  tidy();
   return 'сохранён ' + name;
 }
 
@@ -133,8 +135,8 @@ function md5(bytes) {
 
 // ---------- архив предыдущих прайсов ----------
 
-var ARCHIVE_FOLDER_ID = '11YmFMjVDSAUUXqhuLrXmDfg_pk-SLQqM'; // «Старые прайсы / НТПЗ»
-var PRICE_NAME = /^НТПЗ (\d{4}-\d{2}-\d{2}( \d{2}-\d{2})?)\.pdf$/; // только файлы, названные этим скриптом
+var ARCHIVE_FOLDER_ID = '11YmFMjVDSAUUXqhuLrXmDfg_pk-SLQqM'; // «АРХИВ ПРАЙСОВ / НТПЗ»
+var PRICE_NAME = /^НТПЗ (\d{4}-\d{2}-\d{2}( \d{2}-\d{2})?)\.pdf$/; // только файлы с таким именем; остальные не трогаем
 
 // Дата (и время, если было) из имени — по ней видно, какой прайс старше; чужой файл — null
 function priceKey(file) {
@@ -142,7 +144,7 @@ function priceKey(file) {
   return m ? m[1] : null;
 }
 
-// Прайсы этого поставщика в основной папке (без корзины)
+// Прайсы этого поставщика в папке (без корзины)
 function pricesIn(folder) {
   var it = folder.getFiles(), out = [];
   while (it.hasNext()) {
@@ -152,9 +154,20 @@ function pricesIn(folder) {
   return out;
 }
 
-function olderThan(folder, keep) {
-  var key = priceKey(keep);
-  return pricesIn(folder).filter(function (f) { return f.getId() !== keep.getId() && priceKey(f) < key; });
+// Файл целый: оборванный или пустой новый прайс не должен отправить в архив предыдущий
+function isWhole(file) {
+  var b = file.getBlob().getBytes();
+  return b.length >= 1000 && b[0] === 0x25 && b[1] === 0x50 && endsAsPdf(b);
+}
+
+// keep — самый новый целый прайс в обеих папках; old — всё, что старше него. Прайс один — сравнивать не с чем
+function archivePlan() {
+  var all = pricesIn(DriveApp.getFolderById(FOLDER_ID)).concat(pricesIn(DriveApp.getFolderById(OLD_FOLDER_ID)))
+    .sort(function (a, b) { return priceKey(a) < priceKey(b) ? 1 : priceKey(a) > priceKey(b) ? -1 : 0; });
+  if (all.length < 2) return { keep: all[0] || null, old: [] };
+  var keep = null;
+  for (var i = 0; i < all.length && !keep; i++) if (isWhole(all[i])) keep = all[i];
+  return { keep: keep, old: keep ? all.filter(function (f) { return priceKey(f) < priceKey(keep); }) : [] };
 }
 
 function archiveFolder() {
@@ -163,11 +176,13 @@ function archiveFolder() {
   return target;
 }
 
-// Только перемещение. Ошибки не выбрасываются: новый прайс уже сохранён, а непереехавший файл уйдёт со следующим
-function archiveOld(folder, keep) {
+// Только перемещение. Ошибки не выбрасываются: загрузка нового прайса от архивации не зависит
+function tidy() {
   try {
+    var old = archivePlan().old;
+    if (!old.length) return;
     var target = archiveFolder();
-    olderThan(folder, keep).forEach(function (f) {
+    old.forEach(function (f) {
       try {
         f.moveTo(target);
         console.log('в архив: ' + f.getName());
@@ -182,11 +197,10 @@ function archiveOld(folder, keep) {
 
 /** Предварительная проверка: только пишет в журнал, что ушло бы в архив. Ничего не перемещает. */
 function planArchive() {
-  var folder = DriveApp.getFolderById(FOLDER_ID), target = archiveFolder();
-  var keep = pricesIn(folder).sort(function (a, b) { return priceKey(a) < priceKey(b) ? 1 : -1; })[0];
-  if (!keep) return report('ПРОВЕРКА: в основной папке нет прайса с именем «НТПЗ ГГГГ-ММ-ДД.pdf»');
-  var names = olderThan(folder, keep).map(function (f) { return f.getName(); });
-  return report('ПРОВЕРКА, ничего не перемещается. Остаётся: ' + keep.getName() + '. В папку «' + target.getName() + '» ушли бы: ' + (names.join(', ') || 'нет таких файлов'));
+  var plan = archivePlan(), target = archiveFolder();
+  if (!plan.keep) return report('ПРОВЕРКА: прайса с именем «НТПЗ ГГГГ-ММ-ДД.pdf» нет');
+  var names = plan.old.map(function (f) { return f.getName(); });
+  return report('ПРОВЕРКА, ничего не перемещается. Остаётся: ' + plan.keep.getName() + '. В папку «' + target.getName() + '» ушли бы: ' + (names.join(', ') || 'нет таких файлов'));
 }
 
 /** Запустить один раз: ставит запуск fetchNtpz раз в час (свой старый убирает). */

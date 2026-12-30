@@ -168,3 +168,35 @@ test('старые прайсы МС, ПСМ, НТПЗ в папке (истор
   assert.equal(rowOf(r, 'errors').status, 'ok', rowOf(r, 'errors').text);
   assert.equal(r.problems, 0);
 });
+
+// Папки по поставщикам (Андрей 2026-12-30): где лежит файл и убраны ли прежние прайсы в архив
+describe('папки и архивация', () => {
+  test('у прайса — папка; прежних нет — «в порядке»', () => {
+    const r = run((i) => { i.files.forEach((f) => { f.folder = 'Актуальные прайсы / X'; }); });
+    const psm = rowOf(r, 'psm');
+    assert.equal(psm.status, 'ok');
+    assert.match(psm.facts.join(' '), /папка: Актуальные прайсы \/ X/);
+    assert.match(psm.facts.join(' '), /прежних прайсов в рабочих папках нет/);
+  });
+
+  test('прежний прайс остался в рабочей папке — пометка с именем, не тревога', () => {
+    const r = run((i) => { i.files.push(file('old', 'НТПЗ 2026-12-23.pdf', '2026-12-23T05:00:00Z', { folder: 'общая папка' })); });
+    const nt = rowOf(r, 'ntpz');
+    assert.equal(nt.status, 'info');
+    assert.match(nt.facts.join(' '), /остались прежние — НТПЗ 2026-12-23\.pdf/);
+    assert.equal(r.problems, 0);
+  });
+
+  test('СП — по файлам, с Мечелом; прайса нет или устарел — предупреждение', () => {
+    const r = run((i) => {
+      const f = file('me', 'мечел.xlsx', '2026-12-24T07:00:00Z', { folder: 'Специальные предложения / ПРОЧИЕ ПОСТАВЩИКИ' });
+      i.files.push(f);
+      i.cache.me = entry(f, { kind: 'market', error: null, result: { offer: true, supplier: 'Мечел Сервис Бел', date: '2026-12-25', items: [{}] } });
+      i.files = i.files.filter((x) => x.id !== 'nt');
+      i.cache.psm.result = market('2026-12-10');
+    });
+    assert.match(rowOf(r, 'offers').facts.join(' '), /файлов СП: 2 .*Мечел Сервис Бел: мечел\.xlsx, от 25\.12.*ПРОЧИЕ ПОСТАВЩИКИ/);
+    assert.equal(rowOf(r, 'ntpz').status, 'error');
+    assert.equal(rowOf(r, 'psm').status, 'warn');
+  });
+});

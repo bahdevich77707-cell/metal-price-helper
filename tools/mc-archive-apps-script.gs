@@ -11,9 +11,15 @@
      не нашлась — «Металл Сервис загружен ГГГГ-ММ-ДД.zip» по дате загрузки; имя занято другим прайсом — «… (2).zip»;
    - залили новую версию поверх старого файла (как metserv (5) 23.12) — содержимое другое, в архив идёт и она, прежняя копия остаётся;
    - новых участников общей папки добавляет в архив на просмотр.
-   Ничего не удаляет, не перемещает и не меняет — ни в общей папке, ни в архиве. */
+
+   Папки (Андрей 2026-12-30): прайсы берутся из общей папки и из «Актуальные прайсы / МЕТАЛЛСЕРВИС». Прайсы старее самого
+   нового — по дате ВНУТРИ файла, не по дате загрузки — переносятся из этих двух папок в «АРХИВ ПРАЙСОВ / МЕТАЛЛСЕРВИС»,
+   но только когда их копия уже есть в защищённом архиве. Файл без даты внутри не переносится. planArchive() — только посмотреть.
+   Ничего не удаляет и не перезаписывает; из защищённого архива ничего не убирает. */
 
 var FOLDER_ID = '1yQMJHaXY56Np24u0ArqkvH0YWhYnSdO-'; // общая папка помощника (driveFolderId в helper-settings.js)
+var MC_FOLDER_ID = '1vXGhzM7iYprBkbrWU2gZuYjIDmD-P1fC'; // «Актуальные прайсы / МЕТАЛЛСЕРВИС»
+var OLD_PRICES_ID = '1YQ8tVOtQKjn8evDlsUXTpJIWQeHAmzZm'; // «АРХИВ ПРАЙСОВ / МЕТАЛЛСЕРВИС»
 var ARCHIVE_NAME = 'Архив прайсов МС';
 var PREFIX = 'Металл Сервис ';
 var TZ = 'Europe/Minsk';
@@ -36,7 +42,9 @@ function archiveMc() {
   try {
     var archive = archiveFolder(false);
     shareArchive(archive);
-    return report(copyNew(DriveApp.getFolderById(FOLDER_ID), archive));
+    var out = copyNew(workZips(), archive);
+    tidyMc(archive);
+    return report(out);
   } finally {
     lock.releaseLock();
   }
@@ -74,17 +82,67 @@ function shareArchive(archive) {
   });
 }
 
-function copyNew(main, archive) {
+// Прайсы МС рабочих папок. Папка поставщика не открылась — общая всё равно копируется
+function workZips() {
+  var files = filesOf(DriveApp.getFolderById(FOLDER_ID));
+  try {
+    files = files.concat(filesOf(DriveApp.getFolderById(MC_FOLDER_ID)));
+  } catch (e) {
+    console.error('папка МЕТАЛЛСЕРВИС не прочиталась: ' + e.message);
+  }
+  return files.filter(isMcZip);
+}
+
+// MD5 копии — в описании файла архива; нет описания (положили руками) — считаем
+function md5Of(f) {
+  var m = /md5:([0-9a-f]{32})/.exec(f.getDescription() || '');
+  return m ? m[1] : md5(f.getBlob().getBytes());
+}
+
+// Прайсы с датой внутри старее самой новой. Прайс один или дат нет — ничего
+function olderZips(zips) {
+  if (zips.length < 2) return [];
+  var dated = zips.map(function (f) { return { file: f, date: priceDate(f.getBlob().getBytes()) }; }).filter(function (x) { return x.date; });
+  var newest = dated.reduce(function (b, x) { return x.date > b ? x.date : b; }, '');
+  return dated.filter(function (x) { return x.date < newest; }).map(function (x) { return x.file; });
+}
+
+// Только перемещение и только того, что уже скопировано в защищённый архив. Ошибки — в журнал
+function tidyMc(archive) {
+  try {
+    var old = olderZips(workZips());
+    if (!old.length) return;
+    var copied = {};
+    filesOf(archive).forEach(function (f) { copied[md5Of(f)] = true; });
+    var target = DriveApp.getFolderById(OLD_PRICES_ID);
+    if (target.isTrashed()) throw new Error('папка «АРХИВ ПРАЙСОВ / МЕТАЛЛСЕРВИС» в корзине');
+    old.forEach(function (f) {
+      try {
+        if (!copied[md5(f.getBlob().getBytes())]) return;
+        f.moveTo(target);
+        console.log('в архив прайсов: ' + f.getName());
+      } catch (e) {
+        console.error('не перенесён ' + f.getName() + ': ' + e.message);
+      }
+    });
+  } catch (e) {
+    console.error('перенос старых прайсов МС не удался: ' + e.message);
+  }
+}
+
+/** Предварительная проверка: только пишет в журнал, что ушло бы в архив. Ничего не копирует и не перемещает. */
+function planArchive() {
+  var names = olderZips(workZips()).map(function (f) { return f.getName(); });
+  return report('ПРОВЕРКА, ничего не перемещается. Старее самого нового прайса МС: ' + (names.join(', ') || 'нет таких файлов'));
+}
+
+function copyNew(zips, archive) {
   var known = {}, names = {}, kept = filesOf(archive);
   kept.forEach(function (f) { names[f.getName()] = true; });
-  var md5Of = function (f) { // MD5 копии — в описании файла архива; нет описания (положили руками) — считаем
-    var m = /md5:([0-9a-f]{32})/.exec(f.getDescription() || '');
-    return m ? m[1] : md5(f.getBlob().getBytes());
-  };
   var bySize = {};
   kept.forEach(function (f) { (bySize[f.getSize()] = bySize[f.getSize()] || []).push(f); });
   var done = [];
-  filesOf(main).filter(isMcZip).forEach(function (f) {
+  zips.forEach(function (f) {
     var bytes = f.getBlob().getBytes(), digest = md5(bytes);
     if (known[digest]) return;
     var twins = bySize[bytes.length] || [];

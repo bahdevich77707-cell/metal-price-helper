@@ -98,6 +98,42 @@
     return page(null);
   }
 
+  var FOLDER_MIME = 'application/vnd.google-apps.folder';
+  var ARCHIVE_NAME = /архив|стар[ыа]/i; // такую подпапку внутри папок поставщиков не открываем: старые цены — не в расчёт
+
+  /** Подпапки папки → [{ id, name }] */
+  function subfolders(folderId, token) {
+    var q = "'" + String(folderId).replace(/['\\]/g, '\\$&') + "' in parents and trashed = false and mimeType = '" + FOLDER_MIME + "'";
+    var url = API + '?q=' + encodeURIComponent(q) + '&fields=' + encodeURIComponent('files(id,name)') + '&pageSize=100&supportsAllDrives=true&includeItemsFromAllDrives=true';
+    return request(url, token).then(function (res) { return res.json(); }).then(function (d) { return d.files || []; });
+  }
+
+  // Файлы папки и подпапок (два уровня хватает: «Актуальные прайсы / поставщик»); у каждого — folder, где он лежит.
+  // Любая из папок не прочиталась — ошибка: без неё помощник выбросил бы из кеша действующие цены
+  function listTree(id, path, depth, token) {
+    var fail = function (e) {
+      if (e && e.status !== 401 && !e.folder) { e.message = 'папка «' + path + '»: ' + e.message; e.folder = path; }
+      throw e;
+    };
+    return Promise.all([list(id, token), depth ? subfolders(id, token) : []]).catch(fail).then(function (got) {
+      var files = got[0].map(function (f) { f.folder = path; return f; });
+      var subs = got[1].filter(function (s) { return !ARCHIVE_NAME.test(s.name); });
+      return Promise.all(subs.map(function (s) { return listTree(s.id, path + ' / ' + String(s.name).trim(), depth - 1, token); }))
+        .then(function (lists) { return lists.reduce(function (a, b) { return a.concat(b); }, files); });
+    });
+  }
+
+  /** Общая папка + папки по поставщикам (extra: [{ id, name }] из extraFolders) → Promise<список без дублей> */
+  function listFolders(folderId, extra, token) {
+    var folders = extra || [];
+    var main = list(folderId, token);
+    if (!folders.length) return main;
+    return Promise.all([main].concat(folders.map(function (f) { return listTree(f.id, f.name, 2, token); }))).then(function (got) {
+      got[0].forEach(function (f) { f.folder = 'общая папка'; });
+      return root.SourcesCore.mergeFolders(got[0], got.slice(1).reduce(function (a, b) { return a.concat(b); }, []));
+    });
+  }
+
   /** Содержимое файла → Promise<Uint8Array>; exportXlsx — таблица Google, выгрузить как .xlsx */
   function download(id, token, exportXlsx) {
     var url = API + '/' + encodeURIComponent(id) +
@@ -139,11 +175,11 @@
       .then(function (d) { var u = d && d.user || {}; return { name: u.displayName || '', email: u.emailAddress || '' }; });
   }
 
-  /** Общая папка + архив прайсов МС (archiveId из mcArchiveFolderId; null — только папка) → Promise<список SourcesCore.withMcArchive>.
+  /** Общая папка, папки по поставщикам (extra) и архив прайсов МС (archiveId из mcArchiveFolderId; null — без архива) → Promise<список SourcesCore.withMcArchive>.
       Архив не прочитался (нет доступа, папку удалили) — список папки как есть, причина в поле archiveError массива: обновление
       источников из-за архива не останавливается. Вход устарел — ошибка, как у list */
-  function listSources(folderId, archiveId, token) {
-    var main = list(folderId, token);
+  function listSources(folderId, archiveId, token, extra) {
+    var main = listFolders(folderId, extra, token);
     var arch = archiveId ? list(archiveId, token).catch(function (e) {
       if (e && e.status === 401) throw e;
       return { error: e && e.message || 'ошибка' };
@@ -156,7 +192,7 @@
     });
   }
 
-  var api = { SCOPE: SCOPE, FILE_SCOPE: FILE_SCOPE, scopeFor: scopeFor, signIn: signIn, list: list, listSources: listSources, download: download, upload: upload, me: me };
+  var api = { SCOPE: SCOPE, FILE_SCOPE: FILE_SCOPE, scopeFor: scopeFor, signIn: signIn, list: list, listFolders: listFolders, listSources: listSources, download: download, upload: upload, me: me };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Drive = api;
 })(typeof window !== 'undefined' ? window : globalThis);

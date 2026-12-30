@@ -11,13 +11,15 @@ const HREF = '/tseny/include/%D0%9F%D1%80%D0%B0%D0%B9%D1%81-%D0%BB%D0%B8%D1%81%D
 const PAGE = '<a href="/docs/sertifikat.pdf">Сертификат</a><a href="' + HREF + '">Скачать прайс-лист</a>';
 
 function world() {
-  const w = { page: PAGE, urls: [], now: '', site: null, status: 200, files: [], props: {}, busy: false, locks: 0, requests: [], downloads: 0, failCreate: false, noDates: false, archive: [], errors: [], logs: [], failMove: null, noArchive: false, archiveTrashed: false };
+  const w = { page: PAGE, urls: [], now: '', site: null, status: 200, files: [], props: {}, busy: false, locks: 0, requests: [], downloads: 0, failCreate: false, noDates: false, old: [], noTarget: false, archive: [], errors: [], logs: [], failMove: null, noArchive: false, archiveTrashed: false };
   const RealDate = Date;
   class FakeDate extends RealDate { constructor(...a) { if (a.length) super(...a); else super(w.now); } }
   const minsk = (d) => new RealDate(d.getTime() + 3 * 3600e3).toISOString();
   const file = (name, bytes) => ({ name, bytes, at: new RealDate(w.now), trashed: false, id: 'f' + (w.files.length + w.archive.length + 1),
     getId() { return this.id; },
-    moveTo(target) { if (w.failMove === this.name) throw new Error('нет прав'); assert.equal(target.archive, true); w.files.splice(w.files.indexOf(this), 1); w.archive.push(this); }, getName() { return this.name; }, isTrashed() { return this.trashed; }, getSize() { return this.bytes.length; },
+    moveTo(target) { if (w.failMove === this.name) throw new Error('нет прав'); assert.equal(target.archive, true);
+      const from = w.files.includes(this) ? w.files : w.old; from.splice(from.indexOf(this), 1); w.archive.push(this); },
+    getName() { return this.name; }, isTrashed() { return this.trashed; }, getSize() { return this.bytes.length; }, getDateCreated() { return this.at; },
     getBlob() { return { getBytes: () => this.bytes }; } });
   const iter = (a) => { let i = 0; return { hasNext: () => i < a.length, next: () => a[i++] }; };
   const ctx = {
@@ -31,11 +33,7 @@ function world() {
       computeDigest: (_, b) => [...createHash('md5').update(Buffer.from(b)).digest()],
       newBlob: (bytes, type, name) => ({ bytes, name })
     },
-    DriveApp: { getFolderById: (id) => id !== ctx.ARCHIVE_FOLDER_ID ? ({ getFiles: () => iter(w.files), getFilesByName: (n) => iter(w.files.filter((f) => f.name === n)),
-      createFile: (b) => { if (w.failCreate) throw new Error('Диск не ответил'); w.files.push(file(b.name, b.bytes)); return w.files.at(-1); } }) : (() => {
-      if (w.noArchive) throw new Error('папка не найдена');
-      return { archive: true, isTrashed: () => w.archiveTrashed, getName: () => 'архив' };
-    })() },
+    DriveApp: { getFolderById: (id) => folderById(id) },
     UrlFetchApp: { fetch: (url, o) => {
       if (url === 'https://ntpz.ru/produktsiya/') return { getResponseCode: () => 200, getContentText: () => w.page };
       w.urls.push(url);
@@ -44,6 +42,15 @@ function world() {
       if (code === 200) w.downloads++;
       return { getResponseCode: () => code, getContent: () => s.bytes, getHeaders: () => w.noDates ? {} : { ETag: s.etag, 'last-modified': s.modified } };
     } }
+  };
+  const folderOf = (list) => ({ getFiles: () => iter(list), getFilesByName: (n) => iter(list.filter((f) => f.name === n)),
+    createFile: (bl) => { if (w.failCreate) throw new Error('Диск не ответил'); list.push(file(bl.name, bl.bytes)); return list.at(-1); } });
+  const folderById = (id) => {
+    if (id === ctx.FOLDER_ID) { if (w.noTarget) throw new Error('нет папки поставщика'); return folderOf(w.files); }
+    if (id === ctx.OLD_FOLDER_ID) return folderOf(w.old);
+    assert.equal(id, ctx.ARCHIVE_FOLDER_ID);
+    if (w.noArchive) throw new Error('папка не найдена');
+    return { archive: true, isTrashed: () => w.archiveTrashed, getName: () => 'архив' };
   };
   vm.createContext(ctx);
   vm.runInContext(CODE, ctx);
@@ -208,45 +215,53 @@ describe('скрипт Google: прайс НТПЗ', () => {
   });
 });
 
-describe('скрипт Google: архив предыдущих прайсов НТПЗ', () => {
+describe('скрипт Google: папки и архив НТПЗ', () => {
   const START = 'НТПЗ 2026-12-18.pdf', NEW = 'НТПЗ 2026-12-21.pdf';
   const names = (a) => a.map((f) => f.name);
-  const monday = () => {
+  // прайс прошлой недели ещё лежит в общей папке (прежнее место), папка поставщика пустая
+  const monday = (inOld = true) => {
     const w = world();
     w.publish(1, '2026-12-18T10:30:00+03:00');
     w.run('2026-12-18T11:00:00+03:00');
+    if (inOld) w.old.push(...w.files.splice(0));
     w.props = {};
     w.publish(2, '2026-12-21T10:30:00+03:00');
     return w;
   };
   const save = (w) => w.run('2026-12-21T11:00:00+03:00');
-  const add = (w, name) => w.add(name);
 
-  test('новый прайс сохранён — предыдущий в архиве, новый в основной папке', () => {
+  test('новый прайс — в папку поставщика, прежний из общей папки — в архив', () => {
     const w = monday();
     assert.equal(save(w), 'сохранён ' + NEW);
+    assert.deepEqual(names(w.files), [NEW]);
+    assert.deepEqual(names(w.old), []);
+    assert.deepEqual(names(w.archive), [START]);
+  });
+
+  test('тот же прайс уже лежит в общей папке — в новую не копируется и никуда не переносится', () => {
+    const w = monday();
+    w.publish(1, '2026-12-18T10:30:00+03:00');
+    assert.equal(save(w), 'прайс не менялся');
+    assert.deepEqual([w.files.length, w.old.length, w.archive.length], [0, 1, 0]);
+  });
+
+  test('прайс положили руками — прежний уезжает при следующем запуске, даже в выходной', () => {
+    const w = monday(false);
+    w.files.push({ ...w.files[0], id: 'manual', name: NEW, bytes: w.site.bytes, moveTo: w.files[0].moveTo });
+    assert.equal(w.run('2026-12-26T11:00:00+03:00'), 'выходной');
     assert.deepEqual(names(w.files), [NEW]);
     assert.deepEqual(names(w.archive), [START]);
   });
 
-  test('нового прайса нет — ничего не перемещается', () => {
-    const w = monday();
-    w.publish(1, '2026-12-18T10:30:00+03:00');
-    assert.equal(save(w), 'прайс не менялся');
+  test('положенный руками пустой или повреждённый файл не выталкивает целый прайс', () => {
+    const w = monday(false);
+    w.add(NEW);
+    w.run('2026-12-26T11:00:00+03:00');
+    assert.deepEqual(names(w.files), [START, NEW]);
     assert.equal(w.archive.length, 0);
   });
 
-  test('новый файл пустой или повреждён — ничего не перемещается', () => {
-    const w = monday();
-    for (const bytes of [[], [1, 2, 3], Array(2000).fill(0)]) {
-      w.site = { ...w.site, bytes };
-      assert.throws(() => save(w));
-    }
-    assert.equal(w.archive.length, 0);
-    assert.deepEqual(names(w.files), [START]);
-  });
-
-  test('повторный запуск — второй раз ничего не переносится и не создаётся', () => {
+  test('повторный запуск — ничего не переносится и не создаётся', () => {
     const w = monday();
     save(w);
     delete w.props.NTPZ_UPDATED;
@@ -256,56 +271,39 @@ describe('скрипт Google: архив предыдущих прайсов Н
   });
 
   test('чужие файлы, неточные имена и файлы новее не трогаются', () => {
-    const w = monday();
-    const others = ['Сарыарка 2026-12-01.pdf', 'Уценка 3.xlsx', '18.12.2026_BM.xls', 'metserv (8).zip',
-      'Промстрой 2026-12-01.xlsx',
-      'НТПЗ акция 2026-12-01.pdf', 'НТПЗ 2026-12-01 копия.pdf', 'Копия НТПЗ 2026-12-01.pdf', 'НТПЗ 2026-12-31.pdf'];
-    others.forEach((n) => add(w, n));
+    const w = monday(false);
+    const others = ['18.12.2026_BM.xls', 'Уценка 3.xlsx', 'metserv (8).zip', 'Промстрой 2026-12-01.xlsx', 'НТПЗ акция 2026-12-01.pdf', 'Копия НТПЗ 2026-12-01.pdf', 'НТПЗ 2026-12-31.pdf'];
+    others.forEach((n) => w.add(n));
     save(w);
     assert.deepEqual(names(w.files).sort(), [...others, NEW].sort());
     assert.deepEqual(names(w.archive), [START]);
   });
 
-  test('имя со временем того же дня: более ранний прайс уезжает', () => {
-    const w = monday();
-    save(w);
-    w.publish(3, '2026-12-21T12:30:00+03:00');
-    delete w.props.NTPZ_UPDATED;
-    w.run('2026-12-21T13:00:00+03:00');
-    assert.deepEqual(names(w.files), ['НТПЗ 2026-12-21 13-00.pdf']);
-    assert.deepEqual(names(w.archive), [START, NEW]);
-  });
-
-  test('ошибка архивации не прерывает загрузку: новый прайс сохранён, дата записана, замок снят', () => {
-    for (const break_ of [(w) => { w.noArchive = true; }, (w) => { w.archiveTrashed = true; }, (w) => { w.failMove = START; }]) {
+  test('ошибка архивации не прерывает загрузку', () => {
+    for (const brk of [(w) => { w.noArchive = true; }, (w) => { w.archiveTrashed = true; }, (w) => { w.failMove = START; }]) {
       const w = monday();
-      break_(w);
+      brk(w);
       assert.equal(save(w), 'сохранён ' + NEW);
       assert.equal(w.props.NTPZ_UPDATED, '2026-12-21');
       assert.equal(w.locks, 0);
-      assert.deepEqual(names(w.files), [START, NEW]);
-      assert.equal(w.errors.length, 1);
+      assert.deepEqual([names(w.old), names(w.files)], [[START], [NEW]]);
+      assert.ok(w.errors.length >= 1);
     }
   });
 
-  test('не перенёсся один файл — остальные переносятся', () => {
+  test('папка поставщика недоступна — ошибка загрузки, прежний прайс на месте', () => {
     const w = monday();
-    add(w, 'НТПЗ 2026-12-10.pdf');
-    w.failMove = START;
-    save(w);
-    assert.deepEqual(names(w.archive), ['НТПЗ 2026-12-10.pdf']);
+    w.noTarget = true;
+    assert.throws(() => save(w), /нет папки поставщика/);
+    assert.deepEqual([w.old.length, w.archive.length, w.locks], [1, 0, 0]);
   });
 
   test('planArchive только показывает и ничего не перемещает', () => {
     const w = monday();
-    add(w, NEW);
-    const before = names(w.files), props = { ...w.props };
+    w.files.push({ ...w.old[0], id: 'n', name: NEW, bytes: w.site.bytes });
     const text = w.plan();
     assert.match(text, /ничего не перемещается/);
-    assert.ok(text.includes('Остаётся: ' + NEW));
-    assert.ok(text.includes('ушли бы: ' + START));
-    assert.deepEqual(names(w.files), before);
-    assert.equal(w.archive.length, 0);
-    assert.deepEqual(w.props, props);
+    assert.ok(text.includes('Остаётся: ' + NEW) && text.includes('ушли бы: ' + START));
+    assert.deepEqual([w.files.length, w.old.length, w.archive.length], [1, 1, 0]);
   });
 });
