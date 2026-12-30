@@ -8,7 +8,9 @@
    - сайт не ответил, ссылки нет, файл не PDF или скачался не целиком — ошибка: дата не пишется, через час новая попытка,
      Google пришлёт письмо «сбой выполнения триггера»;
    - такой же файл уже есть в папке (под любым именем) — второй не создаёт;
-   - прайс изменился — кладёт его в папку как «НТПЗ ГГГГ-ММ-ДД.pdf». Старые файлы не удаляет — это история цен. */
+   - прайс изменился — кладёт его в папку как «НТПЗ ГГГГ-ММ-ДД.pdf». Старые файлы не удаляет — это история цен.
+   После сохранения нового прайса предыдущие переносит в «Старые прайсы / НТПЗ» (помощник подпапки не читает).
+   Не перенеслось — запись в журнале, загрузка прайса от этого не зависит. planArchive() — только посмотреть. */
 
 var SITE = 'https://ntpz.ru';
 var PAGE_URL = SITE + '/produktsiya/'; // здесь ссылка «Скачать прайс-лист»
@@ -71,6 +73,7 @@ function updateNtpz() {
   // Только после успешной записи файла: при ошибке выше даты нет, и через час будет новая попытка.
   // Пишем день выкладки прайса, а не день запуска: вечерний прайс, забранный после полуночи, не должен закрыть новый день
   props.setProperties({ NTPZ_UPDATED: publishedDay(resp) || today, NTPZ_FILE: file.getId(), NTPZ_ETAG: newEtag });
+  archiveOld(folder, file);
   return 'сохранён ' + name;
 }
 
@@ -126,6 +129,64 @@ function md5(bytes) {
   return Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, bytes).map(function (b) {
     return ('0' + (b & 0xff).toString(16)).slice(-2);
   }).join('');
+}
+
+// ---------- архив предыдущих прайсов ----------
+
+var ARCHIVE_FOLDER_ID = '11YmFMjVDSAUUXqhuLrXmDfg_pk-SLQqM'; // «Старые прайсы / НТПЗ»
+var PRICE_NAME = /^НТПЗ (\d{4}-\d{2}-\d{2}( \d{2}-\d{2})?)\.pdf$/; // только файлы, названные этим скриптом
+
+// Дата (и время, если было) из имени — по ней видно, какой прайс старше; чужой файл — null
+function priceKey(file) {
+  var m = PRICE_NAME.exec(file.getName());
+  return m ? m[1] : null;
+}
+
+// Прайсы этого поставщика в основной папке (без корзины)
+function pricesIn(folder) {
+  var it = folder.getFiles(), out = [];
+  while (it.hasNext()) {
+    var f = it.next();
+    if (!f.isTrashed() && priceKey(f)) out.push(f);
+  }
+  return out;
+}
+
+function olderThan(folder, keep) {
+  var key = priceKey(keep);
+  return pricesIn(folder).filter(function (f) { return f.getId() !== keep.getId() && priceKey(f) < key; });
+}
+
+function archiveFolder() {
+  var target = DriveApp.getFolderById(ARCHIVE_FOLDER_ID);
+  if (target.isTrashed()) throw new Error('папка архива в корзине');
+  return target;
+}
+
+// Только перемещение. Ошибки не выбрасываются: новый прайс уже сохранён, а непереехавший файл уйдёт со следующим
+function archiveOld(folder, keep) {
+  try {
+    var target = archiveFolder();
+    olderThan(folder, keep).forEach(function (f) {
+      try {
+        f.moveTo(target);
+        console.log('в архив: ' + f.getName());
+      } catch (e) {
+        console.error('не перенесён в архив ' + f.getName() + ': ' + e.message);
+      }
+    });
+  } catch (e) {
+    console.error('архивация не удалась: ' + e.message);
+  }
+}
+
+/** Предварительная проверка: только пишет в журнал, что ушло бы в архив. Ничего не перемещает. */
+function planArchive() {
+  var folder = DriveApp.getFolderById(FOLDER_ID), target = archiveFolder();
+  var keep = pricesIn(folder).sort(function (a, b) { return priceKey(a) < priceKey(b) ? 1 : -1; })[0];
+  if (!keep) return report('ПРОВЕРКА: в основной папке нет прайса с именем «НТПЗ ГГГГ-ММ-ДД.pdf»');
+  var names = olderThan(folder, keep).map(function (f) { return f.getName(); });
+  return report('ПРОВЕРКА, ничего не перемещается. Остаётся: ' + keep.getName() + '. В папку «' + target.getName() + '» ушли бы: ' + (names.join(', ') || 'нет таких файлов'));
 }
 
 /** Запустить один раз: ставит запуск fetchNtpz раз в час (свой старый убирает). */
