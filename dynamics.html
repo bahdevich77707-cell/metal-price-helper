@@ -147,10 +147,10 @@ footer { padding: 24px 20px 48px; }
 <script src="saryarka-core.js?v=790d93c6b3"></script>
 <script src="mechel-core.js?v=0ca163876d"></script>
 <script src="butb-core.js?v=7c7d3d4445"></script>
-<script src="sources-core.js?v=793d1e1901"></script>
+<script src="sources-core.js?v=6b3d6e55ec"></script>
 <script src="sources-store.js?v=05fc7305b3"></script>
 <script src="drive.js?v=1d43649ce6"></script>
-<script src="dynamics-core.js?v=f75ae44b96"></script>
+<script src="dynamics-core.js?v=ce4abb6bdd"></script>
 <script>
 (function () {
   'use strict';
@@ -188,6 +188,7 @@ footer { padding: 24px 20px 48px; }
     var items = g.items.filter(function (x) { return !onlyChanged || x.diff !== 0; });
     var rows = items.map(function (x) {
       return '<tr><td>' + esc(x.text.replace(/^[^:]*:\s*/, '')) + (x.special ? ' <span class="tag">' + esc(x.special) + ', не в индексе</span>' : '') +
+        (x.typo ? ' <span class="tag bad">похоже на опечатку в прайсе, не в индексе</span>' : '') +
         (x.rows ? ' <span class="tag">цена от · строк ' + x.rows[0] + ' → ' + x.rows[1] + '</span>' : '') + '</td>' +
         '<td>' + esc(x.grade || '') + '</td><td class="num">' + fmt(x.old, 0) + '</td><td class="num">' + fmt(x.new, 0) + '</td>' +
         '<td class="num">' + rub(x.diff) + '</td><td class="num">' + pctHtml(x.pct) + '</td></tr>';
@@ -266,7 +267,8 @@ footer { padding: 24px 20px 48px; }
       return;
     }
     var r = D.compare(itemsOf(pOld), itemsOf(pNew)), only = $('dyn-changed').checked;
-    $('dyn-total').innerHTML = 'Рынок в целом с ' + dateText(pOld.date) + ' по ' + dateText(pNew.date) + ': ' + pctHtml(r.total);
+    $('dyn-total').innerHTML = 'Рынок в целом с ' + dateText(pOld.date) + ' по ' + dateText(pNew.date) + ': ' + pctHtml(r.total) +
+      (r.typos ? '<br><span class="bad">Похоже на опечатки в прайсе: ' + r.typos + ' поз. (изменение больше чем в 2 раза) — в индекс не входят, в группах помечены.</span>' : '');
     var by = function (xs, s) { return xs.filter(function (x) { return x.section === s; }); };
     $('dyn-groups').innerHTML = '<div class="ghead"><span>Группа</span><span class="num">Позиций</span><span class="num">Индекс</span><span class="num ud">Выросло / упало</span></div>' +
       r.groups.map(function (g) { return groupHtml(g, by(r.appeared, g.section), by(r.gone, g.section), only); }).join('');

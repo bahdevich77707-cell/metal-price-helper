@@ -103,7 +103,7 @@ describe('compare: индекс групп и позиции', () => {
   });
 
   test('пустые прайсы', () => {
-    assert.deepEqual(D.compare([], []), { groups: [], total: null, appeared: [], gone: [] });
+    assert.deepEqual(D.compare([], []), { groups: [], total: null, appeared: [], gone: [], typos: 0 });
   });
 });
 
@@ -167,7 +167,7 @@ describe('settleTrend и trim: тренд за всю историю без по
     const r = D.settleTrend(a);
     assert.deepEqual(totals(r), [['2026-01-11', 2], ['2026-01-12', 0]]);
     assert.deepEqual(r.need, []);
-    assert.deepEqual(a.f2.trend, { prev: '2026-01-10', prevFile: 'f1', total: a.f2.trend.total });
+    assert.deepEqual(a.f2.trend, { prev: '2026-01-10', prevFile: 'f1', total: a.f2.trend.total, rules: 2 });
     a.f2.items = null; a.f2.light = true; // позиций уже нет — итог берётся сохранённый
     assert.deepEqual(totals(D.settleTrend(a)), [['2026-01-11', 2], ['2026-01-12', 0]]);
   });

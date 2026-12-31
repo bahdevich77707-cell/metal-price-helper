@@ -7,7 +7,7 @@
 <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
 <link rel="icon" type="image/svg+xml" href="favicon.svg">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<meta name="app-version" content="d5a01f1ae2">
+<meta name="app-version" content="6334798eff">
 <script src="theme.js?v=b18e2e3c6f"></script>
 <title>Помощник менеджера: вход в РБ — БелСтальИмпорт</title>
 <style>
@@ -581,9 +581,9 @@ footer { padding: 24px 0 40px; }
 <script src="ntpz-core.js?v=2d726cf79c"></script>
 <script src="saryarka-core.js?v=790d93c6b3"></script>
 <script src="mechel-core.js?v=0ca163876d"></script>
-<script src="match-core.js?v=96a24ec08c"></script>
+<script src="match-core.js?v=b886da361d"></script>
 <script src="butb-core.js?v=7c7d3d4445"></script>
-<script src="sources-core.js?v=793d1e1901"></script>
+<script src="sources-core.js?v=6b3d6e55ec"></script>
 <script src="sources-store.js?v=05fc7305b3"></script>
 <script src="drive.js?v=1d43649ce6"></script>
 <script src="helper-core.js?v=1efd4625a4"></script>
@@ -595,7 +595,7 @@ footer { padding: 24px 0 40px; }
 <script src="offer-scan.js?v=2b473520c9"></script>
 <script src="variants-core.js?v=59adc3f10a"></script>
 <script src="deals-core.js?v=44ec1f150e"></script>
-<script src="catalog-core.js?v=d2bfc082da"></script>
+<script src="catalog-core.js?v=11b3bba8b1"></script>
 <script src="history-core.js?v=ebdca9ebce"></script>
 <script src="quote-core.js?v=b82aa5e61a"></script>
 <script>
@@ -1971,7 +1971,7 @@ footer { padding: 24px 0 40px; }
     var more = [who], entry;
     if (x.mc) {
       // Строка прайса МС (вида нет в СП): вход по той же формуле — цена / 1,22 × курс + доставка
-      var e = catalogFor.rate && x.price !== null ? H.entryByn(x.price, catalogFor.rate, S) : null;
+      var e = catalogFor.rate && x.price !== null && !x.typoUsual ? H.entryByn(x.price, catalogFor.rate, S) : null;
       entry = e === null ? null : e * (1 + (S.dealsDeliveryPct || 0) / 100);
     } else {
       entry = d.entryOffer;
@@ -1991,6 +1991,7 @@ footer { padding: 24px 0 40px; }
       (x.special ? ' <span class="muted">· ' + esc(x.special) + '</span>' : '') +
       (x.tons === null ? (x.stockText ? ' <span class="cat-tons">· ' + esc(x.stockText) + '</span>' : '') : ' <span class="cat-tons">· ' + fmt(x.tons, 3) + ' т</span>') +
       '<span class="cat-price">' + price + '</span>' +
+      (x.typoUsual ? ' <span class="bad">похоже на опечатку в прайсе МС (рядом около ' + fmt(x.typoUsual, 0) + ' ₽/т) — уточните у МС</span>' : '') +
       // Вход в РБ — на виду, рядом с ценой (Андрей 2026-12-19)
       (entry === null || entry === undefined ? '' : x.kgM2 ? '<span class="cat-entry">вход ' + fmt(entry * x.kgM2 / 1000, 2) + ' BYN/м²</span>' : '<span class="cat-entry">вход ' + money0(entry) + ' BYN/т</span>') +
       takeControl(x, t) + '</div>' +

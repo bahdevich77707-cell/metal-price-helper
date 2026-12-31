@@ -285,6 +285,35 @@
   function fileUrlOf(id) { return 'https://drive.google.com/open?id=' + encodeURIComponent(id); }
 
   /** Позиции файла → копии с source и fileIdx (номер позиции в файле: вместе с source.fileId — стабильный id варианта) */
+  // Опечатка в прайсе МС (Андрей 2026-12-30: в прайсе от 29.12 «ДУ 40 черн 4» стоил 518 090 вместо ~50 тыс.). Сравниваем со строками
+  // того же названия и размера (раздел и строка прайса без последней колонки): на пяти настоящих прайсах честный разброс там до 2,07 раза,
+  // опечатка — 10 раз. Строк меньше трёх — с разделом, порог грубее (там разные марки и стенки, честно бывает до 5 раз). Неконд и сетка не в счёт
+  var TYPO_SAME = 4, TYPO_SECTION = 8;
+  function median(a) {
+    var s = a.slice().sort(function (x, y) { return x - y; }), n = s.length;
+    return n % 2 ? s[(n - 1) / 2] : (s[n / 2 - 1] + s[n / 2]) / 2;
+  }
+
+  /** Позиции прайса МС: у похожей на опечатку цены — typoUsual (обычная цена соседних строк). Меняет и возвращает те же объекты */
+  function markTypos(items) {
+    var same = {}, sections = {};
+    var usable = function (x) { return !x.special && x.kind !== 'mesh' && typeof x.price === 'number'; };
+    var sameKey = function (x) { return [x.section, x.metal, x.unit, String(x.text).replace(/\s+\S+$/, '')].join('\u0001'); };
+    var sectionKey = function (x) { return [x.section, x.metal, x.unit].join('\u0001'); };
+    items.filter(usable).forEach(function (x) {
+      (same[sameKey(x)] = same[sameKey(x)] || []).push(x.price);
+      (sections[sectionKey(x)] = sections[sectionKey(x)] || []).push(x.price);
+    });
+    items.filter(usable).forEach(function (x) {
+      var group = same[sameKey(x)], limit = TYPO_SAME;
+      if (group.length < 3) { group = sections[sectionKey(x)]; limit = TYPO_SECTION; }
+      if (group.length < 3) return;
+      var usual = median(group);
+      if (x.price > usual * limit || x.price * limit < usual) x.typoUsual = Math.round(usual);
+    });
+    return items;
+  }
+
   function withSource(items, source) {
     return items.map(function (it, i) {
       var copy = {};
@@ -380,8 +409,8 @@
     });
     mcEntries.forEach(function (e) {
       if (e === win) {
-        out.mc = out.mc.concat(withSource(e.items, { type: 'mc', label: e.row.label, date: e.row.date, stale: e.row.stale,
-          fileId: e.row.id, fileName: e.row.name, fileUrl: fileUrlOf(e.row.id) }));
+        out.mc = out.mc.concat(markTypos(withSource(e.items, { type: 'mc', label: e.row.label, date: e.row.date, stale: e.row.stale,
+          fileId: e.row.id, fileName: e.row.name, fileUrl: fileUrlOf(e.row.id) })));
         if (e.row.stale) e.row.note = 'старый прайс';
         // Файл скачан позже, чем дата прайса внутри: Металл Сервис не выложил новый — менеджер не должен принять 21.12 за ошибку
         else if (e.row.date && dayOf(e.modified) > e.row.date) e.row.note = 'прайс МС от ' + e.row.date.split('-').reverse().slice(0, 2).join('.') + ': новее на сайте МС пока нет';
@@ -487,7 +516,7 @@
     return { count: n, warning: n ? 'Файлы цен разобраны прежней версией помощника (' + n + ' ' + word + ') — нажмите «Войти через Google и обновить», иначе позиции из них могут не находиться или считаться неверно' : null };
   }
 
-  var api = { MC_VERSION: MC_VERSION, withMcArchive: withMcArchive, mergeFolders: mergeFolders, plan: plan, planArchive: planArchive, parseFile: parseFile, summary: summary, freshness: freshness, outdated: outdated, PARSER_VERSION: PARSER_VERSION, NOT_PARSED: NOT_PARSED };
+  var api = { markTypos: markTypos, MC_VERSION: MC_VERSION, withMcArchive: withMcArchive, mergeFolders: mergeFolders, plan: plan, planArchive: planArchive, parseFile: parseFile, summary: summary, freshness: freshness, outdated: outdated, PARSER_VERSION: PARSER_VERSION, NOT_PARSED: NOT_PARSED };
   if (isNode) module.exports = api;
   else root.SourcesCore = api;
 })(this);

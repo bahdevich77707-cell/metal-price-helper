@@ -415,6 +415,8 @@
     if (/^sheet-zinc/.test(w.base)) diffs = diffs.concat(coatingDiffs(want, item, offer, !!given));
     diffs = diffs.concat(tuDiffs(w.base, want, item, offer));
     if (item.special) diffs.push(item.special);
+    // Цена похожа на опечатку поставщика (SourcesCore.markTypos): сама в расчёт не идёт, взять может только менеджер
+    if (item.typoUsual) diffs.push('цена ' + spaced(item.price) + ' ₽/т похожа на опечатку в прайсе МС (рядом около ' + spaced(item.typoUsual) + ') — проверьте у МС');
     // «По запросу» (СП Мечела, 2026-12-24) — тот же товар, только цену назовёт поставщик: отличием не считаем, в расчёт её всё равно не взять
     if ((item.price === null || item.price === undefined) && !item.onRequest) diffs.push(item.priceNote || 'нет цены за тонну');
     return { level: diffs.length ? 'similar' : 'match', diffs: diffs, assumedGrade: out.assumedGrade, analog: out.analog || null,
@@ -583,6 +585,13 @@
     res.variants = collapseVariants(raw);
     res.similar = simOffer.sort(bySimPrice).concat(simMc.sort(bySimPrice));
     var hints = [];
+    // Только те, где кроме опечатки отличий нет: иначе это не та позиция, которую ищут
+    var typos = simMc.filter(function (s) { return s.item.typoUsual && s.diffs.length === 1; });
+    if (typos.length) {
+      var bad = typos[0].item;
+      hints.push('Похоже на опечатку в прайсе МС: «' + bad.text + '» — ' + spaced(bad.price) + ' ₽/т (рядом около ' + spaced(bad.typoUsual) + ')' +
+        (typos.length > 1 ? ', таких строк ' + typos.length : '') + '. В расчёт не взята — уточните цену у МС');
+    }
     var noCoating = res.similar.filter(function (s) { return s.diffs.indexOf(COATING_UNKNOWN) >= 0; });
     if (noCoating.length) hints.push(coatingHint(noCoating));
     if (assumed) hints.push(NO_GRADE_HINT + assumed);

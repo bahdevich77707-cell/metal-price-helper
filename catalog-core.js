@@ -42,7 +42,9 @@
       line: [x.name || x.text || '', x.grade || '', x.meshClass || ''].join(' ').trim(),
       // Сетка (Андрей, 2026-12-22): цена в прайсе за м², в заявку идёт в м²; price остаётся ₽/т по массе 1 м² — по нему считается вход
       unit: x.kind === 'mesh' ? 'м²' : 'т', priceM2: x.priceM2 || null, kgM2: x.kgM2 || null, width: x.width || null,
-      variantId: s.fileId && x.fileIdx !== undefined ? s.fileId + ':' + x.fileIdx : null,
+      // Похожа на опечатку в прайсе МС — без «В заявку»
+      typoUsual: x.typoUsual || null,
+      variantId: !x.typoUsual && s.fileId && x.fileIdx !== undefined ? s.fileId + ':' + x.fileIdx : null,
       // idx — номер позиции в offers (или в mc у строк МС): по нему страница берёт вход и цену МС из DealsCore
       idx: local ? 'L' + i : i, mc: !!mc, supplier: s.label || (mc ? 'Прайс МС' : 'СП'), date: s.date || null, expired: !!s.expired,
       fileUrl: s.fileUrl || null, fileName: s.fileName || null, nums: numsOf(sizeOf(x)) };
@@ -77,7 +79,7 @@
       return want.every(function (n) { return have.indexOf(n) >= 0; });
     }).map(function (p) { return rowOf(p.x, p.i, fromMc, p.local); }).sort(function (a, b) {
       // У цен МС неконд и уценка — в конце своего размера: иначе первой стоит самая дешёвая некондиция
-      return cmpNums(a.nums, b.nums) || (fromMc ? !!a.special - !!b.special : 0) || (a.price === null) - (b.price === null) || (a.price || 0) - (b.price || 0);
+      return cmpNums(a.nums, b.nums) || (fromMc ? !!(a.special || a.typoUsual) - !!(b.special || b.typoUsual) : 0) || (a.price === null) - (b.price === null) || (a.price || 0) - (b.price || 0);
     });
     rows.forEach(function (r) { delete r.nums; });
     return { kinds: kinds, kind: kind, from: fromMc ? 'mc' : 'offer', rows: rows };

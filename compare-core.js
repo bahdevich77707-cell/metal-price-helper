@@ -53,7 +53,7 @@
     var kind = KINDS.filter(function (k) { return k.id === opts.kind; })[0] || KINDS[0], by = {};
     var add = 1 + (cfg.dealsDeliveryPct || 0) / 100;
     [].concat(sources.mc || [], sources.ntpz || [], sources.market || []).forEach(function (item) {
-      if (item.kind !== kind.kind || (item.variant || null) !== kind.variant || item.special || (item.metal || 'steel') !== 'steel') return;
+      if (item.kind !== kind.kind || (item.variant || null) !== kind.variant || item.special || item.typoUsual || (item.metal || 'steel') !== 'steel') return;
       if (typeof item.price !== 'number' || /-zinc/.test(item.key)) return;
       if (kind.prefix && String(item.key).indexOf(kind.prefix) !== 0) return;
       var base = kind.whole ? item.key : Match.bucketOf(item.key), g = gradeOf(item), id = base + '|' + g.group, who = supplierOf(item);

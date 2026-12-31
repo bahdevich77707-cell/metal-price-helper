@@ -72,10 +72,14 @@
   function byAbs(f) { return function (a, b) { return Math.abs(f(b)) - Math.abs(f(a)); }; }
   function brief(x) { return { section: x.section, text: x.text, grade: x.grade, price: x.price }; }
 
-  /** Старый и новый прайс → { groups, total, appeared, gone } */
+  // Изменение больше чем в TYPO_CHANGE раз — опечатка в одном из прайсов (между пятью прайсами декабря 2026 честных таких не было):
+  // позиция видна с пометкой, в индекс и «выросло / упало» не входит. RULES — номер правила для сохранённых итогов тренда
+  var TYPO_CHANGE = 2, RULES = 2;
+
+  /** Старый и новый прайс → { groups, total, appeared, gone, typos } */
   function compare(oldItems, newItems) {
     var olds = bucket(oldItems || []), news = bucket(newItems || []);
-    var groups = {}, groupOrder = [], appeared = [], gone = [];
+    var groups = {}, groupOrder = [], appeared = [], gone = [], typos = 0;
     function group(section) {
       if (!groups[section]) {
         groups[section] = { section: section, label: label(section), index: null, count: 0, up: 0, down: 0, same: 0,
@@ -96,6 +100,7 @@
         if (p[2]) row.rows = p[2];
         g.items.push(row);
         if (x.special) return;
+        if (was && (x.price > was * TYPO_CHANGE || x.price * TYPO_CHANGE < was)) { row.typo = true; typos++; return; }
         g.pcts.push(pct);
         g.count++;
         if (diff > 0) g.up++; else if (diff < 0) g.down++; else g.same++;
@@ -117,7 +122,7 @@
       return Math.abs(b.index) - Math.abs(a.index);
     });
     var total = mean(list.filter(function (g) { return g.index !== null; }).map(function (g) { return g.index; }));
-    return { groups: list, total: total, appeared: appeared, gone: gone };
+    return { groups: list, total: total, appeared: appeared, gone: gone, typos: typos };
   }
 
   /** Прайсы по дате → [{ date, total }] — общий индекс каждого прайса к предыдущему */
@@ -139,8 +144,10 @@
     var list = prices(archive), need = {}, points = [];
     for (var i = 1; i < list.length; i++) {
       var a = list[i - 1], b = list[i], rec = archive[b.fileId], t = rec.trend;
-      if (!(t && t.prevFile === a.fileId && t.prev === a.date)) {
-        if (a.items && b.items) rec.trend = t = { prev: a.date, prevFile: a.fileId, total: compare(a.items, b.items).total };
+      var paired = t && t.prevFile === a.fileId && t.prev === a.date;
+      // Итог по прежнему правилу пересчитываем, пока позиции обоих прайсов на месте; нет их — остаётся прежний
+      if (!paired || (t.rules !== RULES && a.items && b.items)) {
+        if (a.items && b.items) rec.trend = t = { prev: a.date, prevFile: a.fileId, total: compare(a.items, b.items).total, rules: RULES };
         else {
           if (!a.items) need[a.fileId] = true;
           if (!b.items) need[b.fileId] = true;
