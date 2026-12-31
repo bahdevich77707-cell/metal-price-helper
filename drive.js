@@ -128,7 +128,14 @@
     var folders = extra || [];
     var main = list(folderId, token);
     if (!folders.length) return main;
-    return Promise.all([main].concat(folders.map(function (f) { return listTree(f.id, f.name, 2, token); }))).then(function (got) {
+    // Папка биржевых торгов (exchange: true) — без подпапок, её файлы помечены: биржа читается только из неё
+    var one = function (f) {
+      return listTree(f.id, f.name, f.exchange ? 0 : 2, token).then(function (got) {
+        if (f.exchange) got.forEach(function (x) { x.exchange = true; });
+        return got;
+      });
+    };
+    return Promise.all([main].concat(folders.map(one))).then(function (got) {
       got[0].forEach(function (f) { f.folder = 'общая папка'; });
       return root.SourcesCore.mergeFolders(got[0], got.slice(1).reduce(function (a, b) { return a.concat(b); }, []));
     });
@@ -159,7 +166,7 @@
       .then(function (res) {
         if (res.ok) return res.json();
         var why = res.status === 401 ? 'вход устарел — войдите снова'
-          : res.status === 403 ? 'нет права класть файлы в общую папку — нужна роль «Редактор» у папки (попросите Андрея)'
+          : res.status === 403 ? 'нет права класть файлы в папку «БИРЖЕВЫЕ ТОРГИ» — нужна роль «Редактор» у папки (попросите Андрея)'
           : res.status === 404 ? 'Google не дал положить файл в папку с узким разрешением на загрузку. Андрею: в helper-settings.js driveUploadScope — полный drive и тот же доступ в Google Cloud (docs/butb-setup.md)'
           : 'ошибка Google Диска ' + res.status;
         var err = new Error(why);

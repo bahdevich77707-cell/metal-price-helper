@@ -90,7 +90,7 @@ async function samplesData(dir) {
   }
   // Кеш помощника из образцов — для control.html (тот же вид, что запись cache.v2 в IndexedDB)
   const control = { files: {}, syncedAt: new Date().toISOString() };
-  for (const [id, c] of Object.entries(cache)) control.files[id] = { name: c.name, modifiedTime: c.modifiedTime, createdTime: c.modifiedTime, parser: Sources.PARSER_VERSION, result: c.result };
+  for (const [id, c] of Object.entries(cache)) control.files[id] = { exchange: c.result.kind === 'exchange', name: c.name, modifiedTime: c.modifiedTime, createdTime: c.modifiedTime, parser: Sources.PARSER_VERSION, result: c.result };
   return { summary, archive, exchange, control };
 }
 

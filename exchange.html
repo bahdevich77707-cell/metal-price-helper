@@ -121,7 +121,7 @@ footer { padding: 24px 20px 48px; }
 <main class="container">
   <h1>Биржевая аналитика БУТБ</h1>
   <p class="muted">Белорусская универсальная товарная биржа, чёрные металлы, внутренний рынок. Цены — средневзвешенные по фактическим сделкам,
-    BYN за тонну без НДС. Это ориентир рынка: в расчёт помощника и в КП не идёт. Отчёты кладут в общую папку снабжения; старые не удаляйте — это история.</p>
+    BYN за тонну без НДС. Это ориентир рынка: в расчёт помощника и в КП не идёт. Отчёты кладут в папку «БИРЖЕВЫЕ ТОРГИ» на Диске; старые не удаляйте — это история.</p>
 
   <section class="card" aria-labelledby="ex-last">
     <div class="actions">
@@ -145,6 +145,7 @@ footer { padding: 24px 20px 48px; }
     <div class="seg" role="group" aria-label="Отчёт">
       <button type="button" data-type="bm" aria-pressed="true">Крупные партии · от 20 т<br><span class="small">котировка BM</span></button>
       <button type="button" data-type="results" aria-pressed="false">Мелкие партии · до 20 т<br><span class="small">итоги торгов</span></button>
+      <button type="button" data-type="dvp" aria-pressed="false" hidden>Поставка против платежа<br><span class="small">отдельные торги</span></button>
     </div>
     <div class="filters">
       <label for="f-date">Дата торгов</label> <select id="f-date"></select>
@@ -189,7 +190,7 @@ footer { padding: 24px 20px 48px; }
     <ol class="steps">
       <li>На сайте БУТБ скачайте два отчёта по чёрным металлам: <b>«Биржевая сводка BM»</b> (котировка, сделки от 20 т) и <b>«Итоги торгов черными металлами»</b> (сделки до 20 т).</li>
       <li>Выберите файлы ниже: страница проверит их — тип отчёта, дату торгов из файла, число позиций, ошибки.</li>
-      <li>Нажмите «Загрузить в папку» у проверенного файла. Первый раз Google спросит разрешение класть файлы на Диск — отметьте галочку. Загружать может тот, у кого у <a id="u-folder" href="#" target="_blank" rel="noopener">общей папки снабжения</a> роль «Редактор».</li>
+      <li>Нажмите «Загрузить в папку» у проверенного файла. Первый раз Google спросит разрешение класть файлы на Диск — отметьте галочку. Загружать может тот, у кого у <a id="u-folder" href="#" target="_blank" rel="noopener">папки «БИРЖЕВЫЕ ТОРГИ»</a> роль «Редактор».</li>
       <li>Файл появится в журнале и в аналитике сразу. Тот же отчёт второй раз не загружается; исправленный — заменяет прежний, прежний остаётся в журнале. Можно и по-старому: положить файл в папку на Диске и нажать «Войти через Google и обновить».</li>
     </ol>
     <h3><label for="u-file">Проверить и загрузить файл</label></h3>
@@ -200,15 +201,15 @@ footer { padding: 24px 20px 48px; }
     <div class="table-wrap" id="j-table"></div>
   </section>
 </main>
-<footer class="container muted">БелСтальИмпорт · внутренний пилот. Данные — отчёты БУТБ из общей папки; цены не выдумываются и не переносятся на дни без сделок.</footer>
+<footer class="container muted">БелСтальИмпорт · внутренний пилот. Данные — отчёты БУТБ из папки «БИРЖЕВЫЕ ТОРГИ»; цены не выдумываются и не переносятся на дни без сделок.</footer>
 
-<script src="helper-settings.js?v=82f696d814"></script>
+<script src="helper-settings.js?v=e64c14c82e"></script>
 <script src="xls-core.js?v=4ff6d0f51d"></script>
 <script src="zip-core.js?v=f4d66220a2"></script>
-<script src="butb-core.js?v=7c7d3d4445"></script>
-<script src="sources-core.js?v=6b3d6e55ec"></script>
+<script src="butb-core.js?v=78f266e02d"></script>
+<script src="sources-core.js?v=ba2c3d756a"></script>
 <script src="sources-store.js?v=05fc7305b3"></script>
-<script src="drive.js?v=1d43649ce6"></script>
+<script src="drive.js?v=3616add07e"></script>
 <script>
 (function () {
   'use strict';
@@ -222,14 +223,14 @@ footer { padding: 24px 20px 48px; }
   var weekday = function (iso) { return WEEK[new Date(iso + 'T12:00:00Z').getUTCDay()]; };
   var pad = function (n) { return (n < 10 ? '0' : '') + n; };
   var todayIso = function () { var d = new Date(); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); };
-  var TYPE_SHORT = { bm: 'от 20 т', results: 'до 20 т' };
+  var TYPE_SHORT = { bm: 'от 20 т', results: 'до 20 т', dvp: 'против платежа' };
   var SLOTS = 5, CHART_KEY = 'metal-price-helper.butb-chart.v1';
 
   // Архив биржевых отчётов — в IndexedDB этого браузера под своим ключом (SourcesStore.exchangeKey): { id: { name, modifiedTime,
   // createdTime, user, v, report | null, notReport } }. Помощник и динамика его не стирают
   var EX_KEY = Store.exchangeKey(S.driveFolderId), CACHE_KEY = Store.cacheKey(S.driveFolderId);
   var archive = {}, syncedAt = null, token = null, me = null, samples = !!window.__EXCHANGE;
-  var picked = { used: [], log: [] }, reports = [], dates = { bm: [], results: [], all: [] }, seriesMap = new Map();
+  var picked = { used: [], log: [] }, reports = [], dates = { bm: [], results: [], dvp: [], all: [] }, seriesMap = new Map();
   var ui = { tab: 'latest', type: 'bm', date: '', cat: '', grade: '', size: '', q: '', all: false, days: 30, picks: [] };
   try { var saved = JSON.parse(localStorage.getItem(CHART_KEY) || 'null'); if (saved) { ui.picks = saved.picks || []; ui.days = saved.days || 30; } } catch (e) { /* без памяти */ }
   var saveChart = function () { try { localStorage.setItem(CHART_KEY, JSON.stringify({ picks: ui.picks, days: ui.days })); } catch (e) { /* без памяти */ } };
@@ -248,7 +249,9 @@ footer { padding: 24px 20px 48px; }
 
   // ---------- Данные ----------
   function archiveChanged() {
-    var files = Object.keys(archive).filter(function (id) { return archive[id].report; }).map(function (id) {
+    // Только папка «БИРЖЕВЫЕ ТОРГИ»: разобранное раньше из других папок не показывается
+    var inFolder = function (a) { return samples || a.folder === S.exchangeFolderId; };
+    var files = Object.keys(archive).filter(function (id) { return archive[id].report && inFolder(archive[id]); }).map(function (id) {
       var a = archive[id];
       return { id: id, name: a.name, createdTime: a.createdTime || a.modifiedTime, modifiedTime: a.modifiedTime, user: a.user, report: a.report };
     });
@@ -266,11 +269,12 @@ footer { padding: 24px 20px 48px; }
   }
 
   function renderHeader() {
-    var last = dates.all[0];
+    // «Последние торги» — по обычным отчётам; «против платежа» один за день торгом не считается
+    var last = [dates.bm[0], dates.results[0]].filter(Boolean).sort().pop() || dates.all[0];
     $('ex-fresh').textContent = samples ? 'Отчёты из образцов' : SC.freshness(syncedAt, new Date().toISOString(), S, Object.keys(archive).length > 0).text || '';
     if (!last) {
       $('ex-last').innerHTML = 'Биржевых отчётов пока нет.';
-      $('ex-types').textContent = 'Положите отчёты БУТБ в общую папку и нажмите «Войти через Google и обновить» (вкладка «Загрузка и журнал»).';
+      $('ex-types').textContent = 'Положите отчёты БУТБ в папку «БИРЖЕВЫЕ ТОРГИ» и нажмите «Войти через Google и обновить» (вкладка «Загрузка и журнал»).';
       $('ex-stale').innerHTML = '';
       return;
     }
@@ -279,7 +283,7 @@ footer { padding: 24px 20px 48px; }
       (fresh ? ' <span class="tag-new">НОВОЕ</span> <span class="small">обновлённые биржевые торги</span>' : '');
     $('ex-types').textContent = ['bm', 'results'].map(function (t) {
       return (t === 'bm' ? 'Котировка BM (сделки от 20 т): ' : 'Итоги (сделки до 20 т): ') + (dates[t][0] ? ru(dates[t][0]) : 'нет');
-    }).join(' · ');
+    }).join(' · ') + (dates.dvp[0] ? ' · Поставка против платежа: ' + ru(dates.dvp[0]) : '');
     var gap = workdaysBetween(last, todayIso());
     $('ex-stale').innerHTML = gap > 0 ? '<p class="warnbox">Торгов новее ' + ru(last) + ' в папке нет (' + gap + ' раб. ' + (gap === 1 ? 'день' : 'дн.') +
       ' без отчётов). Цены выше — на ' + ru(last) + ', а не на сегодня. Если биржа уже опубликовала итоги — загрузите их.</p>' : '';
@@ -303,14 +307,15 @@ footer { padding: 24px 20px 48px; }
     if (x.prev) out += chgHtml(x.change, x.changePct, 'к ' + (far ? ru(x.prev.date) : ddmm(x.prev.date)) + (x.prevGap ? ', прошлой сделке' : ''));
     if (type === 'bm' && x.periodChangePct != null) out += '<div class="muted small">к ср. за месяц ' + (x.periodChangePct > 0 ? '+' : x.periodChangePct < 0 ? '−' : '') + fmt(Math.abs(x.periodChangePct), 1) + ' %</div>';
     else if (type === 'bm' && x.periodAvg == null) out += '<div class="muted small">за месяц сделок не было</div>';
-    if (type === 'results' && x.min != null && x.max != null && x.min !== x.max) out += '<div class="muted small">' + money(x.min) + '–' + money(x.max) + '</div>';
+    if (type !== 'bm' && x.min != null && x.max != null && x.min !== x.max) out += '<div class="muted small">' + money(x.min) + '–' + money(x.max) + '</div>';
     return '<td class="num">' + out + '</td>';
   }
 
   function renderLatest() {
     document.querySelectorAll('#p-latest .seg button').forEach(function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-type') === ui.type)); });
-    $('f-all-wrap').hidden = ui.type !== 'results';
-    var opts = { type: ui.type, date: ui.date || undefined, all: ui.type === 'results' && ui.all, category: ui.cat, grade: ui.grade, size: ui.size, query: ui.q };
+    document.querySelector('#p-latest .seg button[data-type="dvp"]').hidden = !dates.dvp.length;
+    $('f-all-wrap').hidden = ui.type === 'bm';
+    var opts = { type: ui.type, date: ui.date || undefined, all: ui.type !== 'bm' && ui.all, category: ui.cat, grade: ui.grade, size: ui.size, query: ui.q };
     var t = B.table(reports, opts);
     fillSelect($('f-date'), dates[ui.type].map(function (d) { return { value: d, text: ru(d) }; }), ui.date, dates[ui.type][0] ? 'последние (' + ru(dates[ui.type][0]) + ')' : '—');
     fillSelect($('f-cat'), t.categories, ui.cat, 'все');
@@ -327,12 +332,12 @@ footer { padding: 24px 20px 48px; }
     if (!t.rows.length) { $('l-table').innerHTML = '<p class="muted">Ничего не найдено — измените фильтры.</p>'; }
     else {
       var head = '<tr><th>Позиция</th>' + t.payments.map(function (p) { return '<th class="num">' + esc(p) + ', BYN/т</th>'; }).join('') +
-        (ui.type === 'results' ? '<th class="num">Объём</th><th class="num">Сделок</th>' : '') + '<th><span class="small">График</span></th></tr>';
+        (ui.type !== 'bm' ? '<th class="num">Объём</th><th class="num">Сделок</th>' : '') + '<th><span class="small">График</span></th></tr>';
       var body = t.rows.map(function (r) {
         var keys = t.payments.map(function (p) { return r.pay[p] && r.pay[p].key; }).filter(Boolean);
         return '<tr><td class="pos"><b>' + esc(posText(r)) + '</b><span class="muted small">' + esc(posMeta(r)) + '</span></td>' +
           t.payments.map(function (p) { return cellHtml(r.pay[p], ui.type); }).join('') +
-          (ui.type === 'results' ? '<td class="num">' + (r.volume != null ? fmt(r.volume, null) + ' ' + esc(r.unit) : '—') + '</td><td class="num">' + (r.deals != null ? r.deals : '—') + '</td>' : '') +
+          (ui.type !== 'bm' ? '<td class="num">' + (r.volume != null ? fmt(r.volume, null) + ' ' + esc(r.unit) : '—') + '</td><td class="num">' + (r.deals != null ? r.deals : '—') + '</td>' : '') +
           '<td><button class="rm" type="button" data-chart="' + esc(keys.join('\n')) + '" aria-label="График: ' + esc(posText(r)) + '">📈</button></td></tr>';
       }).join('');
       $('l-table').innerHTML = '<table><thead>' + head + '</thead><tbody>' + body + '</tbody></table>';
@@ -447,11 +452,11 @@ footer { padding: 24px 20px 48px; }
     if (!dates.all.length) { $('h-table').innerHTML = '<p class="muted">Торговых дней в истории пока нет.</p>'; return; }
     var by = {};
     reports.forEach(function (r) { by[r.date + '|' + r.type] = r; });
-    $('h-table').innerHTML = '<table><thead><tr><th>Дата торгов</th><th class="num">Котировка BM, позиций</th><th class="num">Итоги, позиций (чёрный прокат в т)</th><th></th></tr></thead><tbody>' +
+    $('h-table').innerHTML = '<table><thead><tr><th>Дата торгов</th><th class="num">Котировка BM, позиций</th><th class="num">Итоги, позиций (чёрный прокат в т)</th><th class="num">' + (dates.dvp.length ? 'Против платежа' : '') + '</th></tr></thead><tbody>' +
       dates.all.map(function (d) {
         var bm = by[d + '|bm'], rs = by[d + '|results'];
         var cell = function (r, t) { return r ? '<button class="rm" type="button" data-open="' + t + '|' + d + '">' + (t === 'bm' ? r.items.length : r.items.length + ' (' + r.items.filter(function (x) { return x.ferrous && x.perTon; }).length + ')') + ' →</button>' : '<span class="muted">нет отчёта</span>'; };
-        return '<tr><td>' + ru(d) + ' <span class="muted small">' + weekday(d) + '</span></td><td class="num">' + cell(bm, 'bm') + '</td><td class="num">' + cell(rs, 'results') + '</td><td></td></tr>';
+        return '<tr><td>' + ru(d) + ' <span class="muted small">' + weekday(d) + '</span></td><td class="num">' + cell(bm, 'bm') + '</td><td class="num">' + cell(rs, 'results') + '</td><td class="num">' + (by[d + '|dvp'] ? cell(by[d + '|dvp'], 'dvp') : '') + '</td></tr>';
       }).join('') + '</tbody></table>';
   }
 
@@ -531,7 +536,7 @@ footer { padding: 24px 20px 48px; }
     }).then(function () {
       if (verdictOf(x.r) === 'same') { x.skip = true; return; }
       msg.textContent = 'Загружаем в папку…';
-      return window.Drive.upload(S.driveFolderId, { name: x.file.name, bytes: x.bytes }, upToken.token);
+      return window.Drive.upload(S.exchangeFolderId, { name: x.file.name, bytes: x.bytes }, upToken.token);
     }).then(function () {
       if (x.skip) { x.skip = false; renderChecked(); return; }
       x.uploaded = true;
@@ -556,16 +561,16 @@ footer { padding: 24px 20px 48px; }
   function isExcelFile(f) { return f.exportXlsx || /\.xlsx?$/i.test(f.name); }
   function refresh() {
     status('Читаем папку…');
-    return Promise.all([window.Drive.list(S.driveFolderId, token), Store.load(CACHE_KEY)]).then(function (got) {
+    return Promise.all([window.Drive.list(S.exchangeFolderId, token), Store.load(CACHE_KEY)]).then(function (got) {
       var files = got[0].filter(isExcelFile), helper = got[1].files, present = {}, todo = [], done = 0, failed = [];
       files.forEach(function (f) {
         present[f.id] = true;
         var a = archive[f.id];
-        if (a && a.modifiedTime === f.modifiedTime && a.v === B.VERSION) { a.createdTime = f.createdTime; a.user = f.user; a.name = f.name; return; }
+        if (a && a.modifiedTime === f.modifiedTime && a.v === B.VERSION) { a.createdTime = f.createdTime; a.user = f.user; a.name = f.name; a.folder = S.exchangeFolderId; return; }
         var h = helper[f.id];
         // Файл уже разобран помощником (та же версия): биржевой — берём его разбор, другой (СП, прайс) — не качаем
         if (h && h.modifiedTime === f.modifiedTime && h.parser === SC.PARSER_VERSION && h.result && h.result.kind && h.result.kind !== 'skip') {
-          archive[f.id] = { name: f.name, modifiedTime: f.modifiedTime, createdTime: f.createdTime, user: f.user, v: B.VERSION,
+          archive[f.id] = { name: f.name, modifiedTime: f.modifiedTime, createdTime: f.createdTime, user: f.user, v: B.VERSION, folder: S.exchangeFolderId,
             report: h.result.kind === 'exchange' ? h.result.result : null, notReport: h.result.kind !== 'exchange' };
           return;
         }
@@ -578,7 +583,7 @@ footer { padding: 24px 20px 48px; }
           status('Проверяем ' + (++done) + ' из ' + todo.length + ': ' + f.name + '…');
           return window.Drive.download(f.id, token, f.exportXlsx).then(function (bytes) { return Zip.readWorkbook(bytes, f.name); }).then(function (book) {
             var rep = B.isReport(book) ? B.parseReport(book, f.name, { today: todayIso() }) : null;
-            archive[f.id] = { name: f.name, modifiedTime: f.modifiedTime, createdTime: f.createdTime, user: f.user, v: B.VERSION, report: rep, notReport: !rep };
+            archive[f.id] = { name: f.name, modifiedTime: f.modifiedTime, createdTime: f.createdTime, user: f.user, v: B.VERSION, folder: S.exchangeFolderId, report: rep, notReport: !rep };
           }).catch(function (e) { failed.push(f.name + ' (' + e.message + ')'); });
         });
       }, Promise.resolve()).then(function () {
@@ -648,7 +653,7 @@ footer { padding: 24px 20px 48px; }
   $('u-file').addEventListener('change', function () { if (this.files.length) checkFiles(this.files); });
   $('u-check').addEventListener('click', function (e) { var b = e.target.closest('[data-up]'); if (b) uploadChecked(+b.getAttribute('data-up')); });
   $('j-mine').addEventListener('change', renderJournal);
-  $('u-folder').href = 'https://drive.google.com/drive/folders/' + encodeURIComponent(S.driveFolderId || '');
+  $('u-folder').href = 'https://drive.google.com/drive/folders/' + encodeURIComponent(S.exchangeFolderId || '');
 
   $('drive-sign').addEventListener('click', function () {
     status('Входим через Google…');

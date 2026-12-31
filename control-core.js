@@ -52,10 +52,10 @@
     var entries = files ? files.filter(function (f) { return !f.archive; }).map(function (f) {
       var c = cache[f.id];
       var fresh = c && c.parser === pv && c.modifiedTime === f.modifiedTime ? c.result : null;
-      return { id: f.id, name: f.name, created: f.createdTime || f.modifiedTime, user: f.user || null, md5: f.md5 || null, parsed: fresh, inCache: !!c, folder: f.folder || null };
+      return { id: f.id, name: f.name, created: f.createdTime || f.modifiedTime, user: f.user || null, md5: f.md5 || null, parsed: fresh, inCache: !!c, folder: f.folder || null, exchange: !!f.exchange };
     }) : Object.keys(cache).map(function (id) {
       var c = cache[id];
-      return { id: id, name: c.name, created: c.createdTime || c.modifiedTime, user: null, md5: null, parsed: c.result || null, inCache: true };
+      return { id: id, name: c.name, created: c.createdTime || c.modifiedTime, user: null, md5: null, parsed: c.result || null, inCache: true, exchange: !!c.exchange };
     });
     var newest = function (list) { return list.reduce(function (b, e) { return !b || String(e.created) > String(b.created) ? e : b; }, null); };
     var fileFact = function (r, e) {
@@ -127,7 +127,9 @@
 
     // Биржа БУТБ: сотрудник загружает два отчёта за каждый торговый день
     var exRow = row('exchange', 'Биржа БУТБ', WHO.exchange);
-    var exList = entries.filter(function (e) { return e.parsed && e.parsed.kind === 'exchange'; });
+    var exAll = entries.filter(function (e) { return e.parsed && e.parsed.kind === 'exchange'; });
+    var exList = exAll.filter(function (e) { return !cfg.exchangeFolderId || e.exchange; });
+    var stray = exAll.filter(function (e) { return exList.indexOf(e) < 0; });
     var exBad = exList.filter(function (e) { return !(e.parsed.result && e.parsed.result.ok); });
     var exNeed = workdaysBack(today, cfg.controlExchangeWorkdays == null ? 1 : cfg.controlExchangeWorkdays);
     var lastOf = function (type) { return exList.filter(function (e) { return e.parsed.result && e.parsed.result.ok && e.parsed.result.type === type; })
@@ -141,6 +143,11 @@
     if (exBad.length) set(exRow, 'error', 'не приняты: ' + exBad.map(function (e) { return e.name + ' — ' + e.parsed.error; }).join('; ') + (lack.length ? '; ' + lack.join(', ') : ''), 'открыть «Биржа БУТБ» → «Загрузка и журнал», проверить файл и загрузить верный');
     else if (lack.length) set(exRow, 'warn', lack.join(', '), 'сотруднику — скачать отчёты с сайта БУТБ и загрузить на странице «Биржа БУТБ»; если ' + ru(exNeed) + ' был праздник — всё в порядке');
     else set(exRow, 'ok', 'отчёты за ' + ru(bm) + ' загружены');
+    if (stray.length) {
+      var where = 'не в папке «БИРЖЕВЫЕ ТОРГИ», не учитываются: ' + stray.map(function (e) { return e.name; }).join(', ');
+      if (exRow.status === 'ok') set(exRow, 'warn', where, 'перенести эти файлы в папку «БИРЖЕВЫЕ ТОРГИ»');
+      else { exRow.text += '; ' + where; exRow.todo += '; файлы мимо папки — перенести в «БИРЖЕВЫЕ ТОРГИ»'; }
+    }
     rows.push(exRow);
 
     // Спецпредложения: срок истёк, два файла одного поставщика

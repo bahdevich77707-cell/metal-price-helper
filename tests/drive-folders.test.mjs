@@ -74,7 +74,7 @@ describe('чтение папок по поставщикам', () => {
   });
 
   test('в настройках — две новые папки, не архивы', () => {
-    assert.deepEqual(Settings.extraFolders.map((f) => f.id), ['1pv9kQadoP_sQ-hOuRkZTIrt8yUamX2KK', '1mNF5i-P-gjcUKd8oMslTSQ8oQow8CpSb']);
+    assert.deepEqual(Settings.extraFolders.map((f) => f.id), ['1fnRxULbmxC5KQ6naCyFOfQ9LH3kVukAO', '1pv9kQadoP_sQ-hOuRkZTIrt8yUamX2KK', '1mNF5i-P-gjcUKd8oMslTSQ8oQow8CpSb']);
     assert.ok(!Settings.extraFolders.some((f) => f.id === '1xOMu9KhLY_tuN1IovaNKVaRbLt7acpzp'));
   });
 

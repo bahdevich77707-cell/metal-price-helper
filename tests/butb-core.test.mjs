@@ -380,7 +380,7 @@ describe('экран «Последние торги»', () => {
     assert.equal(t.date, '2026-12-22');
     assert.equal(t.rows.length, 1);
     assert.equal(t.rows[0].pay['Отсрочка'].avg, 1482);
-    assert.deepEqual(B.dates(list), { bm: ['2026-12-23', '2026-12-22'], results: ['2026-12-23'], all: ['2026-12-23', '2026-12-22'] });
+    assert.deepEqual(B.dates(list), { bm: ['2026-12-23', '2026-12-22'], results: ['2026-12-23'], dvp: [], all: ['2026-12-23', '2026-12-22'] });
   });
 });
 

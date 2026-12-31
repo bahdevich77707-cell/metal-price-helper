@@ -43,6 +43,8 @@
     // Папки по поставщикам (Андрей 2026-12-30): помощник читает общую папку и эти две вместе с их подпапками. Прайс узнаётся
     // по содержимому и имени, а не по папке. Архивные папки сюда не добавлять — старые цены пошли бы в расчёт
     extraFolders: [
+      // Биржевые торги БУТБ (Андрей 2026-12-31): отчёты учитываются только из этой папки, подпапок в ней нет. Первой в списке
+      { id: '1fnRxULbmxC5KQ6naCyFOfQ9LH3kVukAO', name: 'БИРЖЕВЫЕ ТОРГИ', exchange: true },
       { id: '1pv9kQadoP_sQ-hOuRkZTIrt8yUamX2KK', name: 'Актуальные прайсы' },
       { id: '1mNF5i-P-gjcUKd8oMslTSQ8oQow8CpSb', name: 'Специальные предложения' }
     ],
@@ -50,6 +52,8 @@
     // null — узкое drive.file (только создавать файлы). Если Google ответит, что не может положить файл в папку, — поставить
     // 'https://www.googleapis.com/auth/drive' и добавить этот же доступ в Google Cloud → Data access (docs/butb-setup.md)
     driveUploadScope: null,
+    // Папка «БИРЖЕВЫЕ ТОРГИ» — тот же ID, что у первой записи extraFolders: сюда же грузит кнопка «Загрузить в папку»
+    exchangeFolderId: '1fnRxULbmxC5KQ6naCyFOfQ9LH3kVukAO',
     googleClientId: '688524205342-5lnjvjfr2r8dimgnmvb42g81ovlogjfr.apps.googleusercontent.com',
     // Браузер не сверялся с папкой Диска дольше стольких часов — красное «обновите источники перед расчётом»
     sourcesStaleHours: 12,

@@ -15,6 +15,8 @@
   var TYPES = {
     bm: { label: 'Биржевая котировка (сводка BM)', segment: 'сделки от 20 т' },
     results: { label: 'Итоги торгов', segment: 'сделки до 20 т' },
+    // Андрей 2026-12-31: те же колонки, что у итогов, но другие торги — без отдельного типа вытесняли итоги за тот же день
+    dvp: { label: 'Итоги торгов «поставка против платежа»', segment: 'поставка против платежа' },
   };
 
   // Колонки: id → как узнать по шапке (строчными, без пробелов и дефисов, латинская «m» → «м») и как назвать в ошибке
@@ -39,6 +41,7 @@
     bm: ['name', 'size', 'grade', 'delivery', 'payment', 'currency', 'avg', 'periodAvg'],
     results: ['name', 'size', 'grade', 'delivery', 'payment', 'volume', 'unit', 'deals', 'currency', 'min', 'max', 'avg'],
   };
+  REQUIRED.dvp = REQUIRED.results;
 
   // Категория по началу наименования; пластик — не металл вовсе, нержавейка и цветные — не чёрный прокат
   var CATEGORIES = [
@@ -150,12 +153,13 @@
     var header = rows[h].map(headerWord);
     var all = top.join(' ').toLowerCase();
     var ferrous = /черн/.test(all) || header.some(function (w) { return w === 'маркастали'; });
-    if (/котировк/i.test(title)) out.type = 'bm';
+    if (/поставка\s+против\s+платежа/.test(all) && ferrous) out.type = 'dvp';
+    else if (/котировк/i.test(title)) out.type = 'bm';
     else if (ferrous) out.type = 'results';
     else { out.errors.push('Это «' + title + '» — в биржевой аналитике только чёрные металлы'); return out; }
     if (out.type === 'bm' && !/черн/.test(all)) { out.errors.push('Это «' + title + '» — в биржевой аналитике только чёрные металлы'); return out; }
     out.typeLabel = TYPES[out.type].label;
-    out.segment = /до\s*20\s*т/.test(all) ? 'сделки до 20 т' : /20\s*т\s*и\s*более/.test(all) ? 'сделки от 20 т' : TYPES[out.type].segment;
+    out.segment = out.type === 'dvp' ? TYPES.dvp.segment : /до\s*20\s*т/.test(all) ? 'сделки до 20 т' : /20\s*т\s*и\s*более/.test(all) ? 'сделки от 20 т' : TYPES[out.type].segment;
 
     // Колонки
     var col = {};
@@ -208,7 +212,7 @@
         unit: out.type === 'bm' ? 'т' : clean(get('unit')),
         volume: null, deals: null, min: null, max: null, avg: avg, periodAvg: null, periodChange: null, periodChangePct: null,
       };
-      if (out.type === 'results') {
+      if (out.type !== 'bm') {
         ['volume', 'deals', 'min', 'max'].forEach(function (id) { var v = num(get(id)); it[id] = typeof v === 'number' && !isNaN(v) ? v : null; });
         if (it.min === null || it.max === null) out.warnings.push(label + ': нет мин. или макс. цены');
         else if (it.min > it.max + 0.005) out.warnings.push(label + ': мин. цена больше макс.');
@@ -359,7 +363,7 @@
 
   /** Даты торгов по типам отчёта, новые первыми */
   function dates(list) {
-    var out = { bm: [], results: [], all: [] };
+    var out = { bm: [], results: [], dvp: [], all: [] };
     reportsOf(list).forEach(function (r) {
       if (out[r.type] && out[r.type].indexOf(r.date) < 0) out[r.type].push(r.date);
       if (out.all.indexOf(r.date) < 0) out.all.push(r.date);
@@ -451,7 +455,7 @@
   }
 
   // Версия разбора: архив страницы exchange.html перечитывает файлы, разобранные прежней версией
-  var VERSION = 1;
+  var VERSION = 2; // 2: «поставка против платежа» — отдельный тип (2026-12-31)
 
   var api = {
     VERSION: VERSION, dates: dates, table: table, segments: segments, isNew: isNew,

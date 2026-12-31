@@ -45,9 +45,9 @@ describe('загрузка в папку с сайта (Андрей 2026-12-24)
     assert.match(html, /var btn = \(v === 'new' \|\| v === 'fixed'\)/);
   });
 
-  test('вход для загрузки просит право класть файлы из настроек, файл уходит в общую папку, после — аналитика обновляется', () => {
+  test('вход для загрузки просит право класть файлы из настроек, файл уходит в папку «БИРЖЕВЫЕ ТОРГИ», после — аналитика обновляется', () => {
     assert.match(html, /Drive\.signIn\(S\.googleClientId, \{ scope: window\.Drive\.scopeFor\('upload', S\.driveUploadScope\) \}\)/);
-    assert.match(html, /Drive\.upload\(S\.driveFolderId, \{ name: x\.file\.name, bytes: x\.bytes \}, upToken\.token\)/);
+    assert.match(html, /Drive\.upload\(S\.exchangeFolderId, \{ name: x\.file\.name, bytes: x\.bytes \}, upToken\.token\)/);
     assert.match(html, /x\.uploaded = true;[\s\S]*return refresh\(\);/);
     // перед загрузкой — свежий список папки: такой же отчёт уже там — не грузим
     assert.match(html, /return refresh\(\);\s*\}\)\.then\(function \(\) \{\s*if \(verdictOf\(x\.r\) === 'same'\)/);
