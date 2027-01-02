@@ -386,11 +386,12 @@
 
   /** Экран «Последние торги»: одна строка на товар (наименование, размер, марка, поставка, валюта, единица),
       цены по условиям оплаты — в pay[оплата] (строка latest с prev/change). opts: { type, date, all, category, grade, size, query }.
-      По умолчанию — чёрный прокат с ценой за тонну; all — всё. categories/grades — для выбора, из строк до фильтров категории/марки. */
+      По умолчанию — чёрный прокат с ценой за тонну и любая сетка (её продают в м² и штуках); all — всё. categories/grades — для выбора, из строк до фильтров категории/марки. */
   function table(list, opts) {
     opts = opts || {};
     var l = latest(list, opts.type, { date: opts.date });
-    var base = l.rows.filter(function (x) { return opts.all || (x.ferrous && x.perTon); });
+    var shown = function (x) { return opts.all || (x.ferrous && x.perTon) || x.category === 'Сетка'; };
+    var base = l.rows.filter(shown);
     var cats = sortedUniq(base.map(function (x) { return x.category; })).sort(function (a, b) { return CAT_ORDER.indexOf(a) - CAT_ORDER.indexOf(b); });
     var grades = sortedUniq(base.map(function (x) { return x.grade; }));
     var size = opts.size ? normSize(opts.size).toLowerCase() : '';
@@ -422,7 +423,7 @@
       return CAT_ORDER.indexOf(a.category) - CAT_ORDER.indexOf(b.category) || a.name.localeCompare(b.name, 'ru') ||
         bySize(a.size, b.size) || a.grade.localeCompare(b.grade, 'ru') || a.delivery.localeCompare(b.delivery, 'ru');
     });
-    var missing = l.missing.filter(function (x) { return (opts.all || (x.ferrous && x.perTon)) && hit(x); });
+    var missing = l.missing.filter(function (x) { return shown(x) && hit(x); });
     return { type: opts.type, date: l.date, prevDate: l.prevDate, payments: payments, rows: rows, missing: missing, categories: cats, grades: grades };
   }
 

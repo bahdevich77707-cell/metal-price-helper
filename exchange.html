@@ -153,7 +153,7 @@ footer { padding: 24px 20px 48px; }
       <label for="f-grade">Марка</label> <select id="f-grade"></select>
       <label for="f-size">Типоразмер</label> <input type="text" id="f-size" size="10" placeholder="16, 10х1500">
       <label for="f-q">Поиск</label> <input type="search" id="f-q" size="16" placeholder="арматура 16">
-      <label class="check" id="f-all-wrap"><input type="checkbox" id="f-all"> всё, не только чёрный прокат в тоннах</label>
+      <label class="check" id="f-all-wrap"><input type="checkbox" id="f-all"> всё, не только чёрный прокат в тоннах и сетка</label>
     </div>
     <p class="summary" id="l-summary" role="status"></p>
     <div class="table-wrap" id="l-table"></div>
@@ -206,7 +206,7 @@ footer { padding: 24px 20px 48px; }
 <script src="helper-settings.js?v=e64c14c82e"></script>
 <script src="xls-core.js?v=4ff6d0f51d"></script>
 <script src="zip-core.js?v=f4d66220a2"></script>
-<script src="butb-core.js?v=78f266e02d"></script>
+<script src="butb-core.js?v=f63599d461"></script>
 <script src="sources-core.js?v=42724e50b6"></script>
 <script src="sources-store.js?v=05fc7305b3"></script>
 <script src="drive.js?v=3616add07e"></script>
@@ -318,7 +318,8 @@ footer { padding: 24px 20px 48px; }
     var opts = { type: ui.type, date: ui.date || undefined, all: ui.type !== 'bm' && ui.all, category: ui.cat, grade: ui.grade, size: ui.size, query: ui.q };
     var t = B.table(reports, opts);
     fillSelect($('f-date'), dates[ui.type].map(function (d) { return { value: d, text: ru(d) }; }), ui.date, dates[ui.type][0] ? 'последние (' + ru(dates[ui.type][0]) + ')' : '—');
-    fillSelect($('f-cat'), t.categories, ui.cat, 'все');
+    // «Сетка» в списке всегда: за ней следят, и «сделок не было» — тоже ответ
+    fillSelect($('f-cat'), t.categories.indexOf('Сетка') < 0 ? t.categories.concat('Сетка') : t.categories, ui.cat, 'все');
     fillSelect($('f-grade'), t.grades, ui.grade, 'все');
     if (!t.date) {
       $('l-summary').textContent = 'Отчётов «' + B.TYPES[ui.type].label + '» пока нет.';
@@ -329,16 +330,19 @@ footer { padding: 24px 20px 48px; }
     t.rows.forEach(function (r) { t.payments.forEach(function (p) { var c = r.pay[p]; if (c && c.prev) { if (c.change > 0) up++; else if (c.change < 0) down++; else same++; } }); });
     $('l-summary').innerHTML = '<b>Торги ' + ru(t.date) + '</b> · ' + B.TYPES[ui.type].segment + ' · позиций ' + t.rows.length +
       (up + down + same ? ' · к прошлым сделкам: <span class="up">дороже ' + up + '</span>, <span class="down">дешевле ' + down + '</span>, без изменений ' + same : ' · сравнить пока не с чем: это первые торги в истории');
-    if (!t.rows.length) { $('l-table').innerHTML = '<p class="muted">Ничего не найдено — измените фильтры.</p>'; }
+    if (!t.rows.length) { $('l-table').innerHTML = '<p class="muted">' + (ui.cat === 'Сетка' && !ui.grade && !ui.size && !ui.q ? 'В эти торги сделок по сетке не было.' : 'Ничего не найдено — измените фильтры.') + '</p>'; }
     else {
-      var head = '<tr><th>Позиция</th>' + t.payments.map(function (p) { return '<th class="num">' + esc(p) + ', BYN/т</th>'; }).join('') +
+      // Сетка — в м² или штуках: единица тогда стоит у самой цены, а не в шапке
+      var perTon = t.rows.every(function (r) { return r.perTon; });
+      var head = '<tr><th>Позиция</th>' + t.payments.map(function (p) { return '<th class="num">' + esc(p) + ', BYN' + (perTon ? '/т' : '') + '</th>'; }).join('') +
         (ui.type !== 'bm' ? '<th class="num">Объём</th><th class="num">Сделок</th>' : '') + '<th><span class="small">График</span></th></tr>';
       var body = t.rows.map(function (r) {
         var keys = t.payments.map(function (p) { return r.pay[p] && r.pay[p].key; }).filter(Boolean);
         return '<tr><td class="pos"><b>' + esc(posText(r)) + '</b><span class="muted small">' + esc(posMeta(r)) + '</span></td>' +
           t.payments.map(function (p) { return cellHtml(r.pay[p], ui.type); }).join('') +
           (ui.type !== 'bm' ? '<td class="num">' + (r.volume != null ? fmt(r.volume, null) + ' ' + esc(r.unit) : '—') + '</td><td class="num">' + (r.deals != null ? r.deals : '—') + '</td>' : '') +
-          '<td><button class="rm" type="button" data-chart="' + esc(keys.join('\n')) + '" aria-label="График: ' + esc(posText(r)) + '">📈</button></td></tr>';
+          // График — только для цен за тонну: подписи и шкала у него в BYN/т
+          '<td>' + (r.perTon ? '<button class="rm" type="button" data-chart="' + esc(keys.join('\n')) + '" aria-label="График: ' + esc(posText(r)) + '">📈</button>' : '—') + '</td></tr>';
       }).join('');
       $('l-table').innerHTML = '<table><thead>' + head + '</thead><tbody>' + body + '</tbody></table>';
     }
