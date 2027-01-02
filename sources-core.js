@@ -383,6 +383,7 @@
         // предупреждение показывает ядро помощника; убрали из папки — файл исчезает из кеша (plan.drop)
         var validTo = r.period && r.period.to ? r.period.to : null;
         var expired = !!validTo && validTo < today;
+        if (expired) row.attention = true;
         if (expired) row.note = 'срок истёк — цены в подборе, подтвердите актуальность у поставщика';
         out.offers = out.offers.concat(withSource(r.items, { type: 'offer', label: row.label, date: row.date, stale: false,
           expired: expired, validTo: validTo, fileId: id, fileName: name, fileUrl: fileUrlOf(id) }));
@@ -393,7 +394,7 @@
         row.label = 'Биржа БУТБ' + (r && r.typeLabel ? ': ' + r.typeLabel.toLowerCase() : '');
         // Андрей 2026-12-31: биржа — только из папки «БИРЖЕВЫЕ ТОРГИ» (cfg.exchangeFolderId), остальные копии не в счёт
         if (r && r.ok && cfg.exchangeFolderId && !c.exchange) {
-          row.date = r.date; row.note = 'биржевой отчёт не в папке «БИРЖЕВЫЕ ТОРГИ» — не учитывается';
+          row.attention = true; row.unused = true; row.date = r.date; row.note = 'биржевой отчёт не в папке «БИРЖЕВЫЕ ТОРГИ» — не учитывается';
         } else if (r && r.ok) {
           row.date = r.date; row.note = 'биржевые торги (' + r.segment + ') — ' +
             (r.type === 'dvp' ? 'только на странице «Биржа БУТБ», отдельно от итогов' : 'ориентир у позиций, в расчёт не идут');
@@ -423,8 +424,10 @@
         // Файл скачан позже, чем дата прайса внутри: Металл Сервис не выложил новый — менеджер не должен принять 21.12 за ошибку
         else if (e.row.date && dayOf(e.modified) > e.row.date) e.row.note = 'прайс МС от ' + e.row.date.split('-').reverse().slice(0, 2).join('.') + ': новее на сайте МС пока нет';
       } else if ((e.row.date || '') === (win.row.date || '')) {
+        e.row.unused = true;
         e.row.note = 'тот же прайс, что в файле новее — не используется';
       } else {
+        e.row.unused = true;
         e.row.note = 'есть прайс новее — не используется';
       }
     });
@@ -440,8 +443,9 @@
         out.market = out.market.concat(withSource(e.result.items, { type: 'market', label: e.result.supplier || 'Промстрой', date: e.row.date, stale: e.row.stale,
           terms: e.result.terms || Market && Market.TERMS || null, offer: !!e.result.offer, fileId: e.row.id, fileName: e.row.name, fileUrl: fileUrlOf(e.row.id) }));
         if (e.row.stale) notes.push('устарел — проверьте скрипт Google');
-        if (e.result.surchargeNote) notes.push(e.result.surchargeNote);
+        if (e.result.surchargeNote) { notes.push(e.result.surchargeNote); e.row.attention = true; }
       } else {
+        e.row.unused = true;
         notes.push('есть прайс новее — не используется');
       }
       e.row.note = notes.length ? notes.join(' · ') : null;
@@ -450,7 +454,7 @@
     // Прайс НТПЗ — альтернатива прайсу МС: свой список, сам в расчёт не идёт. Из нескольких — самый новый
     ntpzEntries.sort(function (a, b) { return (b.row.date || '') < (a.row.date || '') ? -1 : (b.row.date || '') > (a.row.date || '') ? 1 : 0; });
     ntpzEntries.forEach(function (e, i) {
-      if (i) { e.row.note = 'есть прайс новее — не используется'; return; }
+      if (i) { e.row.unused = true; e.row.note = 'есть прайс новее — не используется'; return; }
       out.ntpz = withSource(e.items, { type: 'ntpz', label: 'НТПЗ', date: e.row.date, stale: e.row.stale,
         fileId: e.row.id, fileName: e.row.name, fileUrl: fileUrlOf(e.row.id) });
       if (e.row.stale) e.row.note = 'устарел — проверьте скрипт Google';
@@ -465,12 +469,38 @@
       if (bySupplier[row.label] < 2) return;
       var dup = 'несколько файлов ' + row.label + ' — оставьте один';
       row.note = row.note ? row.note + ' · ' + dup : dup;
+      row.attention = true;
     });
+
+    // Группа блока «Источники цен» и «красное»: проблема — не разобран, либо действующий файл устарел или требует действия
+    var tag = function (group) { return function (r) { r.group = group; }; };
+    mcEntries.forEach(function (e) { e.row.group = 'mc'; });
+    marketEntries.forEach(function (e) { e.row.group = e.result.offer ? 'sp' : 'suppliers'; });
+    ntpzEntries.forEach(function (e) { e.row.group = 'suppliers'; });
+    offerList.forEach(tag('sp'));
+    exchangeList.forEach(tag('exchange'));
+    otherList.forEach(tag('other'));
 
     var all = mcEntries.map(function (e) { return e.row; }).concat(marketEntries.map(function (e) { return e.row; }), ntpzEntries.map(function (e) { return e.row; }), offerList, exchangeList, otherList);
     out.list = all.filter(function (r) { return r.isNew; }).concat(all.filter(function (r) { return !r.isNew; }));
+    out.list.forEach(function (r) { r.problem = !!r.error || !!r.attention || (r.stale && !r.unused); });
     out.newLabels = out.list.filter(function (r) { return r.isNew; }).map(function (r) { return r.label; });
     return out;
+  }
+
+  /** Строки summary().list → группы блока «Источники цен» (Андрей 2027-01-02: список в строку на группу, файлы по клику):
+      [{ key, title, rows (неиспользуемые в конце), used (идут в дело), problems, isNew, latest (самая свежая дата used) }] */
+  var GROUPS = [['mc', 'Металл Сервис'], ['suppliers', 'Поставщики'], ['sp', 'Спецпредложения'], ['exchange', 'Биржа БУТБ'], ['other', 'Не разобрано']];
+  function groups(list) {
+    return GROUPS.map(function (g) {
+      var rows = list.filter(function (r) { return r.group === g[0]; });
+      rows = rows.filter(function (r) { return !r.unused; }).concat(rows.filter(function (r) { return r.unused; }));
+      var used = rows.filter(function (r) { return !r.unused && !r.error; });
+      return { key: g[0], title: g[1], rows: rows, used: used,
+        problems: rows.filter(function (r) { return r.problem; }),
+        isNew: rows.some(function (r) { return r.isNew; }),
+        latest: used.reduce(function (d, r) { return (r.date || '') > d ? r.date : d; }, '') };
+    }).filter(function (g) { return g.rows.length; });
   }
 
   // Файл попал в папку или изменён не раньше newMs рабочего времени назад (время из будущего — часы компьютера отстают — тоже новое).
@@ -524,7 +554,7 @@
     return { count: n, warning: n ? 'Файлы цен разобраны прежней версией помощника (' + n + ' ' + word + ') — нажмите «Войти через Google и обновить», иначе позиции из них могут не находиться или считаться неверно' : null };
   }
 
-  var api = { markExchange: markExchange, markTypos: markTypos, MC_VERSION: MC_VERSION, withMcArchive: withMcArchive, mergeFolders: mergeFolders, plan: plan, planArchive: planArchive, parseFile: parseFile, summary: summary, freshness: freshness, outdated: outdated, PARSER_VERSION: PARSER_VERSION, NOT_PARSED: NOT_PARSED };
+  var api = { markExchange: markExchange, markTypos: markTypos, MC_VERSION: MC_VERSION, withMcArchive: withMcArchive, mergeFolders: mergeFolders, plan: plan, planArchive: planArchive, parseFile: parseFile, summary: summary, groups: groups, freshness: freshness, outdated: outdated, PARSER_VERSION: PARSER_VERSION, NOT_PARSED: NOT_PARSED };
   if (isNode) module.exports = api;
   else root.SourcesCore = api;
 })(this);

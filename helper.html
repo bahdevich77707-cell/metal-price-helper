@@ -7,7 +7,7 @@
 <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
 <link rel="icon" type="image/svg+xml" href="favicon.svg">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<meta name="app-version" content="c832c7469c">
+<meta name="app-version" content="c285105b8a">
 <script src="theme.js?v=b18e2e3c6f"></script>
 <title>Помощник менеджера: вход в РБ — БелСтальИмпорт</title>
 <style>
@@ -214,6 +214,11 @@ tr.match-row > td { padding: 0 6px 12px; }
 .sources-list { margin: 8px 0 0; padding: 0; list-style: none; font-size: .9375rem; }
 .sources-list li { padding: 4px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
 .sources-list li:last-child { border-bottom: 0; }
+.src-group summary { cursor: pointer; padding: 2px 0; }
+.src-mark.ok { color: var(--good); }
+.src-count { font-size: .875rem; white-space: nowrap; }
+.src-files { margin: 4px 0 0; padding: 0 0 0 20px; list-style: none; }
+.src-group details[open] + .src-problems { display: none; }
 .sources-list li.is-new { background: var(--soft); border-left: 3px solid var(--brand); padding-left: 8px; }
 .new-badge { display: inline-block; margin-right: 6px; padding: 0 6px; border-radius: 4px; background: var(--brand); color: var(--on-brand); font-size: .75rem; font-weight: 700; letter-spacing: .03em; vertical-align: 1px; }
 .sources-new { font-size: .9375rem; font-weight: 600; color: var(--brand); margin-left: 8px; }
@@ -583,7 +588,7 @@ footer { padding: 24px 0 40px; }
 <script src="mechel-core.js?v=0ca163876d"></script>
 <script src="match-core.js?v=b886da361d"></script>
 <script src="butb-core.js?v=78f266e02d"></script>
-<script src="sources-core.js?v=ba2c3d756a"></script>
+<script src="sources-core.js?v=42724e50b6"></script>
 <script src="sources-store.js?v=05fc7305b3"></script>
 <script src="drive.js?v=3616add07e"></script>
 <script src="helper-core.js?v=1efd4625a4"></script>
@@ -1821,13 +1826,35 @@ footer { padding: 24px 0 40px; }
   var dayText = function (iso) { return iso ? iso.slice(8, 10) + '.' + iso.slice(5, 7) : '—'; };
 
   // Список источников: что загружено и от какой даты; старое и не разобранное помечено
+  function sourceRow(f) {
+    var notes = [f.note, f.error].filter(Boolean);
+    return '<li' + (f.isNew ? ' class="is-new"' : '') + '>' + (f.isNew ? '<span class="new-badge">НОВОЕ</span>' : '') +
+      '<strong>' + esc(f.label) + '</strong> — ' + dayText(f.date) +
+      (notes.length ? ' · <span class="' + (f.problem ? 'bad' : 'muted') + '">' + esc(notes.join(' · ')) + '</span>' : '') +
+      ' <span class="file-name">' + esc(f.name) + '</span></li>';
+  }
+  // Строка группы: что сейчас в деле
+  function groupText(g) {
+    var short = function (d) { return d ? d.slice(8, 10) + '.' + d.slice(5, 7) : ''; };
+    if (!g.used.length) return g.key === 'other' ? 'файлов: ' + g.rows.length : 'действующих файлов нет';
+    if (g.key === 'mc') return 'прайс от ' + short(g.latest);
+    if (g.key === 'exchange') return 'последние торги ' + short(g.latest);
+    if (g.key === 'suppliers') return g.used.map(function (r) { return r.label.replace(/^Прайс /, '') + ' ' + short(r.date); }).join(' · ');
+    return g.used.map(function (r) { return r.label.replace(/^СП /, ''); })
+      .filter(function (l, i, all) { return all.indexOf(l) === i; }).join(' · ');
+  }
+  // Группа в одну строку, файлы — по клику; проблемные видны всегда. Раскрытое остаётся раскрытым при перерисовке
   function renderSources(list) {
-    $('sources-list').innerHTML = list.length ? list.map(function (f) {
-      var notes = [f.note, f.error].filter(Boolean);
-      return '<li' + (f.isNew ? ' class="is-new"' : '') + '>' + (f.isNew ? '<span class="new-badge">НОВОЕ</span>' : '') +
-        '<strong>' + esc(f.label) + '</strong> — ' + dayText(f.date) +
-        (notes.length ? ' · <span class="bad">' + esc(notes.join(' · ')) + '</span>' : '') +
-        ' <span class="file-name">' + esc(f.name) + '</span></li>';
+    var open = {};
+    $('sources-list').querySelectorAll('details[open]').forEach(function (d) { open[d.getAttribute('data-group')] = true; });
+    $('sources-list').innerHTML = list.length ? SC.groups(list).map(function (g) {
+      var bad = g.problems.length;
+      return '<li class="src-group"><details data-group="' + g.key + '"' + (open[g.key] ? ' open' : '') + '><summary>' +
+        '<span class="src-mark ' + (bad ? 'bad">⚠' : 'ok">✔') + '</span> <strong>' + g.title + '</strong> ' +
+        (g.isNew ? '<span class="new-badge">НОВОЕ</span>' : '') + esc(groupText(g)) +
+        ' <span class="muted src-count">файлов: ' + g.rows.length + '</span></summary>' +
+        '<ul class="src-files">' + g.rows.map(sourceRow).join('') + '</ul></details>' +
+        (bad ? '<ul class="src-files src-problems">' + g.problems.map(sourceRow).join('') + '</ul>' : '') + '</li>';
     }).join('') : '<li class="empty">Пока ничего не загружено — нажмите «Войти через Google и обновить».</li>';
   }
   function applySources() {
