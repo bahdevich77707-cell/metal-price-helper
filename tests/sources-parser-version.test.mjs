@@ -70,7 +70,7 @@ describe('сторож версии чтения прайса МС (архив �
 // Сторож: поменяли код, который разбирает файлы, — версию надо поднять, иначе у менеджеров останется старый разбор в кеше
 describe('сторож версии разбора', () => {
   // Метка 2027-01-02: в butb-core изменён только отбор строк экрана (сетка видна по умолчанию), разбор тот же — версия прежняя
-  const STAMP = { version: 25, hash: '3417451517bf' }; // volumes: новая выборка для экрана, разбор файлов не менялся — версия прежняя
+  const STAMP = { version: 25, hash: 'f9f099bb88bd' }; // volumes: новая выборка для экрана, разбор файлов не менялся — версия прежняя
   const hashOf = () => {
     const h = createHash('sha1');
     ['parse-core.js', 'grades-core.js', 'offer-core.js', 'mc-price-core.js', 'market-core.js', 'ntpz-core.js', 'saryarka-core.js', 'mechel-core.js', 'butb-core.js', 'xls-core.js', 'zip-core.js'].forEach((f) => {

@@ -8,7 +8,7 @@ const html = readFileSync(new URL('../exchange.html', import.meta.url), 'utf8');
 describe('страница «Биржевая аналитика»', () => {
   test('свои скрипты по порядку зависимостей', () => {
     const srcs = [...html.matchAll(/<script[^>]*src="([^"?]*)/g)].map((m) => m[1]);
-    assert.deepEqual(srcs, ['theme.js', 'helper-settings.js', 'xls-core.js', 'zip-core.js', 'butb-core.js', 'sources-core.js', 'sources-store.js', 'drive.js']);
+    assert.deepEqual(srcs, ['theme.js', 'helper-settings.js', 'xls-core.js', 'zip-core.js', 'butb-export.js', 'butb-core.js', 'sources-core.js', 'sources-store.js', 'drive.js']);
   });
 
   test('четыре раздела: последние торги, динамика, история, загрузка и журнал', () => {

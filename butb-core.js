@@ -395,13 +395,13 @@
     var cats = sortedUniq(base.map(function (x) { return x.category; })).sort(function (a, b) { return CAT_ORDER.indexOf(a) - CAT_ORDER.indexOf(b); });
     var grades = sortedUniq(base.map(function (x) { return x.grade; }));
     var size = opts.size ? normSize(opts.size).toLowerCase() : '';
-    var words = clean(opts.query).toLowerCase().split(' ').filter(Boolean);
+    var wanted = queryMatch(opts.query);
     var hit = function (x) {
       if (opts.category && x.category !== opts.category) return false;
       if (opts.grade && x.grade !== opts.grade) return false;
       if (size && x.size.toLowerCase().indexOf(size) < 0) return false;
       var text = (x.name + ' ' + x.size + ' ' + x.sizeRaw + ' ' + x.grade).toLowerCase();
-      return words.every(function (w) { return text.indexOf(w) >= 0; });
+      return wanted(text);
     };
     var groups = {}, order = [], payments = [];
     base.filter(hit).forEach(function (x) {
@@ -427,6 +427,15 @@
     return { type: opts.type, date: l.date, prevDate: l.prevDate, payments: payments, rows: rows, missing: missing, categories: cats, grades: grades };
   }
 
+  /** Поиск: слова внутри запроса — все сразу; несколько позиций — через «;» или запятую с пробелом
+      (запятая без пробела — это дробь в размере: «12,7×0,8»). */
+  function queryMatch(query) {
+    var any = clean(query).toLowerCase().split(/;|,\s+|,$/).map(function (q) { return q.split(' ').filter(Boolean); }).filter(function (w) { return w.length; });
+    return function (text) {
+      return !any.length || any.some(function (words) { return words.every(function (w) { return text.indexOf(w) >= 0; }); });
+    };
+  }
+
   /** Экран «Объёмы за период» (Андрей 2027-01-02: сколько какой позиции продано, когда и как менялась цена).
       opts: { type, from, to, category, query, all }. Строка — товар, как в table(); объём, сделки и дни с торгами — суммой за период;
       pay[оплата] — средняя цена по объёму и изменение от первого дня периода с этой оплатой к последнему; history — каждая сделка по датам.
@@ -435,7 +444,7 @@
     var reps = reportsOf(list).filter(function (r) {
       return r.type === opts.type && (!opts.from || r.date >= opts.from) && (!opts.to || r.date <= opts.to);
     }).sort(function (a, b) { return a.date < b.date ? -1 : 1; });
-    var words = clean(opts.query).toLowerCase().split(' ').filter(Boolean);
+    var wanted = queryMatch(opts.query);
     var groups = {}, order = [], cats = [];
     reps.forEach(function (rep) {
       rep.items.forEach(function (x) {
@@ -443,7 +452,7 @@
         cats.push(x.category);
         if (opts.category && x.category !== opts.category) return;
         var text = (x.name + ' ' + x.size + ' ' + (x.sizeRaw || '') + ' ' + x.grade).toLowerCase();
-        if (!words.every(function (w) { return text.indexOf(w) >= 0; })) return;
+        if (!wanted(text)) return;
         var g = [x.name, x.size, x.grade, x.delivery, x.currency, x.unit].join('|').toLowerCase();
         if (!groups[g]) {
           groups[g] = { name: x.name, size: x.size, grade: x.grade, delivery: x.delivery, currency: x.currency, unit: x.unit,

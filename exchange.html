@@ -82,6 +82,10 @@ td.num, th.num { text-align: right; white-space: nowrap; }
 .pos b { font-weight: 600; }
 .pos-open { min-height: 32px; padding: 0; font: inherit; font-weight: 600; text-align: left; color: var(--brand); background: none; border: 0; cursor: pointer; }
 .pos-history > td { padding: 0 0 12px 24px; }
+.export { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin: 12px 0 0; }
+.btn-dl { min-height: 36px; padding: 6px 14px; font: inherit; font-weight: 600; color: var(--brand); background: none; border: 1px solid var(--brand); border-radius: 8px; cursor: pointer; }
+.link { padding: 0; font: inherit; color: var(--brand); background: none; border: 0; text-decoration: underline; cursor: pointer; }
+.tick { width: 16px; height: 16px; margin: 0 8px 0 0; vertical-align: -2px; }
 .pos .muted { display: block; }
 .price { font-weight: 700; font-size: 1.0625rem; }
 .chg { font-size: .875rem; white-space: nowrap; }
@@ -158,6 +162,10 @@ footer { padding: 24px 20px 48px; }
       <label for="f-q">Поиск</label> <input type="search" id="f-q" size="16" placeholder="арматура 16">
       <label class="check" id="f-all-wrap"><input type="checkbox" id="f-all"> всё, не только чёрный прокат в тоннах и сетка</label>
     </div>
+    <div class="export">
+      <button class="btn-dl" type="button" id="l-export">Скачать в Excel</button>
+      <span class="muted small" data-picked></span>
+    </div>
     <p class="summary" id="l-summary" role="status"></p>
     <div class="table-wrap" id="l-table"></div>
     <div id="l-missing"></div>
@@ -200,8 +208,13 @@ footer { padding: 24px 20px 48px; }
       <label for="v-from">с</label> <input type="date" id="v-from">
       <label for="v-to">по</label> <input type="date" id="v-to">
       <label for="v-cat">Категория</label> <select id="v-cat"></select>
-      <label for="v-q">Поиск</label> <input type="search" id="v-q" size="16" placeholder="сетка 100, арматура 12">
+      <label for="v-q">Поиск</label> <input type="search" id="v-q" size="16" placeholder="сетка 100, арматура 12" title="Несколько позиций — через запятую с пробелом">
       <label class="check"><input type="checkbox" id="v-all"> всё, не только чёрный прокат в тоннах и сетка</label>
+    </div>
+    <div class="export">
+      <button class="btn-dl" type="button" id="v-export">Скачать в Excel: сводка</button>
+      <button class="btn-dl" type="button" id="v-export-deals">Скачать в Excel: сделки по датам</button>
+      <span class="muted small" data-picked></span>
     </div>
     <p class="summary" id="v-summary" role="status"></p>
     <p class="muted small">Нажмите на позицию — откроется, в какие дни она продавалась, сколько и по какой цене. Объёмы есть только по партиям до 20 т: в котировке крупных партий биржа их не публикует.</p>
@@ -234,7 +247,8 @@ footer { padding: 24px 20px 48px; }
 <script src="helper-settings.js?v=e64c14c82e"></script>
 <script src="xls-core.js?v=4ff6d0f51d"></script>
 <script src="zip-core.js?v=f4d66220a2"></script>
-<script src="butb-core.js?v=3087065133"></script>
+<script src="butb-export.js?v=dd0cdeb649"></script>
+<script src="butb-core.js?v=8145b7a9c1"></script>
 <script src="sources-core.js?v=42724e50b6"></script>
 <script src="sources-store.js?v=05fc7305b3"></script>
 <script src="drive.js?v=3616add07e"></script>
@@ -345,6 +359,8 @@ footer { padding: 24px 20px 48px; }
     $('f-all-wrap').hidden = ui.type === 'bm';
     var opts = { type: ui.type, date: ui.date || undefined, all: ui.type !== 'bm' && ui.all, category: ui.cat, grade: ui.grade, size: ui.size, query: ui.q };
     var t = B.table(reports, opts);
+    shownLatest = t.date ? t : null;
+    showPicked();
     fillSelect($('f-date'), dates[ui.type].map(function (d) { return { value: d, text: ru(d) }; }), ui.date, dates[ui.type][0] ? 'последние (' + ru(dates[ui.type][0]) + ')' : '—');
     // «Сетка» в списке всегда: за ней следят, и «сделок не было» — тоже ответ
     fillSelect($('f-cat'), t.categories.indexOf('Сетка') < 0 ? t.categories.concat('Сетка') : t.categories, ui.cat, 'все');
@@ -366,7 +382,7 @@ footer { padding: 24px 20px 48px; }
         (ui.type !== 'bm' ? '<th class="num">Объём</th><th class="num">Сделок</th>' : '') + '<th><span class="small">График</span></th></tr>';
       var body = t.rows.map(function (r) {
         var keys = t.payments.map(function (p) { return r.pay[p] && r.pay[p].key; }).filter(Boolean);
-        return '<tr><td class="pos"><b>' + esc(posText(r)) + '</b><span class="muted small">' + esc(posMeta(r)) + '</span></td>' +
+        return '<tr><td class="pos">' + tick(r) + '<b>' + esc(posText(r)) + '</b><span class="muted small">' + esc(posMeta(r)) + '</span></td>' +
           t.payments.map(function (p) { return cellHtml(r.pay[p], ui.type); }).join('') +
           (ui.type !== 'bm' ? '<td class="num">' + (r.volume != null ? fmt(r.volume, null) + ' ' + esc(r.unit) : '—') + '</td><td class="num">' + (r.deals != null ? r.deals : '—') + '</td>' : '') +
           // График — только для цен за тонну: подписи и шкала у него в BYN/т
@@ -380,6 +396,47 @@ footer { padding: 24px 20px 48px; }
       }).join('') + '</ul></details>' : '';
   }
 
+  // ---------- Выгрузка в Excel ----------
+  var picked_ids = {};
+  function tick(r) {
+    var id = window.ButbExport.id(r);
+    return '<input type="checkbox" class="tick" data-tick="' + esc(id) + '"' + (picked_ids[id] ? ' checked' : '') + ' aria-label="В Excel: ' + esc(posText(r)) + '">';
+  }
+  function showPicked() {
+    var n = Object.keys(picked_ids).length;
+    document.querySelectorAll('[data-picked]').forEach(function (el) {
+      el.innerHTML = n ? 'Выгрузятся только отмеченные галочкой: ' + n + ' · <button class="link" type="button" data-untick>снять отметки</button>'
+        : 'Выгрузится всё по выбранным фильтрам. Нужны только некоторые позиции — отметьте их галочками.';
+    });
+  }
+  // Отмеченные берутся без учёта категории и поиска: их можно набирать разными поисками по очереди
+  function exportData(build, shown) {
+    var data = Object.keys(picked_ids).length ? window.ButbExport.pick(build(), picked_ids) : shown;
+    if (!data.rows.length) { alert('Выгружать нечего: за выбранную дату или период этих позиций нет.'); return null; }
+    return data;
+  }
+  function download(name, text) {
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }));
+    a.download = name + '.csv';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+  }
+  var shownLatest = null, shownVolumes = null;
+  function exportLatest() {
+    var t = shownLatest && exportData(function () { return B.table(reports, { type: ui.type, date: ui.date || undefined, all: true }); }, shownLatest);
+    if (t) download('Биржа ' + (ui.type === 'bm' ? 'от 20 т' : ui.type === 'dvp' ? 'против платежа' : 'до 20 т') + ' ' + ru(t.date), window.ButbExport.latestCsv(t));
+  }
+  function exportVolumes(kind) {
+    var s = shownVolumes;
+    var v = s && exportData(function () { return B.volumes(reports, { type: s.type, from: s.from, to: s.to, all: true }); }, s.v);
+    if (!v) return;
+    download('Биржа ' + (kind === 'deals' ? 'сделки ' : 'объёмы ') + ru(v.dates[0]) + '-' + ru(v.dates[v.dates.length - 1]),
+      kind === 'deals' ? window.ButbExport.dealsCsv(v) : window.ButbExport.summaryCsv(v));
+  }
+
   // ---------- Объёмы за период ----------
   var vol = { type: 'results', days: 30, from: '', to: '', cat: '', q: '', all: false, open: {} };
   function renderVolumes() {
@@ -391,6 +448,8 @@ footer { padding: 24px 20px 48px; }
     var to = vol.to || last || '', from = custom ? vol.from : to && B.addDays(to, 1 - vol.days);
     var v = B.volumes(reports, { type: vol.type, from: from, to: to, category: vol.cat, query: vol.q, all: vol.all });
     fillSelect($('v-cat'), v.categories, vol.cat, 'все');
+    shownVolumes = v.dates.length ? { type: vol.type, from: from, to: to, v: v } : null;
+    showPicked();
     if (!v.dates.length) {
       $('v-summary').textContent = 'За этот период итогов торгов в папке нет.';
       $('v-table').innerHTML = '';
@@ -406,7 +465,7 @@ footer { padding: 24px 20px 48px; }
     var body = v.rows.map(function (r) {
       var id = [r.name, r.size, r.grade, r.delivery, r.currency, r.unit].join('|'), open = !!vol.open[id];
       var per = (r.currency === 'BYN' ? '' : ' ' + r.currency) + ' за ' + r.unit;
-      var row = '<tr><td class="pos"><button class="pos-open" type="button" data-pos="' + esc(id) + '" aria-expanded="' + open + '">' + (open ? '▼ ' : '▶ ') + esc(posText(r)) + '</button>' +
+      var row = '<tr><td class="pos">' + tick(r) + '<button class="pos-open" type="button" data-pos="' + esc(id) + '" aria-expanded="' + open + '">' + (open ? '▼ ' : '▶ ') + esc(posText(r)) + '</button>' +
         '<span class="muted small">' + esc(posMeta(r)) + '</span></td>' +
         '<td class="num"><b>' + fmt(r.volume, null) + '</b> ' + esc(r.unit) + '</td><td class="num">' + r.deals + '</td><td class="num">' + r.days + ' из ' + v.dates.length + '</td>' +
         v.payments.map(function (p) {
@@ -699,6 +758,20 @@ footer { padding: 24px 20px 48px; }
     var id = b.getAttribute('data-pos');
     vol.open[id] = !vol.open[id];
     renderVolumes();
+  });
+  $('l-export').addEventListener('click', exportLatest);
+  $('v-export').addEventListener('click', function () { exportVolumes('summary'); });
+  $('v-export-deals').addEventListener('click', function () { exportVolumes('deals'); });
+  document.addEventListener('change', function (e) {
+    var id = e.target.getAttribute && e.target.getAttribute('data-tick');
+    if (id == null) return;
+    if (e.target.checked) picked_ids[id] = true; else delete picked_ids[id];
+    showPicked();
+  });
+  document.addEventListener('click', function (e) {
+    if (!e.target.closest('[data-untick]')) return;
+    picked_ids = {};
+    renderLatest(); renderVolumes();
   });
   ['latest', 'chart', 'volumes', 'history', 'upload'].forEach(function (t) { $('tab-' + t).addEventListener('click', function () { showTab(t); }); });
   document.querySelectorAll('#p-latest .seg button').forEach(function (b) {
