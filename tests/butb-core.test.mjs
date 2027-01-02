@@ -331,6 +331,45 @@ describe('биржевой файл в общей папке — не СП', asy
   });
 });
 
+describe('экран «Объёмы за период»', () => {
+  const it = (name, payment, avg, volume, deals, extra = {}) => Object.assign({ name, size: '16', grade: 'А500С', delivery: 'Франко-склад покупателя', payment,
+    currency: 'BYN', unit: 'т', avg, volume, deals }, extra);
+  const rep = (date, items, type = 'results') => ({ ok: true, type, date, items: items.map((x) => Object.assign(x, {
+    category: B.categoryOf(x.name).category, ferrous: B.categoryOf(x.name).ferrous, perTon: x.unit === 'т', key: B.keyOf(Object.assign({ type }, x)) })) });
+  const mesh = (avg, volume) => it('Сетка сварная', 'Отсрочка', avg, volume, 1, { unit: 'м2', grade: 'Ст3' });
+  const list = [
+    rep('2026-12-01', [it('Арматура', 'Отсрочка', 1000, 500, 9)]),
+    rep('2026-12-23', [it('Арматура', 'Отсрочка', 1500, 10, 1), it('Арматура', 'Предоплата', 1400, 4, 1), mesh(6, 1000), it('Труба ПВХ', 'Отсрочка', 9, 100, 1, { unit: 'м' })]),
+    rep('2026-12-24', [it('Лист', 'Отсрочка', 2000, 50, 2)]),
+    rep('2026-12-28', [it('Арматура', 'Отсрочка', 1600, 30, 3), mesh(5.4, 72)]),
+    rep('2026-12-28', [it('Арматура', 'Отсрочка', 7777, 99, 1)], 'bm'),
+  ];
+  const v = (opts) => B.volumes(list, Object.assign({ type: 'results', from: '2026-12-23', to: '2026-12-31' }, opts));
+
+  test('объём, сделки и дни по позиции — только за период и только этот тип отчёта', () => {
+    const r = v().rows.find((x) => x.name === 'Арматура');
+    assert.deepEqual([r.volume, r.deals, r.days], [44, 5, 2]);
+    assert.deepEqual(v().dates, ['2026-12-23', '2026-12-24', '2026-12-28']);
+  });
+
+  test('цена — средняя по объёму, отдельно по каждой оплате, и изменение от первой сделки периода к последней', () => {
+    const r = v().rows.find((x) => x.name === 'Арматура');
+    assert.equal(r.pay['Отсрочка'].avg, 1575); // (1500×10 + 1600×30) / 40
+    assert.deepEqual([r.pay['Отсрочка'].change, r.pay['Отсрочка'].from], [100, '2026-12-23']);
+    assert.equal(r.pay['Предоплата'].change, null);
+    assert.deepEqual(r.history.map((h) => [h.date, h.payment, h.avg, h.change]),
+      [['2026-12-23', 'Отсрочка', 1500, null], ['2026-12-23', 'Предоплата', 1400, null], ['2026-12-28', 'Отсрочка', 1600, 100]]);
+  });
+
+  test('порядок — тонны по убыванию объёма, потом остальные единицы; пластик скрыт; итоги по единицам', () => {
+    assert.deepEqual(v().rows.map((r) => r.name), ['Лист', 'Арматура', 'Сетка сварная']);
+    assert.deepEqual(v().totals, [{ unit: 'т', volume: 94 }, { unit: 'м2', volume: 1072 }]);
+    assert.equal(v().deals, 9);
+    assert.deepEqual(v({ category: 'Сетка' }).rows.map((r) => r.volume), [1072]);
+    assert.deepEqual(v({ query: 'лист' }).rows.map((r) => r.name), ['Лист']);
+  });
+});
+
 describe('экран «Последние торги»', () => {
   const it = (name, size, grade, payment, avg, extra = {}) => Object.assign({ name, size, grade, delivery: 'Франко-склад покупателя', payment,
     currency: 'BYN', unit: 'т', avg }, extra);

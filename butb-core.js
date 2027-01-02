@@ -427,6 +427,73 @@
     return { type: opts.type, date: l.date, prevDate: l.prevDate, payments: payments, rows: rows, missing: missing, categories: cats, grades: grades };
   }
 
+  /** Экран «Объёмы за период» (Андрей 2027-01-02: сколько какой позиции продано, когда и как менялась цена).
+      opts: { type, from, to, category, query, all }. Строка — товар, как в table(); объём, сделки и дни с торгами — суммой за период;
+      pay[оплата] — средняя цена по объёму и изменение от первого дня периода с этой оплатой к последнему; history — каждая сделка по датам.
+      Объёмы есть только в итогах (до 20 т и «против платежа»): в сводке BM биржа их не публикует. */
+  function volumes(list, opts) {
+    var reps = reportsOf(list).filter(function (r) {
+      return r.type === opts.type && (!opts.from || r.date >= opts.from) && (!opts.to || r.date <= opts.to);
+    }).sort(function (a, b) { return a.date < b.date ? -1 : 1; });
+    var words = clean(opts.query).toLowerCase().split(' ').filter(Boolean);
+    var groups = {}, order = [], cats = [];
+    reps.forEach(function (rep) {
+      rep.items.forEach(function (x) {
+        if (x.avg == null || !(opts.all || (x.ferrous && x.perTon) || x.category === 'Сетка')) return;
+        cats.push(x.category);
+        if (opts.category && x.category !== opts.category) return;
+        var text = (x.name + ' ' + x.size + ' ' + (x.sizeRaw || '') + ' ' + x.grade).toLowerCase();
+        if (!words.every(function (w) { return text.indexOf(w) >= 0; })) return;
+        var g = [x.name, x.size, x.grade, x.delivery, x.currency, x.unit].join('|').toLowerCase();
+        if (!groups[g]) {
+          groups[g] = { name: x.name, size: x.size, grade: x.grade, delivery: x.delivery, currency: x.currency, unit: x.unit,
+            category: x.category, perTon: x.perTon, volume: 0, deals: 0, pay: {}, history: [] };
+          order.push(g);
+        }
+        var r = groups[g];
+        r.volume = round2(r.volume + (x.volume || 0));
+        r.deals += x.deals || 0;
+        r.history.push({ date: rep.date, payment: x.payment, avg: x.avg, min: x.min == null ? null : x.min, max: x.max == null ? null : x.max,
+          volume: x.volume == null ? null : x.volume, deals: x.deals == null ? null : x.deals, change: null, changePct: null });
+      });
+    });
+    var rank = function (p) { var i = PAY_ORDER.indexOf(p); return i < 0 ? 99 : i; };
+    var payments = [];
+    var rows = order.map(function (g) {
+      var r = groups[g], by = {}, days = {};
+      r.history.sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : rank(a.payment) - rank(b.payment); });
+      r.history.forEach(function (h) {
+        days[h.date] = true;
+        var p = by[h.payment] || (by[h.payment] = []), prev = p[p.length - 1];
+        if (prev) { h.change = round2(h.avg - prev.avg); h.changePct = prev.avg ? round2(h.change / prev.avg * 100) : null; }
+        p.push(h);
+      });
+      Object.keys(by).forEach(function (name) {
+        var p = by[name], first = p[0], last = p[p.length - 1], weight = 0, sum = 0;
+        p.forEach(function (h) { var w = h.volume || 0; weight += w; sum += h.avg * w; });
+        var avg = weight ? sum / weight : p.reduce(function (s, h) { return s + h.avg; }, 0) / p.length;
+        var change = p.length > 1 ? round2(last.avg - first.avg) : null;
+        r.pay[name] = { avg: round2(avg), from: first.date, to: last.date, change: change,
+          changePct: change != null && first.avg ? round2(change / first.avg * 100) : null };
+        if (payments.indexOf(name) < 0) payments.push(name);
+      });
+      r.days = Object.keys(days).length;
+      return r;
+    });
+    payments.sort(function (a, b) { return rank(a) - rank(b) || a.localeCompare(b, 'ru'); });
+    // Тонны первыми: складывать и сравнивать м² с тоннами нельзя
+    rows.sort(function (a, b) { return (b.perTon - a.perTon) || a.unit.localeCompare(b.unit, 'ru') || b.volume - a.volume || a.name.localeCompare(b.name, 'ru'); });
+    var totals = [];
+    rows.forEach(function (r) {
+      var t = totals.filter(function (x) { return x.unit === r.unit; })[0];
+      if (!t) totals.push(t = { unit: r.unit, volume: 0 });
+      t.volume = round2(t.volume + r.volume);
+    });
+    return { dates: reps.map(function (r) { return r.date; }), rows: rows, payments: payments, totals: totals,
+      deals: rows.reduce(function (s, r) { return s + r.deals; }, 0),
+      categories: sortedUniq(cats).sort(function (a, b) { return CAT_ORDER.indexOf(a) - CAT_ORDER.indexOf(b); }) };
+  }
+
   /** Точки ряда → куски линии графика: соседние точки соединяются, только если между ними не было торгов этого отчёта
       (торги были, а сделок по позиции нет — разрыв; выходные — не торги, линия не рвётся). tradeDays — даты отчётов этого типа */
   function segments(points, tradeDays) {
@@ -460,7 +527,7 @@
 
   var api = {
     VERSION: VERSION, dates: dates, table: table, segments: segments, isNew: isNew,
-    TYPES: TYPES, parseReport: parseReport, isReport: isReport, categoryOf: categoryOf, keyOf: keyOf, normSize: normSize,
+    TYPES: TYPES, parseReport: parseReport, isReport: isReport, volumes: volumes, categoryOf: categoryOf, keyOf: keyOf, normSize: normSize,
     pick: pick, series: series, latest: latest, periodChange: periodChange, isoToRu: isoToRu, addDays: addDays,
   };
   if (isNode) module.exports = api;

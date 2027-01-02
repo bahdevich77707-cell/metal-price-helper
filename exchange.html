@@ -80,6 +80,8 @@ th, td { padding: 8px 6px; border-bottom: 1px solid var(--line); text-align: lef
 th { font-size: .875rem; color: var(--muted); font-weight: 600; }
 td.num, th.num { text-align: right; white-space: nowrap; }
 .pos b { font-weight: 600; }
+.pos-open { min-height: 32px; padding: 0; font: inherit; font-weight: 600; text-align: left; color: var(--brand); background: none; border: 0; cursor: pointer; }
+.pos-history > td { padding: 0 0 12px 24px; }
 .pos .muted { display: block; }
 .price { font-weight: 700; font-size: 1.0625rem; }
 .chg { font-size: .875rem; white-space: nowrap; }
@@ -137,6 +139,7 @@ footer { padding: 24px 20px 48px; }
   <div class="tabs" role="tablist" aria-label="Разделы">
     <button class="tab" type="button" role="tab" id="tab-latest" aria-controls="p-latest" aria-selected="true">Последние торги</button>
     <button class="tab" type="button" role="tab" id="tab-chart" aria-controls="p-chart" aria-selected="false">Динамика цен</button>
+    <button class="tab" type="button" role="tab" id="tab-volumes" aria-controls="p-volumes" aria-selected="false">Объёмы за период</button>
     <button class="tab" type="button" role="tab" id="tab-history" aria-controls="p-history" aria-selected="false">История торгов</button>
     <button class="tab" type="button" role="tab" id="tab-upload" aria-controls="p-upload" aria-selected="false">Загрузка и журнал</button>
   </div>
@@ -180,6 +183,31 @@ footer { padding: 24px 20px 48px; }
     <div class="table-wrap" id="c-table"></div>
   </section>
 
+  <section class="card" role="tabpanel" id="p-volumes" aria-labelledby="tab-volumes" hidden>
+    <div class="actions">
+      <div class="seg" role="group" aria-label="Период" id="v-period">
+        <button type="button" data-days="7" aria-pressed="false">7 дней</button>
+        <button type="button" data-days="30" aria-pressed="true">30 дней</button>
+        <button type="button" data-days="90" aria-pressed="false">90 дней</button>
+        <button type="button" data-days="365" aria-pressed="false">365 дней</button>
+      </div>
+      <div class="seg" role="group" aria-label="Отчёт" id="v-type" hidden>
+        <button type="button" data-type="results" aria-pressed="true">Мелкие партии · до 20 т</button>
+        <button type="button" data-type="dvp" aria-pressed="false">Поставка против платежа</button>
+      </div>
+    </div>
+    <div class="filters">
+      <label for="v-from">с</label> <input type="date" id="v-from">
+      <label for="v-to">по</label> <input type="date" id="v-to">
+      <label for="v-cat">Категория</label> <select id="v-cat"></select>
+      <label for="v-q">Поиск</label> <input type="search" id="v-q" size="16" placeholder="сетка 100, арматура 12">
+      <label class="check"><input type="checkbox" id="v-all"> всё, не только чёрный прокат в тоннах и сетка</label>
+    </div>
+    <p class="summary" id="v-summary" role="status"></p>
+    <p class="muted small">Нажмите на позицию — откроется, в какие дни она продавалась, сколько и по какой цене. Объёмы есть только по партиям до 20 т: в котировке крупных партий биржа их не публикует.</p>
+    <div class="table-wrap" id="v-table"></div>
+  </section>
+
   <section class="card" role="tabpanel" id="p-history" aria-labelledby="tab-history" hidden>
     <h2>Торговые дни в истории</h2>
     <div class="table-wrap" id="h-table"></div>
@@ -206,7 +234,7 @@ footer { padding: 24px 20px 48px; }
 <script src="helper-settings.js?v=e64c14c82e"></script>
 <script src="xls-core.js?v=4ff6d0f51d"></script>
 <script src="zip-core.js?v=f4d66220a2"></script>
-<script src="butb-core.js?v=f63599d461"></script>
+<script src="butb-core.js?v=3087065133"></script>
 <script src="sources-core.js?v=42724e50b6"></script>
 <script src="sources-store.js?v=05fc7305b3"></script>
 <script src="drive.js?v=3616add07e"></script>
@@ -350,6 +378,54 @@ footer { padding: 24px 20px 48px; }
       t.missing.sort(function (a, b) { return a.name.localeCompare(b.name, 'ru'); }).map(function (x) {
         return '<li>' + esc(posText(x)) + ' · ' + esc(posMeta(x)) + ' · ' + esc(payLabel(x.payment)) + ' — последняя сделка ' + ru(x.lastDate) + ': ' + money(x.lastAvg) + ' ' + esc(x.currency) + '</li>';
       }).join('') + '</ul></details>' : '';
+  }
+
+  // ---------- Объёмы за период ----------
+  var vol = { type: 'results', days: 30, from: '', to: '', cat: '', q: '', all: false, open: {} };
+  function renderVolumes() {
+    $('v-type').hidden = !dates.dvp.length;
+    document.querySelectorAll('#v-type button').forEach(function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-type') === vol.type)); });
+    var custom = !!(vol.from || vol.to), last = dates[vol.type][0];
+    document.querySelectorAll('#v-period button').forEach(function (b) { b.setAttribute('aria-pressed', String(!custom && +b.getAttribute('data-days') === vol.days)); });
+    // Период кнопкой отсчитывается от последних загруженных торгов, а не от сегодня: иначе праздники дают пустой экран
+    var to = vol.to || last || '', from = custom ? vol.from : to && B.addDays(to, 1 - vol.days);
+    var v = B.volumes(reports, { type: vol.type, from: from, to: to, category: vol.cat, query: vol.q, all: vol.all });
+    fillSelect($('v-cat'), v.categories, vol.cat, 'все');
+    if (!v.dates.length) {
+      $('v-summary').textContent = 'За этот период итогов торгов в папке нет.';
+      $('v-table').innerHTML = '';
+      return;
+    }
+    var first = dates[vol.type][dates[vol.type].length - 1];
+    $('v-summary').innerHTML = '<b>Торги ' + ru(v.dates[0]) + ' — ' + ru(v.dates[v.dates.length - 1]) + '</b> · торговых дней с отчётом ' + v.dates.length +
+      ' · позиций ' + v.rows.length + (v.totals.length ? ' · продано ' + v.totals.map(function (t) { return fmt(t.volume, null) + ' ' + esc(t.unit); }).join(', ') + ' · сделок ' + v.deals : '') +
+      (from && from < first ? '<br><span class="muted small">История в папке начинается с ' + ru(first) + ' — за более ранние дни отчётов нет.</span>' : '');
+    if (!v.rows.length) { $('v-table').innerHTML = '<p class="muted">Ничего не найдено — измените фильтры.</p>'; return; }
+    var head = '<tr><th>Позиция</th><th class="num">Продано</th><th class="num">Сделок</th><th class="num">Дней с торгами</th>' +
+      v.payments.map(function (p) { return '<th class="num">Средняя, ' + esc(p.toLowerCase()) + ', BYN</th>'; }).join('') + '</tr>';
+    var body = v.rows.map(function (r) {
+      var id = [r.name, r.size, r.grade, r.delivery, r.currency, r.unit].join('|'), open = !!vol.open[id];
+      var per = (r.currency === 'BYN' ? '' : ' ' + r.currency) + ' за ' + r.unit;
+      var row = '<tr><td class="pos"><button class="pos-open" type="button" data-pos="' + esc(id) + '" aria-expanded="' + open + '">' + (open ? '▼ ' : '▶ ') + esc(posText(r)) + '</button>' +
+        '<span class="muted small">' + esc(posMeta(r)) + '</span></td>' +
+        '<td class="num"><b>' + fmt(r.volume, null) + '</b> ' + esc(r.unit) + '</td><td class="num">' + r.deals + '</td><td class="num">' + r.days + ' из ' + v.dates.length + '</td>' +
+        v.payments.map(function (p) {
+          var c = r.pay[p];
+          if (!c) return '<td class="num muted small">нет сделок</td>';
+          return '<td class="num"><div class="price">' + money(c.avg) + ' <span class="small">' + esc(per) + '</span></div>' +
+            chgHtml(c.change, c.changePct, 'с ' + ddmm(c.from) + ' по ' + ddmm(c.to)) + '</td>';
+        }).join('') + '</tr>';
+      if (!open) return row;
+      return row + '<tr class="pos-history"><td colspan="' + (4 + v.payments.length) + '"><table><thead><tr><th>Дата</th><th>Оплата</th><th class="num">Продано</th>' +
+        '<th class="num">Сделок</th><th class="num">Цена, BYN</th><th class="num">К прошлой сделке</th><th class="num">Мин – макс</th></tr></thead><tbody>' +
+        r.history.map(function (h) {
+          return '<tr><td>' + ru(h.date) + '</td><td>' + esc(payLabel(h.payment)) + '</td><td class="num">' + (h.volume != null ? fmt(h.volume, null) + ' ' + esc(r.unit) : '—') + '</td>' +
+            '<td class="num">' + (h.deals != null ? h.deals : '—') + '</td><td class="num">' + money(h.avg) + '</td>' +
+            '<td class="num">' + (h.change == null ? '<span class="muted">—</span>' : chgHtml(h.change, h.changePct, '')) + '</td>' +
+            '<td class="num">' + (h.min != null && h.max != null ? money(h.min) + '–' + money(h.max) : '—') + '</td></tr>';
+        }).join('') + '</tbody></table></td></tr>';
+    }).join('');
+    $('v-table').innerHTML = '<table><thead>' + head + '</thead><tbody>' + body + '</tbody></table>';
   }
 
   // ---------- Динамика ----------
@@ -556,7 +632,7 @@ footer { padding: 24px 20px 48px; }
   function renderAll() {
     renderHeader();
     renderLatest();
-    renderChart();
+    renderChart(); renderVolumes();
     renderHistory();
     renderJournal();
   }
@@ -602,13 +678,29 @@ footer { padding: 24px 20px 48px; }
   // ---------- События ----------
   function showTab(name) {
     ui.tab = name;
-    ['latest', 'chart', 'history', 'upload'].forEach(function (t) {
+    ['latest', 'chart', 'volumes', 'history', 'upload'].forEach(function (t) {
       $('tab-' + t).setAttribute('aria-selected', String(t === name));
       $('p-' + t).hidden = t !== name;
     });
     if (location.hash !== '#' + name) history.replaceState(null, '', '#' + name);
   }
-  ['latest', 'chart', 'history', 'upload'].forEach(function (t) { $('tab-' + t).addEventListener('click', function () { showTab(t); }); });
+  document.querySelectorAll('#v-period button').forEach(function (b) {
+    b.addEventListener('click', function () { vol.days = +b.getAttribute('data-days'); vol.from = vol.to = $('v-from').value = $('v-to').value = ''; renderVolumes(); });
+  });
+  document.querySelectorAll('#v-type button').forEach(function (b) {
+    b.addEventListener('click', function () { vol.type = b.getAttribute('data-type'); vol.cat = ''; renderVolumes(); });
+  });
+  ['from', 'to', 'cat'].forEach(function (k) { $('v-' + k).addEventListener('change', function () { vol[k] = this.value; renderVolumes(); }); });
+  $('v-q').addEventListener('input', function () { vol.q = this.value; renderVolumes(); });
+  $('v-all').addEventListener('change', function () { vol.all = this.checked; renderVolumes(); });
+  $('v-table').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-pos]');
+    if (!b) return;
+    var id = b.getAttribute('data-pos');
+    vol.open[id] = !vol.open[id];
+    renderVolumes();
+  });
+  ['latest', 'chart', 'volumes', 'history', 'upload'].forEach(function (t) { $('tab-' + t).addEventListener('click', function () { showTab(t); }); });
   document.querySelectorAll('#p-latest .seg button').forEach(function (b) {
     b.addEventListener('click', function () { ui.type = b.getAttribute('data-type'); ui.date = ''; ui.cat = ''; ui.grade = ''; renderLatest(); });
   });
@@ -668,7 +760,7 @@ footer { padding: 24px 20px 48px; }
     }).catch(function (e) { status(e.message, true); });
   });
 
-  showTab(/^#(latest|chart|history|upload)$/.test(location.hash) ? location.hash.slice(1) : 'latest');
+  showTab(/^#(latest|chart|volumes|history|upload)$/.test(location.hash) ? location.hash.slice(1) : 'latest');
   if (samples) {
     archive = window.__EXCHANGE;
     Object.keys(archive).forEach(function (id) { archive[id].v = B.VERSION; });
