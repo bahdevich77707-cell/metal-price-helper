@@ -4,6 +4,9 @@ import vm from 'node:vm';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 
+// Конец zip-архива (а .xlsx — это zip): по нему видно, что файл скачался до конца
+const ZIP_END = [0x50, 0x4b, 0x05, 0x06, ...Array(18).fill(0)];
+
 // Скрипт Google (tools/psmet-apps-script.gs) на заглушках сервисов Google: своего запуска в репозитории у него нет
 const CODE = readFileSync(new URL('../tools/psmet-apps-script.gs', import.meta.url), 'utf8');
 
@@ -49,7 +52,7 @@ function world() {
   };
   vm.createContext(ctx);
   vm.runInContext(CODE, ctx);
-  w.publish = (n, iso) => { w.site = { bytes: [0x50, 0x4b, n, ...Array(1000).fill(0)], etag: `"v${n}"`, modified: new RealDate(iso).toUTCString() }; };
+  w.publish = (n, iso) => { w.site = { bytes: [0x50, 0x4b, n, ...Array(1000).fill(0), ...ZIP_END], etag: `"v${n}"`, modified: new RealDate(iso).toUTCString() }; };
   w.run = (iso) => { w.now = iso; return ctx.fetchPsmet(); };
   w.plan = () => ctx.planArchive();
   w.add = (name) => { const f = file(name, [1, 2, 3]); f.id = 'x' + name; w.files.push(f); return f; };
@@ -123,6 +126,28 @@ describe('скрипт Google: прайс ПСМ', () => {
     w.failCreate = false;
     assert.match(w.run('2026-12-21T13:00:00+03:00'), /^сохранён/);
   });
+
+  for (const [what, spoil, error] of [
+    ['оборван', (b) => b.slice(0, -23), /не целиком/],
+    ['без последнего байта', (b) => b.slice(0, -1), /не целиком/],
+    ['PDF вместо Excel', () => [0x25, 0x50, 0x44, 0x46, ...Array(1000).fill(0)], /не файл Excel/],
+    ['страница сайта вместо Excel', () => [...Buffer.from('<html>'.padEnd(2000, ' '))], /не файл Excel/]
+  ]) {
+    test('скачанный прайс ' + what + ' — ошибка: не сохраняется, прежний не уезжает в архив, через час повтор', () => {
+      const w = monday(), before = [...w.names()], old = w.old.map((f) => f.name), archived = w.archive.length;
+      w.publish(2, '2026-12-21T10:30:00+03:00');
+      const good = w.site.bytes;
+      w.site.bytes = spoil(good);
+      assert.throws(() => w.run('2026-12-21T11:00:00+03:00'), error);
+      assert.deepEqual(w.names(), before);
+      assert.deepEqual(w.old.map((f) => f.name), old);
+      assert.equal(w.archive.length, archived);
+      assert.deepEqual(w.props, {});
+      assert.equal(w.locks, 0);
+      w.site.bytes = good;
+      assert.equal(w.run('2026-12-21T12:00:00+03:00'), 'сохранён Промстрой 2026-12-21.xlsx');
+    });
+  }
 
   test('другой запуск ещё идёт — выходим, ничего не трогая', () => {
     const w = monday(), n = w.requests.length;

@@ -58,6 +58,7 @@ function updatePsmet() {
   if (resp.getResponseCode() !== 200) throw new Error('psmet.by ответил ' + resp.getResponseCode());
   var bytes = resp.getContent();
   if (bytes.length < 1000 || bytes[0] !== 0x50 || bytes[1] !== 0x4b) throw new Error('psmet.by отдал не файл Excel');
+  if (!endsAsXlsx(bytes)) throw new Error('Excel скачался не целиком');
 
   var digest = md5(bytes);
   var newEtag = header(resp, 'etag') || '';
@@ -85,6 +86,16 @@ function header(resp, name) {
   var all = resp.getHeaders();
   for (var k in all) if (k.toLowerCase() === name) return String(all[k]);
   return null;
+}
+
+// .xlsx — это zip: целый кончается записью «конец архива» (PK 05 06, 22 байта и примечание названной в ней длины).
+// Оборванный записался бы как успешная загрузка и отправил бы прежний прайс в архив
+function endsAsXlsx(bytes) {
+  for (var i = bytes.length - 22; i >= 0 && i >= bytes.length - 22 - 65535; i--) {
+    if (bytes[i] === 0x50 && bytes[i + 1] === 0x4b && bytes[i + 2] === 5 && bytes[i + 3] === 6 &&
+        i + 22 + (bytes[i + 20] & 0xff) + (bytes[i + 21] & 0xff) * 256 === bytes.length) return true;
+  }
+  return false;
 }
 
 function lastPsmetFile(folder) {
@@ -136,7 +147,7 @@ function pricesIn(folder) {
 // Файл целый: оборванный или пустой новый прайс не должен отправить в архив предыдущий
 function isWhole(file) {
   var b = file.getBlob().getBytes();
-  return b.length >= 1000 && b[0] === 0x50 && b[1] === 0x4b;
+  return b.length >= 1000 && b[0] === 0x50 && b[1] === 0x4b && endsAsXlsx(b);
 }
 
 // keep — самый новый целый прайс в обеих папках; old — всё, что старше него. Прайс один — сравнивать не с чем
